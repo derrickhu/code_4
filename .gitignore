@@ -1,0 +1,34 @@
+/Library/
+/Temp/
+/Obj/
+/obj/
+/Build/
+/Builds/
+/Logs/
+/UserSettings/
+/MemoryCaptures/
+/wechat-minigame/
+/douyin-minigame/
+/tmp/
+*.csproj
+*.sln
+*.pidb
+*.userprefs
+.DS_Store
+.vscode/
+.idea/
+node_modules/
+/Packages/com.qq.weixin.minigame/
+
+# 打包时生成的图包和清单（按平台不同，每次构建重打）
+/Assets/StreamingAssets/art/
+/Assets/StreamingAssets/art.meta
+/Assets/Resources/ArtPacks.txt
+/Assets/Resources/ArtPacks.txt.meta
+# CDN 上传密钥
+/tools/.cdn_secret
+# 生图管线中间产物（成品均已入库 Assets/Resources/Art）
+/tools/equip_pipeline/raw/
+/tools/equip_pipeline/nobg/
+/tools/equip_pipeline/preview/
+
