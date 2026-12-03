@@ -15,6 +15,9 @@ namespace ShadowForge
         static Font _fontHeavy;
         static Font _fontNumber;
         static Material _equipMatTemplate;
+        static Material _vfxAdditiveMat;
+        static Material _vfxAdditiveSoftMat;
+        static Material _vfxAnimeCoreMat;
 
         public static Font FontBold => _fontBold ??= LoadFont("Fonts/Bold");
         public static Font FontHeavy => _fontHeavy ??= LoadFont("Fonts/Heavy");
@@ -27,14 +30,68 @@ namespace ShadowForge
             return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
+        static Shader LoadShader(string resPath, string shaderName)
+        {
+            return Resources.Load<Shader>(resPath)
+                ?? Shader.Find(shaderName)
+                ?? Shader.Find("Sprites/Default");
+        }
+
         public static Material CreateEquipMaterial()
         {
             if (_equipMatTemplate == null)
             {
-                var sh = Shader.Find("ShadowForge/EquipSprite") ?? Shader.Find("Sprites/Default");
+                var sh = LoadShader("Shaders/EquipSprite", "ShadowForge/EquipSprite");
                 _equipMatTemplate = new Material(sh);
             }
             return new Material(_equipMatTemplate);
+        }
+
+        /// <summary>纯 Additive 高亮白芯动漫特效共享材质（零 GC、同批合批！）</summary>
+        public static Material VfxAdditiveMat
+        {
+            get
+            {
+                if (_vfxAdditiveMat == null)
+                {
+                    var sh = LoadShader("Shaders/VfxAdditive", "ShadowForge/VfxAdditive");
+                    _vfxAdditiveMat = new Material(sh);
+                    if (_vfxAdditiveMat.HasProperty("_Intensity"))
+                        _vfxAdditiveMat.SetFloat("_Intensity", 1.75f);
+                }
+                return _vfxAdditiveMat;
+            }
+        }
+
+        public static Material VfxAdditiveSoftMat
+        {
+            get
+            {
+                if (_vfxAdditiveSoftMat == null)
+                {
+                    var sh = LoadShader("Shaders/VfxAdditive", "ShadowForge/VfxAdditive");
+                    _vfxAdditiveSoftMat = new Material(sh);
+                    if (_vfxAdditiveSoftMat.HasProperty("_Intensity"))
+                        _vfxAdditiveSoftMat.SetFloat("_Intensity", 1.18f);
+                }
+                return _vfxAdditiveSoftMat;
+            }
+        }
+
+        /// <summary>商业动漫硬边赛璐璐核心材质（任意明暗背景下 100% 高饱和色外焰 + 刺眼纯白核！）</summary>
+        public static Material VfxAnimeCoreMat
+        {
+            get
+            {
+                if (_vfxAnimeCoreMat == null)
+                {
+                    var sh = LoadShader("Shaders/VfxAnimeCore", "ShadowForge/VfxAnimeCore");
+                    _vfxAnimeCoreMat = new Material(sh);
+                    if (_vfxAnimeCoreMat.HasProperty("_ColorBoost"))
+                        _vfxAnimeCoreMat.SetFloat("_ColorBoost", 1.28f);
+                }
+                return _vfxAnimeCoreMat;
+            }
         }
 
         public static Sprite Load(string key)
@@ -51,9 +108,145 @@ namespace ShadowForge
         public static Sprite CircleSoft => GetProc("proc_circle_soft", 128, 128, 128f, BuildSoftCircle);
         public static Sprite CircleRing => GetProc("proc_circle_ring", 128, 128, 128f, BuildRing);
         public static Sprite ShadowOval => GetProc("proc_shadow", 128, 64, 128f, BuildShadowOval);
-        public static Sprite SlashArc => GetProc("proc_slash_arc", 256, 256, 128f, BuildSlashArc);
-        public static Sprite WhirlRing => GetProc("proc_whirl_ring", 256, 256, 128f, BuildWhirlRing);
-        public static Sprite ShockWave => GetProc("proc_shockwave", 256, 128, 128f, BuildShockWave);
+
+        // ---- 商业级手绘暗黑美漫 VFX 序列帧资产（带墨线暗影、笔触纹理、浓烟体积与冷暖层次！） ----
+        static Sprite[] _slashFrames;
+        static Sprite[] _hitFrames;
+        static Sprite[] _waveFrames;
+        static Sprite[] _whirlFrames;
+        static Sprite[] _earthCleaveFrames;
+
+        static Sprite[] LoadFxFrames(ref Sprite[] cache, string prefix, int count, Sprite fallback)
+        {
+            if (cache != null) return cache;
+            cache = new Sprite[count];
+            for (int i = 0; i < count; i++)
+                cache[i] = Load($"Fx/{prefix}_{i}") ?? fallback;
+            return cache;
+        }
+
+        public static Sprite[] SlashFrames => LoadFxFrames(ref _slashFrames, "fx_slash", 4, SlashArc);
+        public static Sprite[] HitFrames => LoadFxFrames(ref _hitFrames, "fx_hit", 4, ImpactBurst);
+        public static Sprite[] WaveFrames => LoadFxFrames(ref _waveFrames, "fx_wave", 4, SlashArc);
+        public static Sprite[] WhirlFrames => LoadFxFrames(ref _whirlFrames, "fx_whirl", 4, WhirlRing);
+        public static Sprite[] EarthCleaveFrames => LoadFxFrames(ref _earthCleaveFrames, "fx_earth_cleave", 4, EruptionPillar);
+        public static Sprite CleaveFissure => Load("Fx/fx_cleave_fissure") ?? GroundCrack;
+        public static Sprite CrackDecal => CleaveFissure;
+        public static Sprite WhirlDust => Load("Fx/fx_whirl_dust") ?? ShadowOval;
+        static Sprite _ginkgoLeaf;
+        public static Sprite GinkgoLeaf => _ginkgoLeaf ??= BuildGinkgoLeaf();
+
+        static Sprite BuildGinkgoLeaf()
+        {
+            const int sz = 48;
+            var px = new Color32[sz * sz];
+            Color gold = Hex("F2B824");
+            Color hi = Hex("FFE46B");
+            Color sh = Hex("C47E14");
+            Color ink = new Color(0.11f, 0.08f, 0.06f, 1f);
+            for (int y = 0; y < sz; y++)
+            for (int x = 0; x < sz; x++)
+            {
+                float u = (x - sz * 0.5f) / (sz * 0.42f);
+                float v = (y - sz * 0.22f) / (sz * 0.58f);
+                // 银杏扇形叶面 + 中间小缺口 + 下方细叶柄
+                float r = Mathf.Sqrt(u * u + v * v);
+                float ang = Mathf.Atan2(u, Mathf.Max(0.001f, v));
+                bool inFan = v >= 0.08f && r <= 1.02f && Mathf.Abs(ang) < 1.05f;
+                bool notch = v > 0.72f && Mathf.Abs(u) < 0.14f * (v - 0.65f) / 0.35f;
+                bool stem = v >= -0.26f && v <= 0.14f && Mathf.Abs(u) < 0.08f;
+                if ((inFan && !notch) || stem)
+                {
+                    bool edge = (inFan && (r > 0.88f || Mathf.Abs(ang) > 0.90f)) || (stem && Mathf.Abs(u) > 0.045f);
+                    Color c = edge ? ink : Color.Lerp(sh, Color.Lerp(gold, hi, Mathf.Clamp01(v)), Mathf.Clamp01(0.5f - u * 0.35f + v * 0.45f));
+                    px[y * sz + x] = c;
+                }
+            }
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 128f);
+        }
+
+        static readonly Dictionary<string, Sprite[]> _recoloredFxCache = new Dictionary<string, Sprite[]>();
+
+        /// <summary>
+        /// 业界标准 2D 手绘元素变色：基于 HSV 色相重映射（保留 100% 原始粗墨黑边、纯白高光与手绘笔触明暗，
+        /// 绝不因普通颜色相乘导致青色×橙色发绿发脏！）。
+        /// </summary>
+        public static Sprite[] GetElementFxFrames(string key, Sprite[] srcFrames, int weaponTier)
+        {
+            // T0~T2 直接使用手绘原汁原味冷钢冰青版（零开销）
+            if (weaponTier <= 2 || srcFrames == null) return srcFrames;
+
+            int bucket = weaponTier == 3 ? 3 : (weaponTier == 4 ? 4 : 5);
+            string cacheKey = $"{key}_t{bucket}";
+            if (_recoloredFxCache.TryGetValue(cacheKey, out var cached)) return cached;
+
+            // T3 暗影紫(0.76), T4 烈焰赤橙(0.055), T5 虚空紫金(0.82)
+            float targetHue = bucket == 3 ? 0.76f : (bucket == 4 ? 0.055f : 0.82f);
+            float satBoost = bucket == 4 ? 1.18f : 1.08f;
+
+            var dst = new Sprite[srcFrames.Length];
+            for (int i = 0; i < srcFrames.Length; i++)
+                dst[i] = RecolorSpriteHue(srcFrames[i], targetHue, satBoost);
+            _recoloredFxCache[cacheKey] = dst;
+            return dst;
+        }
+
+        static Sprite RecolorSpriteHue(Sprite src, float targetHue, float satBoost)
+        {
+            if (src == null || src.texture == null) return src;
+            var tex = src.texture;
+            // 用临时 RenderTexture 无视 isReadable 限制安全回读像素
+            var rt = RenderTexture.GetTemporary(tex.width, tex.height, 0, RenderTextureFormat.ARGB32);
+            var prev = RenderTexture.active;
+            Graphics.Blit(tex, rt);
+            RenderTexture.active = rt;
+            var copy = new Texture2D(tex.width, tex.height, TextureFormat.RGBA32, false);
+            copy.ReadPixels(new Rect(0, 0, tex.width, tex.height), 0, 0);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+
+            var px = copy.GetPixels32();
+            for (int i = 0; i < px.Length; i++)
+            {
+                if (px[i].a < 4) continue;
+                Color c = px[i];
+                Color.RGBToHSV(c, out float h, out float s, out float v);
+                // 只旋转有饱和度的彩色笔触（深黑墨边与纯白高光 s 极低，自动 100% 保留！）
+                if (s > 0.14f)
+                {
+                    float shift = h - 0.52f; // 保留原画冷暖微差
+                    float nh = Mathf.Repeat(targetHue + shift * 0.45f, 1f);
+                    Color nc = Color.HSVToRGB(nh, Mathf.Clamp01(s * satBoost), v);
+                    px[i] = new Color32((byte)(nc.r * 255), (byte)(nc.g * 255), (byte)(nc.b * 255), px[i].a);
+                }
+            }
+            copy.SetPixels32(px);
+            copy.Apply(false, true);
+            copy.wrapMode = TextureWrapMode.Clamp;
+            copy.filterMode = FilterMode.Bilinear;
+            Vector2 pivotNorm = new Vector2(src.pivot.x / src.rect.width, src.pivot.y / src.rect.height);
+            return Sprite.Create(copy, new Rect(0, 0, copy.width, copy.height), pivotNorm, src.pixelsPerUnit);
+        }
+
+        /// <summary>保留手绘黑墨轮廓与冷暖层次的柔和元素染色（避免死涂色破坏手绘笔触）</summary>
+        public static Color SoftHandTint(Color weaponCol, float strength)
+        {
+            return Color.Lerp(Color.white, weaponCol, Mathf.Clamp01(strength));
+        }
+
+        // ---- 程序化辅助 VFX 贴图（脚底阴影、碎石、冲击环、飞溅碎屑） ----
+        public static Sprite SlashArc => GetProc("proc_slash_arc_v2", 512, 512, 220f, BuildSlashArc);
+        public static Sprite CrossSlashX => GetProc("proc_cross_slash_x", 256, 256, 160f, BuildCrossSlashX);
+        public static Sprite ImpactBurst => GetProc("proc_impact_burst", 256, 256, 160f, BuildImpactBurst);
+        public static Sprite WhirlRing => GetProc("proc_whirl_ribbon_v2", 512, 512, 220f, BuildWhirlRing);
+        public static Sprite ShockWave => GetProc("proc_shockwave_v2", 256, 256, 140f, BuildShockWave);
+        public static Sprite EnergyShard => GetProc("proc_energy_shard", 128, 128, 128f, BuildEnergyShard);
+        public static Sprite GroundCrack => GetProc("proc_ground_crack", 512, 256, 160f, BuildGroundCrack);
+        public static Sprite EruptionPillar => GetProc("proc_eruption_pillar", 256, 512, 180f, BuildEruptionPillar, default, new Vector2(0.5f, 0.06f));
+        public static Sprite RockDebris => GetProc("proc_rock_debris", 64, 64, 96f, BuildRockDebris);
         public static Sprite LootBeam => GetProc("proc_loot_beam", 64, 256, 64f, BuildLootBeam, default, new Vector2(0.5f, 0f));
         public static Sprite SparkStar => GetProc("proc_spark", 64, 64, 64f, BuildSpark);
 
@@ -154,63 +347,287 @@ namespace ShadowForge
             }
         }
 
+        /// <summary>标准 GLSL/HLSL 语义 smoothstep(edge0, edge1, x)：将 x 从 [edge0, edge1] 平滑映射到 [0, 1]（Unity 的 Mathf.SmoothStep 是值插值！）</summary>
+        static float SmoothRange(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / Mathf.Max(1e-5f, edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
         static void BuildSlashArc(Color32[] px, int w, int h)
         {
-            // 锐利宽幅月牙剑气（右半圆弧，外缘高亮白芯+内缘渐隐拖尾）
+            // 对标《无尽宝藏》顶级硬边动漫大月牙斩：
+            // 剃刀般锋利外弧 + 带切风疾速尖刺锯齿的内尾 + 45% 纯白炽亮刃芯 + 高饱和荧光外焰！
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float nx = (x / (w - 1f)) * 2f - 1f;
+                float ny = (y / (h - 1f)) * 2f - 1f;
+                // 略偏移圆心让月牙右侧厚重饱满、两端自然收尖成针锋
+                float r = Mathf.Sqrt((nx + 0.14f) * (nx + 0.14f) + ny * ny);
+                float ang = Mathf.Atan2(ny, nx + 0.14f); // 右侧为 0，范围 [-PI, PI]
+                float absA = Mathf.Abs(ang);
+                if (absA > 1.88f) continue;
+
+                float angSpan = Mathf.Clamp01(1f - absA / 1.88f);
+                // 内边缘叠加动漫切风疾速尖刺锯齿波纹
+                float jagged = Mathf.Sin(ang * 13f) * 0.032f + Mathf.Sin(ang * 27f + 1.2f) * 0.018f;
+                float outer = 0.96f - (1f - angSpan) * 0.04f;
+                float thickness = (0.14f + 0.44f * Mathf.Pow(angSpan, 0.58f)) + jagged * angSpan;
+                float inner = outer - thickness;
+                if (r < inner - 0.02f || r > outer + 0.02f) continue;
+
+                float t = Mathf.Clamp01((r - inner) / Mathf.Max(0.02f, thickness));
+                // 外缘硬边抗锯齿（剃刀锋利！）+ 内缘动漫干脆拉丝消散
+                float outerMask = Mathf.Clamp01((outer - r) * 38f);
+                float innerMask = SmoothRange(0f, 0.24f, t);
+                float tipFade = SmoothRange(0f, 0.18f, angSpan);
+                // 内部叠加一条高速顺弧切风条纹增强动感
+                float streak = 0.82f + 0.18f * Mathf.Sin(t * 14f - ang * 4f);
+                float alpha = outerMask * innerMask * tipFade * streak;
+                if (alpha <= 0.01f) continue;
+
+                // R = 外焰强度(全弧饱和), G = 纯白高爆刃芯(靠近外刃 45% 区域刺眼纯白!)
+                float flame = Mathf.Clamp01(0.72f + 0.28f * t);
+                float core = SmoothRange(0.50f, 0.88f, t) * SmoothRange(0.08f, 0.45f, angSpan);
+                // 外缘留一圈高饱和色边（不让白芯吞掉边缘荧光色）
+                core *= Mathf.Clamp01((outer - r) * 18f);
+                px[y * w + x] = new Color32(
+                    (byte)(flame * 255),
+                    (byte)(core * 255),
+                    (byte)(core * 255),
+                    (byte)(Mathf.Clamp01(alpha * 1.15f) * 255));
+            }
+        }
+
+        static void BuildCrossSlashX(Color32[] px, int w, int h)
+        {
+            // 对标《无尽宝藏》高爽感不对称大号交错 X 斩痕（主轴超长斜劈 + 副轴反斜交叉 + 中心菱形白爆核）
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float nx = (x / (w - 1f)) * 2f - 1f;
+                float ny = (y / (h - 1f)) * 2f - 1f;
+
+                // 主斩痕（40° 超长锐利剑芒）
+                float c1 = 0.766f, s1 = 0.643f;
+                float u1 = nx * c1 + ny * s1;
+                float v1 = -nx * s1 + ny * c1;
+                float len1 = Mathf.Clamp01(1f - Mathf.Abs(u1) / 0.96f);
+                float w1 = 0.015f + 0.135f * Mathf.Pow(len1, 1.35f);
+                float slash1 = Mathf.Clamp01((w1 - Mathf.Abs(v1)) / Mathf.Max(0.01f, w1)) * SmoothRange(0f, 0.14f, len1);
+
+                // 副斩痕（-48° 交错副斩）
+                float c2 = 0.669f, s2 = -0.743f;
+                float u2 = nx * c2 + ny * s2;
+                float v2 = -nx * s2 + ny * c2;
+                float len2 = Mathf.Clamp01(1f - Mathf.Abs(u2) / 0.78f);
+                float w2 = 0.012f + 0.110f * Mathf.Pow(len2, 1.4f);
+                float slash2 = Mathf.Clamp01((w2 - Mathf.Abs(v2)) / Mathf.Max(0.01f, w2)) * SmoothRange(0f, 0.16f, len2);
+
+                // 中心爆核
+                float r = Mathf.Sqrt(nx * nx + ny * ny);
+                float hub = Mathf.Clamp01(1f - r / 0.30f);
+
+                float energy = Mathf.Clamp01(Mathf.Max(Mathf.Max(slash1, slash2), hub * 0.95f));
+                if (energy <= 0.01f) continue;
+
+                float alpha = SmoothRange(0.06f, 0.42f, energy);
+                float core = SmoothRange(0.46f, 0.82f, energy);
+                px[y * w + x] = new Color32(255, (byte)(core * 255), (byte)(core * 255), (byte)(alpha * 255));
+            }
+        }
+
+        static void BuildImpactBurst(Color32[] px, int w, int h)
+        {
+            // 对标《无尽宝藏》拳拳到肉的多角尖刺动漫碰撞爆发星（Comic Starburst）
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 float nx = (x / (w - 1f)) * 2f - 1f;
                 float ny = (y / (h - 1f)) * 2f - 1f;
                 float r = Mathf.Sqrt(nx * nx + ny * ny);
-                float ang = Mathf.Atan2(ny, nx); // -PI..PI，右侧为 0
-                float angSpan = Mathf.Clamp01(1f - Mathf.Abs(ang) / 1.95f);
-                float thickness = 0.24f + 0.24f * Mathf.Pow(angSpan, 0.7f);
-                float outer = 0.94f;
-                float inner = outer - thickness;
-                if (r < inner || r > outer || angSpan <= 0.01f) continue;
+                if (r > 0.98f) continue;
+                float ang = Mathf.Atan2(ny, nx);
+                // 10 角不对称锐利动漫星刺（大刺小刺交错，极有漫画张力！）
+                float spike1 = Mathf.Pow(Mathf.Abs(Mathf.Cos(ang * 5f + 0.3f)), 2.2f);
+                float spike2 = Mathf.Pow(Mathf.Abs(Mathf.Sin(ang * 3f - 0.5f)), 2.8f) * 0.55f;
+                float radius = 0.34f + 0.56f * Mathf.Max(spike1, spike2);
+                if (r > radius + 0.04f) continue;
 
-                float t = (r - inner) / thickness; // 0 内 -> 1 外刃
-                float blade = Mathf.Pow(t, 0.65f) * Mathf.Clamp01((outer - r) * 16f);
-                float alpha = blade * Mathf.Pow(angSpan, 0.65f);
-                float core = Mathf.Pow(t, 3.0f);
-                byte v = (byte)Mathf.Clamp(Mathf.Lerp(215f, 255f, core), 0, 255);
-                px[y * w + x] = new Color32(v, v, 255, (byte)(Mathf.Clamp01(alpha * 1.35f) * 255));
+                float edge = Mathf.Clamp01((radius - r) * 18f);
+                float core = SmoothRange(0.15f, 0.62f, 1f - r / Mathf.Max(0.2f, radius * 0.85f));
+                px[y * w + x] = new Color32(255, (byte)(core * 255), (byte)(core * 255), (byte)(edge * 255));
             }
         }
 
         static void BuildWhirlRing(Color32[] px, int w, int h)
         {
-            // 360° 双重旋转风刃气环
+            // 对标《无尽宝藏》05_endgame 帧 13~14 顶级旋风斩：
+            // 饱满厚实的 2 股高速螺旋硬边丝带风刃（压扁成 3D 透视椭圆后依然极其醒目清晰，带纯白高光刃脊+镂空动感！）
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 float nx = (x / (w - 1f)) * 2f - 1f;
                 float ny = (y / (h - 1f)) * 2f - 1f;
                 float r = Mathf.Sqrt(nx * nx + ny * ny);
-                if (r < 0.25f || r > 0.98f) continue;
+                if (r < 0.18f || r > 0.99f) continue;
+
                 float ang = Mathf.Atan2(ny, nx);
-                float spiral1 = Mathf.Sin(ang * 3f - r * 7.5f) * 0.5f + 0.5f;
-                float band = Mathf.Clamp01(1f - Mathf.Abs(r - 0.76f) / 0.24f);
-                float band2 = Mathf.Clamp01(1f - Mathf.Abs(r - 0.48f) / 0.16f) * 0.65f;
-                float a = Mathf.Clamp01((band + band2) * (0.45f + 0.55f * spiral1));
-                px[y * w + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                // 主外风带（250° 长弧厚实丝带，尾端尖锐收细）
+                float phase1 = Mathf.Repeat((ang + Mathf.PI) / (Mathf.PI * 2f) + r * 0.18f, 1f);
+                float arc1 = SmoothRange(0.01f, 0.12f, phase1) * (1f - SmoothRange(0.48f, 0.88f, phase1));
+                float r1Target = 0.80f - phase1 * 0.12f;
+                float r1Thick = 0.085f + 0.105f * arc1;
+                float band1 = Mathf.Clamp01(1f - Mathf.Abs(r - r1Target) / Mathf.Max(0.02f, r1Thick)) * arc1;
+
+                // 副交错中风带（与主风带错开 180°，形成双龙盘旋立体感）
+                float phase2 = Mathf.Repeat(phase1 + 0.50f, 1f);
+                float arc2 = SmoothRange(0.01f, 0.12f, phase2) * (1f - SmoothRange(0.42f, 0.82f, phase2));
+                float r2Target = 0.58f - phase2 * 0.14f;
+                float r2Thick = 0.070f + 0.085f * arc2;
+                float band2 = Mathf.Clamp01(1f - Mathf.Abs(r - r2Target) / Mathf.Max(0.02f, r2Thick)) * arc2 * 0.92f;
+
+                // 内层高速核心涡带
+                float phase3 = Mathf.Repeat(phase1 * 2f + 0.25f, 1f);
+                float arc3 = SmoothRange(0.03f, 0.18f, phase3) * (1f - SmoothRange(0.50f, 0.90f, phase3));
+                float band3 = Mathf.Clamp01(1f - Mathf.Abs(r - 0.34f) / 0.065f) * arc3 * 0.80f;
+
+                float e = Mathf.Clamp01(Mathf.Max(band1, Mathf.Max(band2, band3)));
+                if (e <= 0.03f) continue;
+
+                float alpha = SmoothRange(0.06f, 0.36f, e);
+                float core = SmoothRange(0.52f, 0.88f, e);
+                px[y * w + x] = new Color32(255, (byte)(core * 255), (byte)(core * 255), (byte)(alpha * 255));
             }
         }
 
         static void BuildShockWave(Color32[] px, int w, int h)
         {
-            // 裂地斩扇形冲击波
+            // 柔和克制的单层羽化气浪微晕（彻底淘汰生硬难看的白色双圈框！）
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 float nx = (x / (w - 1f)) * 2f - 1f;
                 float ny = (y / (h - 1f)) * 2f - 1f;
                 float r = Mathf.Sqrt(nx * nx + ny * ny);
-                float rim = Mathf.Clamp01(1f - Mathf.Abs(r - 0.78f) / 0.22f);
-                float core = Mathf.Clamp01(1f - r) * 0.55f;
-                float a = Mathf.Clamp01(Mathf.Max(rim, core));
-                px[y * w + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                if (r > 0.98f || r < 0.45f) continue;
+
+                float band = Mathf.Clamp01(1f - Mathf.Abs(r - 0.80f) / 0.16f);
+                if (band <= 0.02f) continue;
+
+                float alpha = SmoothRange(0.05f, 0.75f, band) * 0.72f;
+                float core = SmoothRange(0.70f, 0.98f, band) * 0.45f;
+                px[y * w + x] = new Color32(255, (byte)(core * 255), (byte)(core * 255), (byte)(alpha * 255));
+            }
+        }
+
+        static void BuildEnergyShard(Color32[] px, int w, int h)
+        {
+            // 锐利菱形拉长动漫能量飞溅碎屑（带亮白中心，沿 +X 方向拉长）
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float nx = (x / (w - 1f)) * 2f - 1f;
+                float ny = (y / (h - 1f)) * 2f - 1f;
+                // 头部略宽、尾部细长尖锐
+                float ax = nx > 0f ? nx * 1.45f : -nx * 1.02f;
+                float d = ax + Mathf.Abs(ny) * 2.75f;
+                if (d > 0.98f) continue;
+                float alpha = Mathf.Clamp01((0.98f - d) * 8f);
+                float core = SmoothRange(0.32f, 0.78f, 1f - d);
+                px[y * w + x] = new Color32(255, (byte)(core * 255), (byte)(core * 255), (byte)(alpha * 255));
+            }
+        }
+
+        static void BuildGroundCrack(Color32[] px, int w, int h)
+        {
+            // 裂地重斩透视放射地裂纹：深焦黑撕裂边缘 + 内部滚烫白焰发光裂隙（Alpha 材质渲染，质感超真实！）
+            float[] dirs = { 0.05f, 0.62f, 1.24f, 1.92f, 2.55f, -0.52f, -1.18f, -1.85f, -2.52f };
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float nx = (x / (w - 1f)) * 2f - 1f;
+                float ny = (y / (h - 1f)) * 2f - 1f;
+                float r = Mathf.Sqrt(nx * nx + ny * ny);
+                if (r > 0.96f) continue;
+
+                float ang = Mathf.Atan2(ny, nx);
+                // 中央砸坑焦痕 + 9 条锯齿闪电状放射裂隙
+                float crater = Mathf.Clamp01(1f - r / 0.30f);
+                float bestCrack = 0f;
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    float zig = Mathf.Sin(r * 19f + i * 2.1f) * 0.09f;
+                    float da = Mathf.Abs(Mathf.DeltaAngle(ang * Mathf.Rad2Deg, (dirs[i] + zig) * Mathf.Rad2Deg)) * Mathf.Deg2Rad;
+                    float arcDist = da * Mathf.Max(0.12f, r);
+                    float maxLen = 0.68f + (i % 3) * 0.12f;
+                    float lenMask = Mathf.Clamp01((maxLen - r) / 0.25f);
+                    float width = Mathf.Lerp(0.065f, 0.012f, r / maxLen);
+                    float c = Mathf.Clamp01(1f - arcDist / Mathf.Max(0.008f, width)) * lenMask;
+                    if (c > bestCrack) bestCrack = c;
+                }
+
+                float mask = Mathf.Max(crater * 0.92f, bestCrack);
+                if (mask <= 0.04f) continue;
+
+                float alpha = SmoothRange(0.05f, 0.32f, mask);
+                // 外缘焦黑暗影，裂隙核心炙亮白金（渲染时乘以武器/烈焰色！）
+                float glow = SmoothRange(0.40f, 0.85f, mask);
+                byte rCol = (byte)Mathf.Lerp(26f, 255f, glow);
+                byte gCol = (byte)Mathf.Lerp(14f, 245f, glow * glow);
+                byte bCol = (byte)Mathf.Lerp(14f, 225f, glow * glow * glow);
+                px[y * w + x] = new Color32(rCol, gCol, bCol, (byte)(alpha * 255));
+            }
+        }
+
+        static void BuildEruptionPillar(Color32[] px, int w, int h)
+        {
+            // 裂地重斩冲天动漫火焰/能量喷发柱（底部宽亮白核 + 向上翻涌撕裂的 3 股火舌，pivot 在底部 0.06！）
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float nx = (x / (w - 1f)) * 2f - 1f;
+                float ny = y / (h - 1f); // 0 底 -> 1 顶
+                // 底部宽、中部收束、顶部拉尖成不规则火舌
+                float sway = Mathf.Sin(ny * 10.5f) * 0.10f * ny + Mathf.Sin(ny * 22f) * 0.045f;
+                float halfW = Mathf.Lerp(0.76f, 0.06f, Mathf.Pow(ny, 0.72f)) + Mathf.Sin(ny * 17f) * 0.07f * (1f - ny * 0.4f);
+                float dist = Mathf.Abs(nx - sway);
+                float baseMask = SmoothRange(0f, 0.08f, ny);
+                float topMask = Mathf.Clamp01((0.97f - ny) * 14f);
+                float mainCol = Mathf.Clamp01(1f - dist / Mathf.Max(0.03f, halfW)) * baseMask * topMask;
+
+                // 两侧伴生副火舌（更有动漫爆发层次！）
+                float sideL = Mathf.Clamp01(1f - Mathf.Abs(nx + 0.34f - ny * 0.14f) / Mathf.Max(0.02f, 0.24f * (1f - ny))) * Mathf.Clamp01((0.68f - ny) * 6f) * baseMask;
+                float sideR = Mathf.Clamp01(1f - Mathf.Abs(nx - 0.34f + ny * 0.12f) / Mathf.Max(0.02f, 0.24f * (1f - ny))) * Mathf.Clamp01((0.74f - ny) * 6f) * baseMask;
+
+                float e = Mathf.Clamp01(Mathf.Max(mainCol, Mathf.Max(sideL * 0.85f, sideR * 0.85f)));
+                if (e <= 0.03f) continue;
+
+                float alpha = SmoothRange(0.08f, 0.46f, e);
+                float core = SmoothRange(0.46f, 0.86f, e) * Mathf.Clamp01(1.15f - ny * 0.55f);
+                px[y * w + x] = new Color32(255, (byte)(core * 255), (byte)(core * 255), (byte)(alpha * 255));
+            }
+        }
+
+        static void BuildRockDebris(Color32[] px, int w, int h)
+        {
+            // 暗黑粗黑描边不规则裂地碎石块（带一丝炽热暗红受光面）
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float nx = (x / (w - 1f)) * 2f - 1f;
+                float ny = (y / (h - 1f)) * 2f - 1f;
+                float ang = Mathf.Atan2(ny, nx);
+                float rad = 0.62f + 0.18f * Mathf.Cos(ang * 3f + 0.4f) + 0.10f * Mathf.Sin(ang * 5f);
+                float r = Mathf.Sqrt(nx * nx + ny * ny);
+                float sdf = (r - rad) * 28f;
+                if (sdf > 1.5f) continue;
+                float light = -nx * 0.55f + ny * 0.65f;
+                px[y * w + x] = CelOutline(sdf, 4.2f,
+                    new Color(0.28f, 0.24f, 0.22f),
+                    new Color(0.56f, 0.42f, 0.34f),
+                    new Color(0.14f, 0.11f, 0.10f), light);
             }
         }
 
@@ -233,7 +650,7 @@ namespace ShadowForge
 
         static void BuildSpark(Color32[] px, int w, int h)
         {
-            // 四芒星高光粒子
+            // 四芒星高光粒子（双通道白芯编码）
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
@@ -242,7 +659,8 @@ namespace ShadowForge
                 float star = Mathf.Clamp01(1f - (nx * 4.2f + ny * 0.9f)) + Mathf.Clamp01(1f - (ny * 4.2f + nx * 0.9f));
                 float dot = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny) * 2.2f);
                 float a = Mathf.Clamp01(star * 0.85f + dot);
-                px[y * w + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                float core = SmoothRange(0.35f, 0.85f, a);
+                px[y * w + x] = new Color32(255, (byte)(core * 255), (byte)(core * 255), (byte)(a * 255));
             }
         }
 
@@ -296,13 +714,13 @@ namespace ShadowForge
 
         static void BuildHeroPelvisSkirt(Color32[] px, int w, int h)
         {
-            // 暗黑重甲战裤 + 厚皮腰带 + 暗金金属方扣 + 护胯战裙下摆（完美连接胸甲与双大腿，零透风！）
-            Color clothBase = new Color(0.22f, 0.21f, 0.25f);
-            Color clothHi = new Color(0.36f, 0.35f, 0.41f);
-            Color clothSh = new Color(0.11f, 0.10f, 0.14f);
-            Color beltBase = new Color(0.42f, 0.25f, 0.14f);
-            Color beltHi = new Color(0.60f, 0.38f, 0.22f);
-            Color beltSh = new Color(0.24f, 0.13f, 0.07f);
+            // 武侠玄墨劲装战裤 + 朱红暗革腰带 + 鎏金方扣（与东方水墨少侠交领武服 100% 血肉相连！）
+            Color clothBase = new Color(0.18f, 0.19f, 0.22f);
+            Color clothHi = new Color(0.32f, 0.34f, 0.39f);
+            Color clothSh = new Color(0.09f, 0.09f, 0.12f);
+            Color beltBase = new Color(0.58f, 0.16f, 0.13f);
+            Color beltHi = new Color(0.78f, 0.26f, 0.20f);
+            Color beltSh = new Color(0.32f, 0.08f, 0.07f);
             Color goldBase = new Color(0.84f, 0.64f, 0.24f);
             Color goldHi = new Color(1.00f, 0.90f, 0.55f);
             Color goldSh = new Color(0.48f, 0.32f, 0.10f);

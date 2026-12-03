@@ -9,6 +9,7 @@ Shader "ShadowForge/EquipSprite"
         _SheenColor ("Sheen Color", Color) = (1,0.85,0.4,1)
         _SheenIntensity ("Sheen Intensity", Range(0,1)) = 0
         _SheenSpeed ("Sheen Speed", Float) = 1.6
+        _HemBend ("Lower garment sway (UV)", Float) = 0
     }
     SubShader
     {
@@ -54,6 +55,7 @@ Shader "ShadowForge/EquipSprite"
             fixed4 _SheenColor;
             float _SheenIntensity;
             float _SheenSpeed;
+            float _HemBend;
 
             v2f vert(appdata_t IN)
             {
@@ -66,7 +68,12 @@ Shader "ShadowForge/EquipSprite"
 
             fixed4 frag(v2f IN) : SV_Target
             {
-                fixed4 c = tex2D(_MainTex, IN.texcoord) * IN.color;
+                // Chest sheets use a padded full rect. Warp below the sash only;
+                // unmodified materials (including UI, rigid plates and skin) have zero bend.
+                float2 uv = IN.texcoord;
+                float hem = saturate((0.35 - uv.y) / 0.30);
+                uv.x -= _HemBend * hem * hem;
+                fixed4 c = tex2D(_MainTex, uv) * IN.color;
                 // 高阶装备斜向流动扫光
                 float diag = IN.texcoord.x * 0.85 + IN.texcoord.y * 0.55;
                 float wave = frac(diag - _Time.y * _SheenSpeed * 0.35);

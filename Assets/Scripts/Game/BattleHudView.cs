@@ -6,12 +6,12 @@ using UnityEngine.UI;
 namespace ShadowForge
 {
     /// <summary>
-    /// 严格对标《无尽宝藏》视频竖屏黄金比例 + 暗黑羊皮纸/玄铁质感的高品质 Demo HUD：
-    /// - 顶部：头像、血条、怒气条、战力、金币/魔尘、5 节点关卡进度条（右上留空避微信胶囊）
-    /// - Boss 战：20 管分层彩色血条 + 40 秒倒计时
-    /// - 中部：经验条 + 3 大技能槽（带 CD 与怒气发光环，可手点触发）+ 倍速/自动穿戴开关
-    /// - 底部：12 格装备栏（左侧双格高武器槽 + 6 可视换装槽 + 5 饰品槽）+ 祝福熔炉升级条 + 挑战 Boss 按钮
-    /// - 浮层：装备掉落对比卡（不遮挡主角，点击穿戴瞬间看见主角实时换装！）+ 折叠「试装检视」条
+    /// 【水墨 4 号 · 雾山五行东方武侠】商业级竖屏战斗 HUD：
+    /// - 顶部：通透浮于水墨远山之上（粗墨金框少侠头像 + 血/怒条 + 战力；中右灵玉/铜钱 + 5 节点妖王进度条与炎魔牛王徽章；右上自然留空避微信胶囊）
+    /// - Boss 战：玄墨金框 20 管分层彩血条 + 炎魔牛王徽章 + 限时倒计时
+    /// - 中部：墨木经验条 + 宣纸驼棕 5 槽技能带（3 已解锁水墨圆章技能 + 2 锁定暗槽 + 自动穿戴/倍速钮）
+    /// - 底部：明朗宣纸米白 12 格装备面板（左纵高重剑槽 + 11 格武侠护甲/饰品）+ 深焦墨木主栏（中央隆起蓝金八卦炼魂炉核心钮 + 右侧朱砂挑战炎魔印章钮）
+    /// - 浮层：宣纸墨框装备掉落对比卡（不遮挡左侧战斗主角）+ 试装检视抽屉
     /// </summary>
     public sealed class BattleHudView : MonoBehaviour
     {
@@ -22,7 +22,7 @@ namespace ShadowForge
         Image _heroHpFill, _heroHpDelayFill, _heroRageFill;
         Text _txtHeroLv, _txtPower, _txtGold, _txtDust, _txtStageName;
         Image[] _waveDots;
-        Image _waveBossDot;
+        Image _waveBossRing;
 
         // Boss 20 管血条
         GameObject _bossBarPanel;
@@ -40,20 +40,23 @@ namespace ShadowForge
         // 12 格装备面板
         RectTransform[] _slotRts = new RectTransform[12];
         Image[] _slotBgs = new Image[12];
+        Image[] _slotInners = new Image[12];
         Image[] _slotIcons = new Image[12];
         Text[] _slotLvs = new Text[12];
         float[] _slotPulseTimers = new float[12];
 
-        // 底部熔炉 & 挑战 Boss
-        Text _txtForgeBtn, _txtBossBtn, _txtForgeRates;
-        Image _imgForgeBtn, _imgBossBtn;
+        // 底部八卦炼魂炉 & 挑战炎魔
+        RectTransform _baguaOrbRt;
+        Image _baguaGlowImg;
+        Text _txtForgeLv, _txtForgeCost, _txtBossBtn, _txtForgeRatesL, _txtForgeRatesR;
+        Image _imgBossBtn;
 
         // 掉落装备对比弹窗
         GameObject _lootModal;
         Image _modalIconBg, _modalIcon;
         Text _modalName, _modalRarity, _modalPowerDelta, _modalStats;
 
-        // 可折叠 Demo 试装检视栏（方便一键展示 T0~T5 换装 & 单部位混搭）
+        // 可折叠 Demo 试装检视栏
         GameObject _demoDrawer;
         bool _demoOpen;
 
@@ -63,8 +66,13 @@ namespace ShadowForge
 
         static readonly Color[] BossBarPalette =
         {
-            ArtLib.Hex("E83D47"), ArtLib.Hex("FF8C24"), ArtLib.Hex("F2D024"),
-            ArtLib.Hex("4AD968"), ArtLib.Hex("3DA5FF"), ArtLib.Hex("B85EFF"),
+            ArtLib.Hex("D93038"), ArtLib.Hex("F2831D"), ArtLib.Hex("EBC328"),
+            ArtLib.Hex("45BA66"), ArtLib.Hex("3898E8"), ArtLib.Hex("9B58E8"),
+        };
+
+        static readonly string[] StageZoneNames =
+        {
+            "墨韵竹林", "银杏孤峰", "伏妖古刹", "赤焰妖窟"
         };
 
         public void Init(BattleSim sim, BattleStageView stage, RectTransform uiRoot)
@@ -78,124 +86,177 @@ namespace ShadowForge
             BuildBottomPanel(uiRoot);
             BuildLootModal(uiRoot);
             BuildDemoInspector(uiRoot);
+            _txtPower.text = $"战力 {_displayedPower}";
             RefreshAll(true);
         }
 
         void BuildTopHud(RectTransform root)
         {
-            // 左上：头像 + 战力 + 血条/怒气条（y 从顶部往下避开刘海 95px）
-            var topLeft = MakeRect("TopLeft", root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -104f), new Vector2(396f, 136f));
-            var card = AddImg(topLeft, ArtLib.RoundedBox, new Color(0.10f, 0.09f, 0.08f, 0.88f));
-            card.type = Image.Type.Sliced;
+            // 左上：通透水墨风头像框 + 侠名/血条/怒气/火焰战力（直接融入明朗水墨天空，无厚重黑盒）
+            var topLeft = MakeRect("TopLeft", root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -100f), new Vector2(414f, 138f));
+            var inkWash = AddImg(topLeft, ArtLib.RoundedBox, new Color(0.16f, 0.14f, 0.12f, 0.56f));
+            inkWash.type = Image.Type.Sliced;
 
-            var avBg = MakeRect("AvatarBg", topLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 2f), new Vector2(102f, 102f));
-            AddImg(avBg, ArtLib.RoundedBox, ArtLib.Hex("D6A448")).type = Image.Type.Sliced;
-            var av = MakeRect("Avatar", avBg, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(92f, 92f));
+            var avOuter = MakeRect("AvatarOuter", topLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 2f), new Vector2(108f, 108f));
+            AddImg(avOuter, ArtLib.RoundedBox, ArtLib.Hex("231B15")).type = Image.Type.Sliced;
+            var avGold = MakeRect("AvatarGold", avOuter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(100f, 100f));
+            AddImg(avGold, ArtLib.RoundedBox, ArtLib.Hex("D6A44C")).type = Image.Type.Sliced;
+            var av = MakeRect("Avatar", avGold, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(92f, 92f));
             AddImg(av, ArtLib.Load("Icons/hero_avatar") ?? ArtLib.WhiteRect, Color.white);
 
-            var lvBadge = MakeRect("LvBadge", avBg, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -8f), new Vector2(88f, 30f));
-            AddImg(lvBadge, ArtLib.RoundedBox, ArtLib.Hex("2B241E")).type = Image.Type.Sliced;
-            _txtHeroLv = AddText(lvBadge, "Lv.1", 21, ArtLib.Hex("FFE28A"), TextAnchor.MiddleCenter, true);
+            var lvBadge = MakeRect("LvBadge", avOuter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -10f), new Vector2(90f, 30f));
+            AddImg(lvBadge, ArtLib.RoundedBox, ArtLib.Hex("261D16")).type = Image.Type.Sliced;
+            _txtHeroLv = AddText(lvBadge, "Lv.1", 20, ArtLib.Hex("FFE49B"), TextAnchor.MiddleCenter, true);
 
-            // 名字 + 血条 + 怒气条 + 战力
-            var nameRt = MakeRect("Name", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(126f, -8f), new Vector2(256f, 34f));
-            AddText(nameRt, "暗影重剑士", 24, ArtLib.Hex("FFF4DF"), TextAnchor.MiddleLeft, true);
+            // 名字 + 双层血条 + 怒气条 + 战力
+            var nameRt = MakeRect("Name", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(130f, -8f), new Vector2(268f, 34f));
+            AddText(nameRt, "墨羽侠客", 25, ArtLib.Hex("FFF9EC"), TextAnchor.MiddleLeft, true);
 
-            var hpBg = MakeRect("HpBg", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(126f, -46f), new Vector2(252f, 22f));
-            AddImg(hpBg, ArtLib.WhiteRect, new Color(0.18f, 0.06f, 0.06f, 1f));
-            _heroHpDelayFill = MakeFillBar(hpBg, "HpDelay", ArtLib.Hex("FFE8A3"));
-            _heroHpFill = MakeFillBar(hpBg, "HpFill", ArtLib.Hex("E83D47"));
+            var hpFrame = MakeRect("HpFrame", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(130f, -46f), new Vector2(264f, 24f));
+            AddImg(hpFrame, ArtLib.WhiteRect, ArtLib.Hex("1F1612"));
+            var hpBg = MakeRect("HpBg", hpFrame, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            hpBg.offsetMin = new Vector2(2f, 2f);
+            hpBg.offsetMax = new Vector2(-2f, -2f);
+            AddImg(hpBg, ArtLib.WhiteRect, ArtLib.Hex("381414"));
+            _heroHpDelayFill = MakeFillBar(hpBg, "HpDelay", ArtLib.Hex("FFDF94"));
+            _heroHpFill = MakeFillBar(hpBg, "HpFill", ArtLib.Hex("DC3238"));
 
-            var rageBg = MakeRect("RageBg", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(126f, -73f), new Vector2(252f, 13f));
-            AddImg(rageBg, ArtLib.WhiteRect, new Color(0.14f, 0.11f, 0.06f, 1f));
-            _heroRageFill = MakeFillBar(rageBg, "RageFill", ArtLib.Hex("FFB92E"));
+            var rageFrame = MakeRect("RageFrame", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(130f, -74f), new Vector2(264f, 14f));
+            AddImg(rageFrame, ArtLib.WhiteRect, ArtLib.Hex("1F1612"));
+            var rageBg = MakeRect("RageBg", rageFrame, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            rageBg.offsetMin = new Vector2(2f, 2f);
+            rageBg.offsetMax = new Vector2(-2f, -2f);
+            AddImg(rageBg, ArtLib.WhiteRect, ArtLib.Hex("2B2112"));
+            _heroRageFill = MakeFillBar(rageBg, "RageFill", ArtLib.Hex("F5B324"));
 
-            var pwRt = MakeRect("Power", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(126f, -92f), new Vector2(256f, 36f));
-            _txtPower = AddText(pwRt, "战力 0", 26, ArtLib.Hex("FFA038"), TextAnchor.MiddleLeft, true);
+            var pwRt = MakeRect("Power", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(130f, -94f), new Vector2(268f, 36f));
+            _txtPower = AddText(pwRt, "战力 0", 26, ArtLib.Hex("FFB238"), TextAnchor.MiddleLeft, true);
 
-            // 顶部中右：魔尘 & 金币（与左上卡片留出舒适间距，且避让右上微信胶囊）
-            var resBar = MakeRect("ResBar", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(96f, -104f), new Vector2(368f, 44f));
-            var dustBox = MakeRect("DustBox", resBar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(176f, 40f));
-            AddImg(dustBox, ArtLib.RoundedBox, new Color(0.10f, 0.08f, 0.14f, 0.88f)).type = Image.Type.Sliced;
-            _txtDust = AddText(dustBox, "魔尘 0", 22, ArtLib.Hex("D68CFF"), TextAnchor.MiddleCenter, true);
+            // 顶部中偏右：灵玉 & 铜钱（留足右上微信胶囊安全区）
+            var resBar = MakeRect("ResBar", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(96f, -100f), new Vector2(368f, 44f));
+            var dustBox = MakeRect("DustBox", resBar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(176f, 40f));
+            AddImg(dustBox, ArtLib.RoundedBox, new Color(0.16f, 0.13f, 0.18f, 0.72f)).type = Image.Type.Sliced;
+            _txtDust = AddText(dustBox, "灵玉 0", 22, ArtLib.Hex("DFAAFF"), TextAnchor.MiddleCenter, true);
 
-            var goldBox = MakeRect("GoldBox", resBar, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(176f, 40f));
-            AddImg(goldBox, ArtLib.RoundedBox, new Color(0.14f, 0.11f, 0.06f, 0.88f)).type = Image.Type.Sliced;
-            _txtGold = AddText(goldBox, "金币 0", 22, ArtLib.Hex("FFD44A"), TextAnchor.MiddleCenter, true);
+            var goldBox = MakeRect("GoldBox", resBar, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(176f, 40f));
+            AddImg(goldBox, ArtLib.RoundedBox, new Color(0.19f, 0.15f, 0.10f, 0.72f)).type = Image.Type.Sliced;
+            _txtGold = AddText(goldBox, "铜钱 0", 22, ArtLib.Hex("FFE070"), TextAnchor.MiddleCenter, true);
 
-            // 关卡名 + 5 节点 Boss 进度条
-            var stagePanel = MakeRect("StagePanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(88f, -158f), new Vector2(376f, 80f));
-            var stTitle = MakeRect("StageTitle", stagePanel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(380f, 34f));
-            _txtStageName = AddText(stTitle, "[暗黑幽林] 第 1 关", 24, ArtLib.Hex("FFF3CE"), TextAnchor.MiddleCenter, true);
+            // 关卡名 + 5 节点妖王进度条（带清雅墨烟胶囊微底，在白宣纸云端也一眼清晰！）
+            var stagePanel = MakeRect("StagePanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(92f, -152f), new Vector2(396f, 88f));
+            var stBg = MakeRect("StageTitleBg", stagePanel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(286f, 36f));
+            AddImg(stBg, ArtLib.RoundedBox, new Color(0.15f, 0.12f, 0.09f, 0.62f)).type = Image.Type.Sliced;
+            _txtStageName = AddText(stBg, "[墨韵竹林] 第 1 关", 23, ArtLib.Hex("FFF9E6"), TextAnchor.MiddleCenter, true);
 
-            var line = MakeRect("TrackLine", stagePanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(280f, 8f));
-            AddImg(line, ArtLib.WhiteRect, new Color(0.15f, 0.12f, 0.10f, 0.92f));
+            var line = MakeRect("TrackLine", stagePanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-12f, 22f), new Vector2(272f, 8f));
+            AddImg(line, ArtLib.RoundedBox, ArtLib.Hex("261D16")).type = Image.Type.Sliced;
 
             _waveDots = new Image[BattleSim.WavesPerStage];
             for (int i = 0; i < BattleSim.WavesPerStage; i++)
             {
-                float x = -140f + i * 56f;
-                var dot = MakeRect($"Dot_{i}", stagePanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(x, 20f), new Vector2(22f, 22f));
-                _waveDots[i] = AddImg(dot, ArtLib.CircleSoft, ArtLib.Hex("403932"));
+                float x = -146f + i * 56f;
+                var rim = MakeRect($"DotRim_{i}", stagePanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(x, 22f), new Vector2(24f, 24f));
+                AddImg(rim, ArtLib.RoundedBox, ArtLib.Hex("1D1510")).type = Image.Type.Sliced;
+                var dot = MakeRect($"Dot_{i}", rim, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16f, 16f));
+                _waveDots[i] = AddImg(dot, ArtLib.RoundedBox, ArtLib.Hex("6E6153"));
+                _waveDots[i].type = Image.Type.Sliced;
             }
-            var bDot = MakeRect("BossDot", stagePanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(142f, 20f), new Vector2(36f, 36f));
-            _waveBossDot = AddImg(bDot, ArtLib.CircleRing, ArtLib.Hex("FF4757"));
-            AddText(bDot, "王", 20, Color.white, TextAnchor.MiddleCenter, true);
+
+            var bDot = MakeRect("BossDot", stagePanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(138f, 22f), new Vector2(48f, 48f));
+            _waveBossRing = AddImg(bDot, ArtLib.CircleRing, ArtLib.Hex("E54538"));
+            var bIcon = MakeRect("BossDotIcon", bDot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(42f, 42f));
+            var bSp = ArtLib.Load("Icons/boss_bull_icon");
+            if (bSp != null)
+            {
+                var bi = AddImg(bIcon, bSp, Color.white);
+                bi.preserveAspect = true;
+            }
+            else
+            {
+                AddText(bDot, "王", 20, Color.white, TextAnchor.MiddleCenter, true);
+            }
         }
 
         void BuildBossBar(RectTransform root)
         {
-            var panel = MakeRect("BossBarPanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -256f), new Vector2(760f, 108f));
+            var panel = MakeRect("BossBarPanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -252f), new Vector2(780f, 114f));
             _bossBarPanel = panel.gameObject;
 
-            var nameRt = MakeRect("BossName", panel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(680f, 34f));
-            _txtBossName = AddText(nameRt, "深渊树妖领主", 26, ArtLib.Hex("FFD46B"), TextAnchor.MiddleCenter, true);
+            var nameRt = MakeRect("BossName", panel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(680f, 34f));
+            _txtBossName = AddText(nameRt, "炎魔牛王", 27, ArtLib.Hex("FFE282"), TextAnchor.MiddleCenter, true);
 
-            var frame = MakeRect("BarFrame", panel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(680f, 34f));
-            AddImg(frame, ArtLib.RoundedBox, new Color(0.10f, 0.06f, 0.08f, 0.94f)).type = Image.Type.Sliced;
+            var frame = MakeRect("BarFrame", panel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(692f, 38f));
+            AddImg(frame, ArtLib.RoundedBox, ArtLib.Hex("1D1512")).type = Image.Type.Sliced;
 
-            var inner = MakeRect("BarInner", frame, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            inner.offsetMin = new Vector2(6f, 5f);
-            inner.offsetMax = new Vector2(-6f, -5f);
+            var goldRim = MakeRect("GoldRim", frame, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            goldRim.offsetMin = new Vector2(3f, 3f);
+            goldRim.offsetMax = new Vector2(-3f, -3f);
+            AddImg(goldRim, ArtLib.RoundedBox, ArtLib.Hex("C49342")).type = Image.Type.Sliced;
+
+            var inner = MakeRect("BarInner", goldRim, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            inner.offsetMin = new Vector2(4f, 4f);
+            inner.offsetMax = new Vector2(-4f, -4f);
             _bossHpBack = AddImg(inner, ArtLib.WhiteRect, BossBarPalette[0]);
             _bossHpFront = MakeFillBar(inner, "Front", BossBarPalette[1]);
 
-            var barsRt = MakeRect("BarsCount", frame, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(120f, 30f));
-            _txtBossBars = AddText(barsRt, "×20", 24, Color.white, TextAnchor.MiddleLeft, true);
+            // 左端 ×20 徽章
+            var barsBadge = MakeRect("BarsBadge", frame, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-10f, 0f), new Vector2(82f, 46f));
+            AddImg(barsBadge, ArtLib.RoundedBox, ArtLib.Hex("8C1F22")).type = Image.Type.Sliced;
+            _txtBossBars = AddText(barsBadge, "×20", 23, ArtLib.Hex("FFF5D6"), TextAnchor.MiddleCenter, true);
 
-            var timerRt = MakeRect("BossTimer", panel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(220f, 34f));
-            _txtBossTimer = AddText(timerRt, "限时 40s", 24, ArtLib.Hex("FFE69C"), TextAnchor.MiddleCenter, true);
+            // 右端炎魔牛王红金徽章
+            var bullBadge = MakeRect("BullBadge", frame, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(10f, 0f), new Vector2(64f, 64f));
+            var bullSp = ArtLib.Load("Icons/boss_bull_icon");
+            if (bullSp != null)
+            {
+                var bi = AddImg(bullBadge, bullSp, Color.white);
+                bi.preserveAspect = true;
+            }
+
+            var timerRt = MakeRect("BossTimer", panel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(240f, 34f));
+            _txtBossTimer = AddText(timerRt, "限时 40s", 24, ArtLib.Hex("FFF2BE"), TextAnchor.MiddleCenter, true);
 
             _bossBarPanel.SetActive(false);
         }
 
         void BuildBottomPanel(RectTransform root)
         {
-            // 下半屏主容器（约占 42% 高度：800px / 1920px，暗黑铁框+羊皮纸风格）
-            var bottom = MakeRect("BottomPanel", root, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(0f, 800f));
+            // 下半屏主容器（800px / 1920px，宣纸米白 + 暖棕技能带 + 深焦墨木主栏）
+            var bottom = MakeRect("BottomPanel", root, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 800f));
             bottom.pivot = new Vector2(0.5f, 0f);
-            AddImg(bottom, ArtLib.WhiteRect, ArtLib.Hex("2B241E"));
+            AddImg(bottom, ArtLib.WhiteRect, ArtLib.Hex("231B15"));
 
-            // 顶部玄铁边框 + 经验条
-            var topTrim = MakeRect("TopTrim", bottom, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 44f));
+            // 1. 顶部深墨经验分隔条（42px）
+            var topTrim = MakeRect("TopTrim", bottom, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 42f));
             topTrim.pivot = new Vector2(0.5f, 1f);
-            AddImg(topTrim, ArtLib.WhiteRect, ArtLib.Hex("1B1714"));
+            AddImg(topTrim, ArtLib.WhiteRect, ArtLib.Hex("221913"));
 
-            var expLvBox = MakeRect("ExpLv", topTrim, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(68f, 32f));
-            AddImg(expLvBox, ArtLib.RoundedBox, ArtLib.Hex("4D7B36")).type = Image.Type.Sliced;
+            var expLvBox = MakeRect("ExpLv", topTrim, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(68f, 30f));
+            AddImg(expLvBox, ArtLib.RoundedBox, ArtLib.Hex("4D8538")).type = Image.Type.Sliced;
             _txtExpLv = AddText(expLvBox, "1", 22, Color.white, TextAnchor.MiddleCenter, true);
 
-            var expBg = MakeRect("ExpBg", topTrim, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(0f, 22f));
-            expBg.offsetMin = new Vector2(96f, -11f);
-            expBg.offsetMax = new Vector2(-24f, 11f);
-            AddImg(expBg, ArtLib.WhiteRect, ArtLib.Hex("100E0C"));
-            _expFill = MakeFillBar(expBg, "ExpFill", ArtLib.Hex("6BD44E"));
-            _txtExpVal = AddText(expBg, "0/80", 18, Color.white, TextAnchor.MiddleCenter, true);
+            var expBg = MakeRect("ExpBg", topTrim, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(0f, 20f));
+            expBg.offsetMin = new Vector2(96f, -10f);
+            expBg.offsetMax = new Vector2(-24f, 10f);
+            AddImg(expBg, ArtLib.WhiteRect, ArtLib.Hex("120D0A"));
+            _expFill = MakeFillBar(expBg, "ExpFill", ArtLib.Hex("68D44E"));
+            _txtExpVal = AddText(expBg, "0/80", 17, Color.white, TextAnchor.MiddleCenter, true);
 
-            // 技能栏区域（y: -56 ~ -200）
-            var skillRow = MakeRect("SkillRow", bottom, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -52f), new Vector2(0f, 142f));
+            // 2. 技能栏带：宣纸驼棕横带（142px），3 个国潮水墨圆章技能 + 2 锁定暗槽 + 自动/倍速钮
+            var skillRow = MakeRect("SkillRow", bottom, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -44f), new Vector2(0f, 144f));
             skillRow.pivot = new Vector2(0.5f, 1f);
-            AddImg(skillRow, ArtLib.WhiteRect, ArtLib.Hex("382F26"));
+            AddImg(skillRow, ArtLib.WhiteRect, ArtLib.Hex("D4BA8C"));
+
+            // 上下深墨细边线 + 贯穿圆槽的古铜连线
+            var skTopLine = MakeRect("SkTopLine", skillRow, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 4f));
+            skTopLine.pivot = new Vector2(0.5f, 1f);
+            AddImg(skTopLine, ArtLib.WhiteRect, ArtLib.Hex("2C2118"));
+            var skBotLine = MakeRect("SkBotLine", skillRow, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 4f));
+            skBotLine.pivot = new Vector2(0.5f, 0f);
+            AddImg(skBotLine, ArtLib.WhiteRect, ArtLib.Hex("2C2118"));
+
+            var linkBar = MakeRect("LinkBar", skillRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(72f, 10f), new Vector2(660f, 6f));
+            AddImg(linkBar, ArtLib.WhiteRect, ArtLib.Hex("6B5035"));
 
             _skillCdOverlays = new Image[3];
             _skillGlowRings = new Image[3];
@@ -203,17 +264,18 @@ namespace ShadowForge
             {
                 int idx = i;
                 var sk = _sim.Skills[i];
-                var slot = MakeRect($"Skill_{i}", skillRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(34f + i * 168f, 10f), new Vector2(114f, 114f));
-                var ring = AddImg(slot, ArtLib.RoundedBox, ArtLib.Hex("E5B95C"));
-                ring.type = Image.Type.Sliced;
+                var slot = MakeRect($"Skill_{i}", skillRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(28f + i * 150f, 10f), new Vector2(114f, 114f));
+                var ring = AddImg(slot, ArtLib.CircleSoft, ArtLib.Hex("C99238"));
                 _skillGlowRings[i] = ring;
 
-                var maskRt = MakeRect("IconMask", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(98f, 98f));
-                var mImg = AddImg(maskRt, ArtLib.RoundedBox, Color.white);
-                mImg.type = Image.Type.Sliced;
+                var inkRing = MakeRect("InkRing", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(104f, 104f));
+                AddImg(inkRing, ArtLib.CircleSoft, ArtLib.Hex("211812"));
+
+                var maskRt = MakeRect("IconMask", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(96f, 96f));
+                AddImg(maskRt, ArtLib.CircleSoft, Color.white);
                 maskRt.gameObject.AddComponent<Mask>().showMaskGraphic = false;
 
-                var iconRt = MakeRect("Icon", maskRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(112f, 112f));
+                var iconRt = MakeRect("Icon", maskRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(106f, 106f));
                 AddImg(iconRt, ArtLib.Load(sk.IconKey) ?? ArtLib.WhiteRect, Color.white);
 
                 var cdRt = MakeRect("CdMask", maskRt, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -224,22 +286,32 @@ namespace ShadowForge
                 cdImg.fillAmount = 0f;
                 _skillCdOverlays[i] = cdImg;
 
-                var nameRt = MakeRect("SkName", slot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -20f), new Vector2(140f, 28f));
-                AddText(nameRt, sk.Name, 20, ArtLib.Hex("FFEEC2"), TextAnchor.MiddleCenter, true);
+                var nameTag = MakeRect("SkNameBg", slot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -15f), new Vector2(124f, 28f));
+                AddImg(nameTag, ArtLib.RoundedBox, new Color(0.16f, 0.12f, 0.09f, 0.86f)).type = Image.Type.Sliced;
+                AddText(nameTag, sk.Name, 19, ArtLib.Hex("FFF2CC"), TextAnchor.MiddleCenter, true);
 
-                var btn = slot.gameObject.AddComponent<Button>();
-                btn.onClick.AddListener(() =>
+                slot.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                 {
                     ProceduralSfx.I?.Play("click", 0.55f);
-                    _sim.TryCastSkill((SkillId)idx, true); // Demo 允许点击直接释放看技能动画
+                    _sim.TryCastSkill((SkillId)idx, true);
                 });
             }
 
-            // 技能栏右侧：自动穿戴开关 + 倍速按钮
-            var autoRt = MakeRect("AutoBtn", skillRow, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-216f, 0f), new Vector2(180f, 68f));
-            _imgAutoBtn = AddImg(autoRt, ArtLib.RoundedBox, ArtLib.Hex("4A423A"));
+            // 2 个后续解锁圆槽（还原 1.mp4 五槽对称韵律感）
+            for (int i = 3; i < 5; i++)
+            {
+                var lockSlot = MakeRect($"SkillLock_{i}", skillRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(28f + i * 150f, 10f), new Vector2(96f, 96f));
+                AddImg(lockSlot, ArtLib.CircleSoft, ArtLib.Hex("544333"));
+                var innerLock = MakeRect("Inner", lockSlot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84f, 84f));
+                AddImg(innerLock, ArtLib.CircleSoft, ArtLib.Hex("8C765A"));
+                AddText(innerLock, "锁", 24, ArtLib.Hex("4D3D2D"), TextAnchor.MiddleCenter, true, false);
+            }
+
+            // 技能带最右侧：自动穿戴 + 倍速双层精简按钮（绝不挤占圆槽）
+            var autoRt = MakeRect("AutoBtn", skillRow, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -14f), new Vector2(210f, 52f));
+            _imgAutoBtn = AddImg(autoRt, ArtLib.RoundedBox, ArtLib.Hex("4B3D30"));
             _imgAutoBtn.type = Image.Type.Sliced;
-            _txtAutoBtn = AddText(autoRt, "自动穿戴:关", 23, Color.white, TextAnchor.MiddleCenter, true);
+            _txtAutoBtn = AddText(autoRt, "自动穿戴:关", 22, ArtLib.Hex("FFF7E4"), TextAnchor.MiddleCenter, true);
             autoRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 ProceduralSfx.I?.Play("click", 0.55f);
@@ -248,9 +320,9 @@ namespace ShadowForge
                 RefreshAll(false);
             });
 
-            var spdRt = MakeRect("SpeedBtn", skillRow, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(168f, 68f));
-            AddImg(spdRt, ArtLib.RoundedBox, ArtLib.Hex("544028")).type = Image.Type.Sliced;
-            _txtSpeedBtn = AddText(spdRt, "速度 ×1", 24, ArtLib.Hex("FFE078"), TextAnchor.MiddleCenter, true);
+            var spdRt = MakeRect("SpeedBtn", skillRow, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 14f), new Vector2(210f, 52f));
+            AddImg(spdRt, ArtLib.RoundedBox, ArtLib.Hex("593D22")).type = Image.Type.Sliced;
+            _txtSpeedBtn = AddText(spdRt, "速度 ×1", 23, ArtLib.Hex("FFE282"), TextAnchor.MiddleCenter, true);
             spdRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 ProceduralSfx.I?.Play("click", 0.55f);
@@ -258,58 +330,105 @@ namespace ShadowForge
                 RefreshAll(false);
             });
 
-            // 12 格装备面板（羊皮纸复古暗金风，对齐视频：左侧双格高大武器槽 + 右侧 2 行 5~6 格）
-            var gearArea = MakeRect("GearArea", bottom, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -204f), new Vector2(0f, 356f));
+            // 3. 12 格装备面板（明朗宣纸米白底 F2ECDC + 粗墨细框，清透商业质感！）
+            var gearArea = MakeRect("GearArea", bottom, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -190f), new Vector2(0f, 358f));
             gearArea.pivot = new Vector2(0.5f, 1f);
-            AddImg(gearArea, ArtLib.WhiteRect, ArtLib.Hex("DDD2BD"));
+            AddImg(gearArea, ArtLib.WhiteRect, ArtLib.Hex("F2ECDC"));
 
-            // 左侧大武器槽（占 2 行高度：164 × 322）
-            CreateEquipSlotBox(gearArea, EquipSlot.Weapon, new Vector2(22f, -18f), new Vector2(166f, 320f));
+            // 左侧大重剑槽（占 2 行高度：168 × 322）
+            CreateEquipSlotBox(gearArea, EquipSlot.Weapon, new Vector2(22f, -18f), new Vector2(168f, 322f));
 
-            // 上排 5 个主要可视护甲槽 + 翅膀宽槽（共 6 槽紧凑排布在右侧 860px 空间）
             EquipSlot[] row1 = { EquipSlot.Helmet, EquipSlot.Chest, EquipSlot.Shoulder, EquipSlot.Gloves, EquipSlot.Boots, EquipSlot.Wing };
             EquipSlot[] row2 = { EquipSlot.Belt, EquipSlot.Necklace, EquipSlot.Ring, EquipSlot.Earring, EquipSlot.Charm };
 
-            float startX = 202f;
+            float startX = 204f;
             float cellW = 136f;
             float gap = 8f;
             for (int i = 0; i < row1.Length; i++)
-            {
-                CreateEquipSlotBox(gearArea, row1[i], new Vector2(startX + i * (cellW + gap), -18f), new Vector2(cellW, 152f));
-            }
+                CreateEquipSlotBox(gearArea, row1[i], new Vector2(startX + i * (cellW + gap), -18f), new Vector2(cellW, 154f));
             for (int i = 0; i < row2.Length; i++)
             {
                 float w = i == 4 ? cellW * 2f + gap : cellW;
-                CreateEquipSlotBox(gearArea, row2[i], new Vector2(startX + i * (cellW + gap), -186f), new Vector2(w, 152f));
+                CreateEquipSlotBox(gearArea, row2[i], new Vector2(startX + i * (cellW + gap), -186f), new Vector2(w, 154f));
             }
 
-            // 底部核心操作条：祝福熔炉升级（带实时爆率预览）+ 挑战关底 Boss 大按钮
-            var foot = MakeRect("Footer", bottom, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 16f), new Vector2(0f, 212f));
+            // 4. 底部深墨古木主栏（252px）—— 融入中央隆起蓝金八卦炼魂炉核心大钮 + 左侧爆率卡片 + 右侧朱砂挑战炎魔印章！
+            var foot = MakeRect("Footer", bottom, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 252f));
             foot.pivot = new Vector2(0.5f, 0f);
+            AddImg(foot, ArtLib.WhiteRect, ArtLib.Hex("231B15"));
 
-            var rateStrip = MakeRect("RateStrip", foot, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(1036f, 44f));
-            AddImg(rateStrip, ArtLib.RoundedBox, new Color(0.11f, 0.09f, 0.08f, 0.92f)).type = Image.Type.Sliced;
-            _txtForgeRates = AddText(rateStrip, "熔炉掉率", 20, ArtLib.Hex("EDE0C8"), TextAnchor.MiddleCenter, false);
+            // 古木顶金边条
+            var footTrim = MakeRect("FootTrim", foot, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 6f));
+            footTrim.pivot = new Vector2(0.5f, 1f);
+            AddImg(footTrim, ArtLib.WhiteRect, ArtLib.Hex("8A6A3E"));
 
-            var forgeBtn = MakeRect("ForgeBtn", foot, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(22f, 24f), new Vector2(540f, 126f));
-            _imgForgeBtn = AddImg(forgeBtn, ArtLib.RoundedBox, ArtLib.Hex("9B581E"));
-            _imgForgeBtn.type = Image.Type.Sliced;
-            _txtForgeBtn = AddText(forgeBtn, "升级祝福熔炉 Lv.1", 28, Color.white, TextAnchor.MiddleCenter, true);
-            forgeBtn.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            // 顶行炼魂炉爆率带：左右对称分列于八卦炼魂炉两侧，彻底零遮挡！
+            var rateStripL = MakeRect("RateStripL", foot, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -14f), new Vector2(368f, 38f));
+            AddImg(rateStripL, ArtLib.RoundedBox, new Color(0.10f, 0.08f, 0.06f, 0.85f)).type = Image.Type.Sliced;
+            _txtForgeRatesL = AddText(rateStripL, "爆率: 蓝0% 紫0%", 19, ArtLib.Hex("E2D4B8"), TextAnchor.MiddleCenter, false);
+
+            var rateStripR = MakeRect("RateStripR", foot, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -14f), new Vector2(368f, 38f));
+            AddImg(rateStripR, ArtLib.RoundedBox, new Color(0.10f, 0.08f, 0.06f, 0.85f)).type = Image.Type.Sliced;
+            _txtForgeRatesR = AddText(rateStripR, "橙0% 红0% 太古0%", 19, ArtLib.Hex("FFD896"), TextAnchor.MiddleCenter, false);
+
+            // 左侧：武侠试装/境界切换快捷卡片（点开快速体验 T0~T5 换装）
+            var leftCard = MakeRect("LeftCard", foot, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(22f, 28f), new Vector2(368f, 136f));
+            AddImg(leftCard, ArtLib.RoundedBox, ArtLib.Hex("382C22")).type = Image.Type.Sliced;
+            var leftInner = MakeRect("LeftInner", leftCard, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            leftInner.offsetMin = new Vector2(4f, 4f);
+            leftInner.offsetMax = new Vector2(-4f, -4f);
+            AddImg(leftInner, ArtLib.RoundedBox, ArtLib.Hex("4D3C2C")).type = Image.Type.Sliced;
+            AddText(MakeRect("LTitle", leftInner, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(340f, 42f)),
+                "✦ 神兵阁 · 试装 ✦", 26, ArtLib.Hex("FFE296"), TextAnchor.MiddleCenter, true);
+            AddText(MakeRect("LSub", leftInner, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(340f, 36f)),
+                "点击预览 T0~T5 换装", 20, ArtLib.Hex("E8D7B8"), TextAnchor.MiddleCenter, false);
+            leftCard.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
-                if (_sim.TryUpgradeForge()) RefreshAll(false);
-                else ProceduralSfx.I?.Play("click", 0.4f);
+                ProceduralSfx.I?.Play("click", 0.5f);
+                _demoOpen = !_demoOpen;
+                _demoDrawer.SetActive(_demoOpen);
             });
 
-            var bossBtn = MakeRect("BossBtn", foot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 24f), new Vector2(468f, 126f));
-            _imgBossBtn = AddImg(bossBtn, ArtLib.RoundedBox, ArtLib.Hex("B82634"));
+            // 右侧：朱砂赤金「挑战炎魔」大印章按钮
+            var bossBtn = MakeRect("BossBtn", foot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 28f), new Vector2(368f, 136f));
+            var bossOuter = AddImg(bossBtn, ArtLib.RoundedBox, ArtLib.Hex("D6A44C"));
+            bossOuter.type = Image.Type.Sliced;
+            var bossInner = MakeRect("BossInner", bossBtn, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            bossInner.offsetMin = new Vector2(5f, 5f);
+            bossInner.offsetMax = new Vector2(-5f, -5f);
+            _imgBossBtn = AddImg(bossInner, ArtLib.RoundedBox, ArtLib.Hex("B52828"));
             _imgBossBtn.type = Image.Type.Sliced;
-            _txtBossBtn = AddText(bossBtn, "挑战关底 BOSS", 30, ArtLib.Hex("FFF2C4"), TextAnchor.MiddleCenter, true);
+            _txtBossBtn = AddText(bossInner, "挑战炎魔牛王", 28, ArtLib.Hex("FFF4CF"), TextAnchor.MiddleCenter, true);
             bossBtn.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 ProceduralSfx.I?.Play("click", 0.65f);
                 _sim.TriggerBossFight();
                 RefreshAll(false);
+            });
+
+            // 中央核心视觉锚点：向上凸起的蓝金八卦炼魂炉核心大按钮（完全复刻原型图灵魂！）
+            var baguaWrap = MakeRect("BaguaForgeBtn", foot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 56f), new Vector2(174f, 174f));
+            _baguaOrbRt = baguaWrap;
+
+            var glowRt = MakeRect("BaguaGlow", baguaWrap, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(198f, 198f));
+            _baguaGlowImg = AddImg(glowRt, ArtLib.CircleSoft, new Color(0.32f, 0.82f, 1f, 0.42f));
+
+            var orbSp = ArtLib.Load("Icons/ui_bagua_orb");
+            var orbImg = AddImg(baguaWrap, orbSp != null ? orbSp : ArtLib.CircleSoft, Color.white);
+            orbImg.preserveAspect = true;
+
+            // 八卦炉底端鎏金铭牌：显示炼魂炉等级与升级消耗
+            var forgeTag = MakeRect("ForgeTag", foot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(246f, 50f));
+            AddImg(forgeTag, ArtLib.RoundedBox, ArtLib.Hex("19120D")).type = Image.Type.Sliced;
+            _txtForgeLv = AddText(MakeRect("FLv", forgeTag, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(240f, 26f)),
+                "炼魂炉 Lv.1", 21, ArtLib.Hex("FFE285"), TextAnchor.MiddleCenter, true);
+            _txtForgeCost = AddText(MakeRect("FCost", forgeTag, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(240f, 22f)),
+                "升阶 50 灵玉", 17, ArtLib.Hex("D6BAFF"), TextAnchor.MiddleCenter, false);
+
+            baguaWrap.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                if (_sim.TryUpgradeForge()) RefreshAll(false);
+                else ProceduralSfx.I?.Play("click", 0.4f);
             });
         }
 
@@ -318,23 +437,33 @@ namespace ShadowForge
             int idx = (int)slot;
             var rt = MakeRect($"Slot_{slot}", parent, new Vector2(0f, 1f), new Vector2(0f, 1f), topLeftPos, size);
             _slotRts[idx] = rt;
-            var bg = AddImg(rt, ArtLib.RoundedBox, ArtLib.Hex("9F9584"));
+
+            // 粗墨外框（品阶染色）
+            var bg = AddImg(rt, ArtLib.RoundedBox, ArtLib.Hex("5C4D3D"));
             bg.type = Image.Type.Sliced;
             _slotBgs[idx] = bg;
 
+            // 宣纸内格底（清透柔和，随品阶透出一层淡雅宝石晕色！）
             var inner = MakeRect("Inner", rt, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             inner.offsetMin = new Vector2(5f, 5f);
             inner.offsetMax = new Vector2(-5f, -5f);
-            AddImg(inner, ArtLib.RoundedBox, new Color(0.18f, 0.16f, 0.14f, 0.72f)).type = Image.Type.Sliced;
+            var inImg = AddImg(inner, ArtLib.RoundedBox, ArtLib.Hex("E3DAC6"));
+            inImg.type = Image.Type.Sliced;
+            _slotInners[idx] = inImg;
 
-            var iconRt = MakeRect("Icon", rt, new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), Vector2.zero, new Vector2(size.x - 24f, size.y - 36f));
+            bool isWeapon = slot == EquipSlot.Weapon;
+            var iconRt = MakeRect("Icon", rt, new Vector2(0.5f, 0.56f), new Vector2(0.5f, 0.56f), Vector2.zero,
+                isWeapon ? new Vector2(size.x * 1.12f, size.y - 44f) : new Vector2(size.x - 22f, size.y - 38f));
+            if (isWeapon)
+                iconRt.localRotation = Quaternion.Euler(0f, 0f, -18f);
             var ic = AddImg(iconRt, null, Color.white);
             ic.preserveAspect = true;
             ic.enabled = false;
             _slotIcons[idx] = ic;
 
-            var lvRt = MakeRect("Lv", rt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(size.x - 8f, 26f));
-            _slotLvs[idx] = AddText(lvRt, SimBalance.SlotNames[idx], 18, ArtLib.Hex("F2E9D8"), TextAnchor.MiddleCenter, true);
+            var lvBg = MakeRect("LvBg", rt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 5f), new Vector2(size.x - 14f, 26f));
+            AddImg(lvBg, ArtLib.RoundedBox, new Color(0.16f, 0.12f, 0.09f, 0.72f)).type = Image.Type.Sliced;
+            _slotLvs[idx] = AddText(lvBg, SimBalance.SlotNames[idx], 18, ArtLib.Hex("FFF6E2"), TextAnchor.MiddleCenter, true);
         }
 
         /// <summary>返回底部装备槽的屏幕像素中心（Overlay Canvas 下 RectTransform.position 即屏幕像素）。</summary>
@@ -355,15 +484,15 @@ namespace ShadowForge
 
         void BuildLootModal(RectTransform root)
         {
-            // 浮在装备栏上方偏右位置，不遮挡左侧正在砍怪换装的主角！
+            // 宣纸墨框国潮掉落对比弹窗（浮在装备栏上方偏右，绝不遮挡左侧主角换装演出！）
             var card = MakeRect("LootModal", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(150f, 830f), new Vector2(520f, 410f));
             card.pivot = new Vector2(0.5f, 0f);
-            var bg = AddImg(card, ArtLib.RoundedBox, ArtLib.Hex("EAE0CE"));
+            var bg = AddImg(card, ArtLib.RoundedBox, ArtLib.Hex("F5EFE0"));
             bg.type = Image.Type.Sliced;
             _lootModal = card.gameObject;
 
             var border = card.gameObject.AddComponent<Outline>();
-            border.effectColor = ArtLib.Hex("3B2E22");
+            border.effectColor = ArtLib.Hex("241B14");
             border.effectDistance = new Vector2(4f, -4f);
 
             var icBg = MakeRect("IconBg", card, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -24f), new Vector2(124f, 124f));
@@ -377,14 +506,14 @@ namespace ShadowForge
             _modalRarity = AddText(MakeRect("Rarity", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -72f), new Vector2(330f, 34f)), "", 22, ArtLib.Hex("54493C"), TextAnchor.MiddleLeft, false, false);
 
             var pwStrip = MakeRect("PwStrip", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(472f, 46f));
-            AddImg(pwStrip, ArtLib.RoundedBox, ArtLib.Hex("D6CCB7")).type = Image.Type.Sliced;
+            AddImg(pwStrip, ArtLib.RoundedBox, ArtLib.Hex("E3D8C2")).type = Image.Type.Sliced;
             _modalPowerDelta = AddText(pwStrip, "战力 +0", 26, ArtLib.Hex("1F8F3D"), TextAnchor.MiddleCenter, true, false);
 
             _modalStats = AddText(MakeRect("Stats", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -214f), new Vector2(460f, 96f)), "", 23, ArtLib.Hex("2F2720"), TextAnchor.UpperLeft, false, false);
 
             var salvBtn = MakeRect("SalvageBtn", card, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 20f), new Vector2(224f, 74f));
-            AddImg(salvBtn, ArtLib.RoundedBox, ArtLib.Hex("4DC486")).type = Image.Type.Sliced;
-            AddText(salvBtn, "分 解", 28, ArtLib.Hex("102619"), TextAnchor.MiddleCenter, true, false);
+            AddImg(salvBtn, ArtLib.RoundedBox, ArtLib.Hex("3E9E75")).type = Image.Type.Sliced;
+            AddText(salvBtn, "分 解", 28, ArtLib.Hex("FFFDF5"), TextAnchor.MiddleCenter, true);
             salvBtn.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 _sim.ConfirmSalvageActive();
@@ -392,8 +521,8 @@ namespace ShadowForge
             });
 
             var eqBtn = MakeRect("EquipBtn", card, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-24f, 20f), new Vector2(224f, 74f));
-            AddImg(eqBtn, ArtLib.RoundedBox, ArtLib.Hex("F5C438")).type = Image.Type.Sliced;
-            AddText(eqBtn, "穿 戴", 28, ArtLib.Hex("2B1E08"), TextAnchor.MiddleCenter, true, false);
+            AddImg(eqBtn, ArtLib.RoundedBox, ArtLib.Hex("D68A24")).type = Image.Type.Sliced;
+            AddText(eqBtn, "穿 戴", 28, ArtLib.Hex("FFFDF5"), TextAnchor.MiddleCenter, true);
             eqBtn.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 _sim.ConfirmEquipActive();
@@ -405,29 +534,25 @@ namespace ShadowForge
 
         void BuildDemoInspector(RectTransform root)
         {
-            // 右上角微信胶囊下方放一个小巧“试装检视”按钮，展开即可一键演示 T0~T5 换装与单件混搭
-            var toggle = MakeRect("DemoToggle", root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -184f), new Vector2(160f, 52f));
-            AddImg(toggle, ArtLib.RoundedBox, new Color(0.14f, 0.12f, 0.20f, 0.88f)).type = Image.Type.Sliced;
-            AddText(toggle, "试装检视 ▾", 22, ArtLib.Hex("FFE28A"), TextAnchor.MiddleCenter, true);
-            toggle.gameObject.AddComponent<Button>().onClick.AddListener(() =>
-            {
-                ProceduralSfx.I?.Play("click", 0.5f);
-                _demoOpen = !_demoOpen;
-                _demoDrawer.SetActive(_demoOpen);
-            });
-
-            var drawer = MakeRect("DemoDrawer", root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -244f), new Vector2(236f, 500f));
-            AddImg(drawer, ArtLib.RoundedBox, new Color(0.10f, 0.09f, 0.14f, 0.92f)).type = Image.Type.Sliced;
+            // 抽屉默认关闭，通过底栏左侧「神兵阁 · 试装」一键展开，让右上角 100% 干净清爽！
+            var drawer = MakeRect("DemoDrawer", root, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(22f, 210f), new Vector2(264f, 512f));
+            drawer.pivot = new Vector2(0f, 0f);
+            AddImg(drawer, ArtLib.RoundedBox, new Color(0.14f, 0.11f, 0.09f, 0.94f)).type = Image.Type.Sliced;
             _demoDrawer = drawer.gameObject;
 
-            string[] labels = { "T0 流浪白装", "T1 幽林绿装", "T2 圣殿蓝装", "T3 骸骨紫装", "T4 熔岩橙翼", "T5 虚空神话", "随机混搭1件", "空投神装光柱" };
+            string[] labels =
+            {
+                "T0 青衫白装", "T1 游侠抹额", "T2 沧澜羽冠",
+                "T3 玄竹黑斗笠", "T4 赤焰炎龙", "T5 太古紫金",
+                "随机混搭 1 件", "空投神装光柱"
+            };
             for (int i = 0; i < labels.Length; i++)
             {
                 int idx = i;
-                var b = MakeRect($"DBtn_{i}", drawer, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f - i * 59f), new Vector2(212f, 50f));
+                var b = MakeRect($"DBtn_{i}", drawer, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f - i * 60f), new Vector2(236f, 50f));
                 Color c = idx < 6 ? ArtLib.Hex(SimBalance.RarityHex[idx]) : ArtLib.Hex("4AA3FF");
                 c *= 0.72f;
-                c.a = 0.95f;
+                c.a = 0.96f;
                 AddImg(b, ArtLib.RoundedBox, c).type = Image.Type.Sliced;
                 AddText(b, labels[i], 21, Color.white, TextAnchor.MiddleCenter, true);
                 b.gameObject.AddComponent<Button>().onClick.AddListener(() =>
@@ -454,7 +579,6 @@ namespace ShadowForge
 
         public void TickHud(float dt)
         {
-            // 双层延迟血条与战力平滑滚动
             float hpRatio = _sim.Stats.MaxHp > 0 ? Mathf.Clamp01((float)_sim.HeroHp / _sim.Stats.MaxHp) : 0f;
             _hpDelayRatio = Mathf.MoveTowards(_hpDelayRatio, hpRatio, dt * (hpRatio < _hpDelayRatio ? 0.55f : 2.5f));
             _heroHpFill.fillAmount = hpRatio;
@@ -470,23 +594,37 @@ namespace ShadowForge
                 _txtPower.text = $"战力 {_displayedPower}";
             }
 
-            // 技能冷却与怒气就绪高亮脉冲
+            // 技能冷却与怒气就绪金环呼吸
             for (int i = 0; i < 3; i++)
             {
                 var sk = _sim.Skills[i];
                 _skillCdOverlays[i].fillAmount = sk.Cooldown > 0f ? Mathf.Clamp01(sk.CooldownLeft / sk.Cooldown) : 0f;
                 bool ready = sk.CooldownLeft <= 0f && _sim.HeroRage >= sk.RageCost;
-                float pulse = ready ? (0.78f + 0.22f * Mathf.Sin(Time.time * 9f)) : 0.45f;
-                _skillGlowRings[i].color = ready ? new Color(1f, 0.84f, 0.28f, pulse) : new Color(0.55f, 0.48f, 0.38f, 0.85f);
+                float pulse = ready ? (0.82f + 0.18f * Mathf.Sin(Time.time * 9f)) : 0.60f;
+                _skillGlowRings[i].color = ready ? new Color(1f, 0.85f, 0.28f, pulse) : ArtLib.Hex("7A603E");
+            }
+
+            // 中央八卦炼魂炉微呼吸（可升阶时高亮蓝金脉动！）
+            int forgeCost = SimBalance.ForgeUpgradeCost(_sim.ForgeLevel);
+            bool canUp = forgeCost > 0 && _sim.ArcaneDust >= forgeCost;
+            if (_baguaOrbRt != null)
+            {
+                float bScale = canUp ? (1.0f + 0.045f * Mathf.Sin(Time.time * 6.5f)) : 1.0f;
+                _baguaOrbRt.localScale = Vector3.one * bScale;
+            }
+            if (_baguaGlowImg != null)
+            {
+                _baguaGlowImg.color = canUp
+                    ? new Color(0.32f, 0.88f, 1f, 0.45f + 0.30f * Mathf.Sin(Time.time * 6.5f))
+                    : new Color(0.28f, 0.65f, 0.90f, 0.22f);
             }
 
             RefreshBossBar();
 
-            // 装备弹窗状态变化时刷新
             if (_sim.ActiveModalLoot != _lastModalItem)
                 RefreshLootModal();
 
-            // 底部 12 格装备换装弹性缩放反馈（与主角身上光柱同步呼应）
+            // 底部 12 格装备换装弹性缩放反馈
             for (int i = 0; i < 12; i++)
             {
                 if (_slotPulseTimers[i] <= 0f) continue;
@@ -499,7 +637,6 @@ namespace ShadowForge
                     _slotRts[i].localScale = Vector3.one;
             }
 
-            // 每帧轻量刷新关键数值
             RefreshAll(false);
         }
 
@@ -513,7 +650,6 @@ namespace ShadowForge
             _txtBossName.text = boss.Name;
             _txtBossTimer.text = $"限时 {Mathf.CeilToInt(_sim.BossTimerLeft)}s";
 
-            // 20 管分层彩色血条（完美复刻视频爽感）
             const int totalBars = 20;
             float ratio = boss.MaxHp > 0 ? Mathf.Clamp01((float)boss.Hp / boss.MaxHp) : 0f;
             float scaled = ratio * totalBars;
@@ -540,32 +676,40 @@ namespace ShadowForge
             _txtExpLv.text = _sim.HeroLevel.ToString();
             _expFill.fillAmount = _sim.HeroExpNeed > 0 ? Mathf.Clamp01((float)_sim.HeroExp / _sim.HeroExpNeed) : 0f;
             _txtExpVal.text = $"{_sim.HeroExp}/{_sim.HeroExpNeed}";
-            _txtGold.text = $"金币 {_sim.Gold}";
-            _txtDust.text = $"魔尘 {_sim.ArcaneDust}";
-            _txtStageName.text = $"[暗黑幽林] 第 {_sim.StageIndex} 关";
+            _txtGold.text = $"铜钱 {_sim.Gold}";
+            _txtDust.text = $"灵玉 {_sim.ArcaneDust}";
+
+            string zone = StageZoneNames[(_sim.StageIndex - 1) % StageZoneNames.Length];
+            _txtStageName.text = $"[{zone}] 第 {_sim.StageIndex} 关";
 
             for (int i = 0; i < _waveDots.Length; i++)
-                _waveDots[i].color = i < _sim.WaveInStage ? ArtLib.Hex("FFAA2B") : ArtLib.Hex("453E36");
-            _waveBossDot.color = _sim.BossReady ? ArtLib.Hex("FF4757") : ArtLib.Hex("6D4245");
+                _waveDots[i].color = i < _sim.WaveInStage ? ArtLib.Hex("F5A623") : ArtLib.Hex("594E43");
+            _waveBossRing.color = _sim.BossReady ? ArtLib.Hex("FF3B30") : ArtLib.Hex("8A4A3E");
 
             _txtSpeedBtn.text = _sim.SpeedScale > 1.5f ? "速度 ×2" : "速度 ×1";
             _txtAutoBtn.text = _sim.AutoEquipBetter ? "自动穿戴:开" : "自动穿戴:关";
-            _imgAutoBtn.color = _sim.AutoEquipBetter ? ArtLib.Hex("2F8A4E") : ArtLib.Hex("4A423A");
+            _imgAutoBtn.color = _sim.AutoEquipBetter ? ArtLib.Hex("387D4B") : ArtLib.Hex("4B3D30");
 
-            // 刷新 12 格装备栏
+            // 刷新 12 格宣纸装备栏
+            Color paperBase = ArtLib.Hex("EAE1CE");
             for (int i = 0; i < 12; i++)
             {
                 var eq = _sim.Equipped[i];
                 if (eq == null)
                 {
-                    _slotBgs[i].color = ArtLib.Hex("9B9180");
+                    _slotBgs[i].color = ArtLib.Hex("7A6B58");
+                    _slotInners[i].color = ArtLib.Hex("E5DCC8");
                     _slotIcons[i].enabled = false;
                     _slotLvs[i].text = SimBalance.SlotNames[i];
-                    _slotLvs[i].color = ArtLib.Hex("CCC2B2");
+                    _slotLvs[i].color = ArtLib.Hex("E8DCC6");
                 }
                 else
                 {
-                    _slotBgs[i].color = ArtLib.Hex(SimBalance.RarityHex[(int)eq.Rarity]);
+                    Color rc = ArtLib.Hex(SimBalance.RarityHex[(int)eq.Rarity]);
+                    _slotBgs[i].color = Color.Lerp(ArtLib.Hex("2B2118"), rc, 0.82f);
+                    // 宣纸底色透出柔和品阶辉光（白装洁净宣纸，蓝紫橙红清透明丽）
+                    float tintAmt = eq.Rarity == Rarity.Common ? 0.08f : 0.34f;
+                    _slotInners[i].color = Color.Lerp(paperBase, rc, tintAmt);
                     var sp = ArtLib.Load(eq.ArtKey);
                     _slotIcons[i].sprite = sp;
                     _slotIcons[i].enabled = sp != null;
@@ -574,22 +718,23 @@ namespace ShadowForge
                 }
             }
 
-            // 祝福熔炉状态与实时爆率条
+            // 中央八卦炼魂炉信息与掉率条
             int cost = SimBalance.ForgeUpgradeCost(_sim.ForgeLevel);
             bool canUp = cost > 0 && _sim.ArcaneDust >= cost;
-            _txtForgeBtn.text = cost > 0
-                ? $"升级祝福熔炉 Lv.{_sim.ForgeLevel}  ({cost}魔尘)"
-                : $"祝福熔炉已满级 Lv.{_sim.ForgeLevel}";
-            _imgForgeBtn.color = canUp ? ArtLib.Hex("D67D1E") : ArtLib.Hex("5A4A3B");
+            _txtForgeLv.text = $"炼魂炉 Lv.{_sim.ForgeLevel}";
+            _txtForgeCost.text = cost > 0
+                ? (canUp ? $"★ 升阶 ({cost}灵玉)" : $"{cost} 灵玉升阶")
+                : "★ 已臻圆满 ★";
+            _txtForgeCost.color = canUp ? ArtLib.Hex("74F79C") : ArtLib.Hex("DEC8FF");
 
             int r = Mathf.Clamp(_sim.ForgeLevel - 1, 0, SimBalance.ForgeDropTable.GetLength(0) - 1);
-            _txtForgeRates.text =
-                $"熔炉Lv.{_sim.ForgeLevel} 爆率: 蓝{SimBalance.ForgeDropTable[r, 2]:0}%  紫{SimBalance.ForgeDropTable[r, 3]:0}%  橙{SimBalance.ForgeDropTable[r, 4]:0}%  红{SimBalance.ForgeDropTable[r, 5]:0}%  太古{SimBalance.ForgeDropTable[r, 6]:0}%";
+            _txtForgeRatesL.text = $"掉率: 蓝{SimBalance.ForgeDropTable[r, 2]:0}%  紫{SimBalance.ForgeDropTable[r, 3]:0}%";
+            _txtForgeRatesR.text = $"橙{SimBalance.ForgeDropTable[r, 4]:0}%  红{SimBalance.ForgeDropTable[r, 5]:0}%  太古{SimBalance.ForgeDropTable[r, 6]:0}%";
 
             _txtBossBtn.text = _sim.Phase == BattlePhase.BossFight
-                ? "BOSS 激战中..."
-                : (_sim.BossReady ? "★ 立即挑战 BOSS ★" : $"挑战关底 BOSS ({_sim.WaveInStage}/{BattleSim.WavesPerStage})");
-            _imgBossBtn.color = _sim.BossReady ? ArtLib.Hex("DC2838") : ArtLib.Hex("7A2E34");
+                ? "炎魔激战中..."
+                : (_sim.BossReady ? "★ 挑战炎魔牛王 ★" : $"挑战妖王 ({_sim.WaveInStage}/{BattleSim.WavesPerStage})");
+            _imgBossBtn.color = _sim.BossReady ? ArtLib.Hex("C92828") : ArtLib.Hex("8A2C2A");
 
             if (force) RefreshLootModal();
         }
@@ -611,7 +756,7 @@ namespace ShadowForge
             _modalIconBg.color = rc;
             _modalIcon.sprite = ArtLib.Load(it.ArtKey);
             _modalName.text = it.Name;
-            _modalName.color = rc * 0.78f;
+            _modalName.color = rc * 0.72f;
             bool hasVisual = (int)it.Slot <= (int)EquipSlot.Wing;
             _modalRarity.text = hasVisual
                 ? $"[{SimBalance.RarityNames[(int)it.Rarity]}] {SimBalance.SlotNames[(int)it.Slot]} · {it.Level}级  ✦实时换装"
@@ -663,7 +808,6 @@ namespace ShadowForge
 
         static Text AddText(RectTransform parent, string str, int size, Color col, TextAnchor align, bool heavy, bool withOutline = true)
         {
-            // 始终创建独立子 Label，避免与父物体已挂的 Image（同为 Graphic）冲突返回 null
             var go = new GameObject("Label");
             go.transform.SetParent(parent, false);
             var rt = go.AddComponent<RectTransform>();
@@ -684,7 +828,7 @@ namespace ShadowForge
             if (withOutline)
             {
                 var ol = go.AddComponent<Outline>();
-                ol.effectColor = new Color(0.06f, 0.04f, 0.03f, 0.88f);
+                ol.effectColor = new Color(0.08f, 0.05f, 0.03f, 0.90f);
                 ol.effectDistance = new Vector2(1.6f, -1.6f);
             }
             return t;

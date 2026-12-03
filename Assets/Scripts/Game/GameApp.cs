@@ -22,6 +22,7 @@ namespace ShadowForge
         BattleStageView _stage;
         BattleHudView _hud;
         string _shotsDir;
+        bool _heroReel;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -40,7 +41,8 @@ namespace ShadowForge
             ParseArgs();
 
             // 统一走手机竖屏标准（9:16 居中 Pillarbox + 全面屏安全区自适应，水平世界半宽 4.16 对应 9:16 orthoSize=7.4）
-            _cam = PortraitViewport.Init(transform, 4.16f, 1.35f, ArtLib.Hex("1D241C"));
+            // 相机背景清屏色改为东方水墨宣纸淡雾灰 E8E7DE，与水墨远山天空无缝融为一体
+            _cam = PortraitViewport.Init(transform, 4.16f, 1.35f, ArtLib.Hex("E8E7DE"));
             ProceduralSfx.Init(gameObject);
 
             _sim = new BattleSim(202612);
@@ -56,7 +58,7 @@ namespace ShadowForge
             _stage.BindHudCallbacks(_hud.GetSlotScreenPos, _hud.TriggerSlotPulse);
 
             if (!string.IsNullOrEmpty(_shotsDir))
-                StartCoroutine(RunAutoShots());
+                StartCoroutine(_heroReel ? RunHeroReel() : RunAutoShots());
         }
 
         void ParseArgs()
@@ -66,6 +68,11 @@ namespace ShadowForge
             {
                 if (args[i] == "-shots")
                     _shotsDir = args[i + 1];
+                if (args[i] == "-hero-reel")
+                {
+                    _heroReel = true;
+                    _shotsDir = args[i + 1];
+                }
             }
         }
 
@@ -73,7 +80,7 @@ namespace ShadowForge
         {
             if (PortraitViewport.ApplyFit())
                 _stage?.SyncCameraBase(PortraitViewport.CamBasePos);
-            if (_stage == null || _hud == null) return;
+            if (_stage == null || _hud == null || _heroReel) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             _stage.Tick(dt);
             _hud.TickHud(dt);
@@ -84,47 +91,89 @@ namespace ShadowForge
             PortraitViewport.ApplyFit();
         }
 
+        // 可重复的竖屏动作样片：保留真实战场、装备事件和 UI，采样速度不受磁盘写入影响。
+        IEnumerator RunHeroReel()
+        {
+            Directory.CreateDirectory(_shotsDir);
+            _sim.AutoEquipBetter = false;
+            _sim.AutoSalvageWorse = true;
+            for (int frame = 0; frame < 120; frame++)
+            {
+                if (frame == 12)
+                {
+                    _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Helmet, Rarity.Uncommon, 16, 1));
+                    _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Chest, Rarity.Rare, 13, 2));
+                    _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Shoulder, Rarity.Uncommon, 15, 1));
+                    _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Gloves, Rarity.Common, 41, 0));
+                    _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Boots, Rarity.Rare, 15, 2));
+                    _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Weapon, Rarity.Rare, 15, 2));
+                }
+                for (int tick = 0; tick < 2; tick++)
+                {
+                    if (_sim.ActiveModalLoot != null) _sim.ConfirmSalvageActive();
+                    _stage.Tick(1f / 60f);
+                    _hud.TickHud(1f / 60f);
+                }
+                yield return Capture($"hero_{frame:D3}.png");
+            }
+            Application.Quit(0);
+        }
+
         IEnumerator RunAutoShots()
         {
             Directory.CreateDirectory(_shotsDir);
-            // 0. 复现用户截图同款混搭装备（T2胸甲+T2护肩+T1头盔+T1大剑+T0战靴），连续抓拍 8 帧跑步 2-Bone IK 特写！
-            _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Helmet, Rarity.Uncommon, 6, 1));
-            _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Chest, Rarity.Rare, 6, 2));
-            _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Shoulder, Rarity.Rare, 6, 2));
-            _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Weapon, Rarity.Rare, 6, 1));
-            yield return WaitSimSeconds(0.55f); // 等换装圣光散去，看最清晰的角色本体！
-            for (int f = 0; f < 8; f++)
+
+            // 01. 开局纯裸身（只装备 1 把初始重剑！）连拍 3 帧检验轻盈慢步频
+            yield return WaitSimSeconds(0.15f);
+            for (int f = 0; f < 3; f++)
             {
-                yield return Capture($"walk_{f:00}.png");
-                yield return WaitSimSeconds(0.055f);
+                yield return Capture($"01_naked_run_{f:00}.png");
+                yield return WaitSimSeconds(0.11f);
             }
 
-            // 1. 等主角接战进入攻击，切 T2 圣殿钢骑等换装光柱散去，再连续抓拍 8 帧挥剑斩击全过程
-            while (_sim.Phase != BattlePhase.Fighting) yield return null;
-            _sim.DebugEquipFullSet(2);
-            yield return WaitSimSeconds(0.55f);
-            for (int f = 0; f < 8; f++)
+            // 02. 单穿护肩（经真实 EquipDirect Pop 后连拍 3 帧跑步，直观验证护肩随手臂晃动 + 绝不挡头 + 紧张战斗疾行姿！）
+            _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Shoulder, Rarity.Uncommon, 4, 1));
+            yield return WaitSimSeconds(0.45f);
+            for (int f = 0; f < 3; f++)
             {
-                yield return Capture($"atk_{f:00}.png");
-                yield return WaitSimSeconds(0.055f);
+                yield return Capture($"02_only_shoulder_{f:00}.png");
+                yield return WaitSimSeconds(0.085f);
             }
 
-            // 2. 切 T4 熔岩战神释放 3 层旋风风暴环
-            _sim.DebugEquipFullSet(4);
-            _sim.TryCastSkill(SkillId.Whirlwind, true);
-            yield return WaitSimSeconds(0.28f);
-            yield return Capture("03_t4_lava_whirlwind.png");
+            // 03. 叠穿武服胸甲 + 护臂 + 快靴（经真实 EquipDirect Pop 后逐件检查贴合！）
+            _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Chest, Rarity.Uncommon, 4, 1));
+            _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Gloves, Rarity.Uncommon, 4, 1));
+            _sim.EquipDirect(_sim.CreatePresetItem(EquipSlot.Boots, Rarity.Uncommon, 4, 1));
+            yield return WaitSimSeconds(0.45f);
+            yield return Capture("03_t1_body_mix.png");
 
-            // 3. 切 T5 虚空神话挑战 Boss + 裂地重斩
+            // 04. 穿 T1 游侠全套（含红抹额！）
             _sim.AutoEquipBetter = true;
             _sim.AutoSalvageWorse = true;
             while (_sim.ActiveModalLoot != null) _sim.ConfirmSalvageActive();
+            _sim.DebugEquipFullSet(1);
+            yield return WaitSimSeconds(0.45f);
+            yield return Capture("04_t1_full.png");
+
+            // 05. 穿 T2 银甲白羽冠全套
+            _sim.DebugEquipFullSet(2);
+            yield return WaitSimSeconds(0.45f);
+            yield return Capture("05_t2_full.png");
+
+            // 06. 穿 T3 玄竹黑斗笠全套
+            _sim.DebugEquipFullSet(3);
+            yield return WaitSimSeconds(0.45f);
+            yield return Capture("06_t3_bamboohat.png");
+
+            // 07. 穿 T4 赤焰炎龙全套（含烈焰剑翼！）
+            _sim.DebugEquipFullSet(4);
+            yield return WaitSimSeconds(0.45f);
+            yield return Capture("07_t4_flame.png");
+
+            // 08. 穿 T5 太古紫金全套（含紫金凤翼！）
             _sim.DebugEquipFullSet(5);
-            _sim.TriggerBossFight();
-            yield return WaitSimSeconds(0.75f);
-            _sim.TryCastSkill(SkillId.EarthCleave, true);
-            yield return WaitSimSeconds(0.28f);
-            yield return Capture("04_t5_void_boss_cleave.png");
+            yield return WaitSimSeconds(0.45f);
+            yield return Capture("08_t5_ancient.png");
 
             Debug.Log("[GameApp] Auto shots finished: " + _shotsDir);
             Application.Quit(0);

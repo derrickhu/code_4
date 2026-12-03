@@ -11,7 +11,7 @@ namespace ShadowForge.EditorTools
     /// </summary>
     public sealed class ArtImporter : AssetPostprocessor
     {
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 9;
 
         void OnPreprocessTexture()
         {
@@ -54,17 +54,25 @@ namespace ShadowForge.EditorTools
         static Vector2 ResolvePivot(string path)
         {
             string f = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-            if (f.StartsWith("wp_")) return new Vector2(0.50f, 0.22f);      // 剑柄中心握持点
-            if (f.StartsWith("helm_") || f == "hero_head") return new Vector2(0.50f, 0.30f);
-            if (f.StartsWith("chest_") || f == "hero_body") return new Vector2(0.50f, 0.50f);
-            if (f.StartsWith("shld_")) return new Vector2(0.45f, 0.50f);
+            if (f.StartsWith("wp_")) return new Vector2(0.50f, 0.165f);     // 缠绳剑柄正中握持点（贴紧护手下方！）
+            if (f == "hero_head") return new Vector2(0.687f, 0.12f);        // 精确脖颈中心（抵消高马尾向左偏移，头绝不前探！）
+            if (f.StartsWith("helm_")) return new Vector2(0.50f, 0.30f);
+            if (f.StartsWith("chest_") || f == "hero_body" || f == "hero_shorts" || f == "hero_pelvis_waist")
+                return new Vector2(0.50f, 0.50f);
+            if (f.StartsWith("shld_") && (f.EndsWith("_near") || f.EndsWith("_far")))
+                return new Vector2(0.50f, 0.72f);                           // 独立双侧活动肩甲：精准锁在肩球关节圆心，100% 跟手臂旋转！
+            if (f.StartsWith("shld_")) return new Vector2(0.50f, 0.50f);    // 云肩护心片 / UI 图标居中对齐
             if (f.StartsWith("glv_")) return new Vector2(0.50f, 0.50f);
-            if (f == "hero_arm") return new Vector2(0.50f, 0.80f);          // 肩关节顶挂点
-            if (f.StartsWith("boot_") || f == "hero_leg") return new Vector2(0.48f, 0.12f); // 鞋底接地线
+            if (f == "hero_uarm" || f == "hero_farm" || f == "hero_thigh" || f == "hero_shin" || f == "hero_shortleg" || f == "hero_arm")
+                return new Vector2(0.50f, 0.82f);                           // 2-Bone IK 上关节旋转枢轴（含动态裤腿！）
+            if (f == "hero_foot") return new Vector2(0.38f, 0.32f);         // 裸足脚踝关节中心（与小腿末端 0 误差锁死！）
+            if (f.StartsWith("boot_") || f == "hero_leg") return new Vector2(0.42f, 0.28f); // 快靴脚踝关节中心（与小腿同轴转动！）
             if (f.StartsWith("wing_")) return new Vector2(0.15f, 0.48f);    // 背部翼根锚点
             if (f.StartsWith("en_")) return new Vector2(0.50f, 0.10f);      // 怪物脚底
             if (f.StartsWith("boss_")) return new Vector2(0.50f, 0.08f);    // Boss 脚底
             if (f == "bg_mid") return new Vector2(0.50f, 0.00f);            // 中景贴地
+            if (f.StartsWith("fx_earth_cleave_")) return new Vector2(0.14f, 0.01f); // 裂地重斩底边紧贴草皮、左端对齐剑落点
+            if (f == "fx_cleave_fissure") return new Vector2(0.10f, 0.50f);         // 横向熔岩地缝左端对齐剑落点向右撕裂
             return new Vector2(0.50f, 0.50f);
         }
 

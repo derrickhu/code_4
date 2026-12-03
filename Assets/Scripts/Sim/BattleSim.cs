@@ -79,6 +79,8 @@ namespace ShadowForge.Sim
         float _whirlwindTickTimer;
         float _phaseTimer;
         bool _firstDropGuaranteed = true;
+        float _dropCooldown = 0f;
+        float _modalGapTimer = 0f;
 
         public BattleSim(int seed = 202612)
         {
@@ -95,7 +97,7 @@ namespace ShadowForge.Sim
             Skills.Add(new SkillSlotState
             {
                 Id = SkillId.HeavySlash,
-                Name = "狂怒顺劈",
+                Name = "破空焰斩",
                 IconKey = "Icons/skill_slash",
                 Cooldown = 2.4f,
                 RageCost = 30f,
@@ -105,7 +107,7 @@ namespace ShadowForge.Sim
             Skills.Add(new SkillSlotState
             {
                 Id = SkillId.Whirlwind,
-                Name = "旋风斩",
+                Name = "墨火旋风",
                 IconKey = "Icons/skill_whirlwind",
                 Cooldown = 5.0f,
                 RageCost = 45f,
@@ -115,7 +117,7 @@ namespace ShadowForge.Sim
             Skills.Add(new SkillSlotState
             {
                 Id = SkillId.EarthCleave,
-                Name = "裂地重斩",
+                Name = "崩山裂地",
                 IconKey = "Icons/skill_cleave",
                 Cooldown = 7.5f,
                 RageCost = 60f,
@@ -126,11 +128,8 @@ namespace ShadowForge.Sim
 
         void InitStarterGear()
         {
-            // 对齐《无尽宝藏》开局体验：开局手持重铁剑 + 粗布护胸护腕战靴，前 10 秒快速爆装蜕变！
+            // 开局纯裸身武侠少侠：只有 1 把初始重剑，其余 11 个部位全空！打怪爆装穿上即实时蜕变！
             Equipped[(int)EquipSlot.Weapon] = CreatePresetItem(EquipSlot.Weapon, Rarity.Common, 1, 0);
-            Equipped[(int)EquipSlot.Chest] = CreatePresetItem(EquipSlot.Chest, Rarity.Common, 1, 0);
-            Equipped[(int)EquipSlot.Gloves] = CreatePresetItem(EquipSlot.Gloves, Rarity.Common, 1, 0);
-            Equipped[(int)EquipSlot.Boots] = CreatePresetItem(EquipSlot.Boots, Rarity.Common, 1, 0);
             EquipVisualRevision++;
         }
 
@@ -219,7 +218,7 @@ namespace ShadowForge.Sim
 
                 if (Phase == BattlePhase.StageClear)
                 {
-                    ScrollSpeed = 1.4f;
+                    ScrollSpeed = 1.55f;
                     _pendingStrikes.Clear();
                     _phaseTimer -= dt;
                     if (_phaseTimer <= 0f)
@@ -252,6 +251,7 @@ namespace ShadowForge.Sim
                     {
                         _whirlwindTicksLeft--;
                         _whirlwindTickTimer = 0.16f;
+                        Emit(new BattleEvent { Type = BattleEventType.HeroStrikeImpact, IntParam = 11 });
                         DealAoeDamage(Skills[(int)SkillId.Whirlwind].DamageMult, 3.5f, 0.30f);
                     }
                 }
@@ -261,7 +261,7 @@ namespace ShadowForge.Sim
 
                 if (Phase == BattlePhase.Running)
                 {
-                    ScrollSpeed = 3.5f;
+                    ScrollSpeed = 2.65f;
                     RunProgressTimer -= dt;
                     MoveEnemies(dt, 1.35f);
                     if (RunProgressTimer <= 0f || HasEnemyInRange(MeleeReach + 0.15f))
@@ -352,7 +352,7 @@ namespace ShadowForge.Sim
             Enemies.Clear();
             Phase = BattlePhase.Running;
             RunProgressTimer = 0.95f;
-            ScrollSpeed = 3.5f;
+            ScrollSpeed = 2.65f;
 
             float stageScale = 1f + (StageIndex - 1) * 0.65f;
             int waveSeed = WaveInStage % 4;
@@ -440,7 +440,7 @@ namespace ShadowForge.Sim
                     e.AttackInterval = 1.80f;
                     break;
                 case EnemyArchetype.BossTreant:
-                    e.Name = $"深渊树妖领主 Lv.{StageIndex * 5}";
+                    e.Name = $"炎魔牛王 Lv.{StageIndex * 5}";
                     e.ArtKey = "Enemies/boss_treant";
                     e.IsBoss = true;
                     e.MaxHp = (int)(12800 * scale);
@@ -460,7 +460,7 @@ namespace ShadowForge.Sim
         {
             // 若近战距离内没有活怪，主角自动追近远程怪，绝不挥空
             bool needChase = Phase == BattlePhase.Fighting && !HasEnemyInRange(MeleeReach + 0.15f);
-            if (needChase) ScrollSpeed = 2.8f;
+            if (needChase) ScrollSpeed = 2.45f;
 
             for (int i = 0; i < Enemies.Count; i++)
             {
@@ -559,10 +559,10 @@ namespace ShadowForge.Sim
             }
             else if (id == SkillId.EarthCleave)
             {
-                _skillLockTimer = 0.64f;
+                _skillLockTimer = 0.68f;
                 _pendingStrikes.Add(new PendingStrike
                 {
-                    Delay = 0.27f, // 跃起滞空 0.27s，重剑垂直暴砸落地瞬间引爆！
+                    Delay = 0.34f, // 精准对齐 HeroRigView EarthCleave 落地暴砸瞬间 (0.52 * 0.66s = 0.343s)！
                     DamageMult = sk.DamageMult,
                     Reach = 5.2f,
                     Knockback = 0.85f,
@@ -701,8 +701,32 @@ namespace ShadowForge.Sim
                 BoolParam = e.IsBoss
             });
 
-            int drops = e.IsBoss ? 4 : (e.IsElite ? 1 : (_firstDropGuaranteed || _rng.NextDouble() < 0.46 ? 1 : 0));
-            _firstDropGuaranteed = false;
+            // 舒缓从容的掉落节奏：普通小怪降率并加 4.2s 冷却防刷屏；精英 75%（2.6s 冷却）；Boss 吐 2 件核心极品
+            int drops = 0;
+            if (e.IsBoss)
+            {
+                drops = 2;
+                _dropCooldown = 3.5f;
+            }
+            else if (e.IsElite)
+            {
+                if (_dropCooldown <= 1.6f && _rng.NextDouble() < 0.78)
+                {
+                    drops = 1;
+                    _dropCooldown = 3.2f;
+                }
+            }
+            else if (_firstDropGuaranteed)
+            {
+                drops = 1;
+                _firstDropGuaranteed = false;
+                _dropCooldown = 4.2f;
+            }
+            else if (_dropCooldown <= 0f && _rng.NextDouble() < 0.24)
+            {
+                drops = 1;
+                _dropCooldown = 4.2f;
+            }
             for (int d = 0; d < drops; d++)
             {
                 var item = RollEquipDrop(e.IsBoss ? 2 : (e.IsElite ? 1 : 0));
@@ -726,18 +750,21 @@ namespace ShadowForge.Sim
 
         void TickGroundLoots(float dt)
         {
+            if (_dropCooldown > 0f) _dropCooldown = Math.Max(0f, _dropCooldown - dt);
+            if (_modalGapTimer > 0f) _modalGapTimer = Math.Max(0f, _modalGapTimer - dt);
+
             for (int i = GroundLoots.Count - 1; i >= 0; i--)
             {
                 var g = GroundLoots[i];
                 g.Age += dt;
-                if (g.Age >= 0.72f)
+                if (g.Age >= 1.05f)
                 {
                     GroundLoots.RemoveAt(i);
                     ProcessCollectedLoot(g.Item);
                 }
             }
 
-            if (ActiveModalLoot == null && PendingLoot.Count > 0)
+            if (ActiveModalLoot == null && _modalGapTimer <= 0f && PendingLoot.Count > 0)
             {
                 ActiveModalLoot = PendingLoot.Dequeue();
                 Emit(new BattleEvent { Type = BattleEventType.LootPending, Item = ActiveModalLoot });
@@ -760,7 +787,7 @@ namespace ShadowForge.Sim
                 return;
             }
 
-            if (ActiveModalLoot == null)
+            if (ActiveModalLoot == null && _modalGapTimer <= 0f)
             {
                 ActiveModalLoot = item;
                 Emit(new BattleEvent { Type = BattleEventType.LootPending, Item = item });
@@ -780,8 +807,8 @@ namespace ShadowForge.Sim
             if (ActiveModalLoot == null) return;
             var item = ActiveModalLoot;
             ActiveModalLoot = null;
+            _modalGapTimer = 0.45f;
             EquipDirect(item);
-            TryPopNextModal();
         }
 
         public void ConfirmSalvageActive()
@@ -789,8 +816,8 @@ namespace ShadowForge.Sim
             if (ActiveModalLoot == null) return;
             var item = ActiveModalLoot;
             ActiveModalLoot = null;
+            _modalGapTimer = 0.45f;
             SalvageItem(item);
-            TryPopNextModal();
         }
 
         void TryPopNextModal()

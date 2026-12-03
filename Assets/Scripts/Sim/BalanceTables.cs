@@ -7,13 +7,13 @@ namespace ShadowForge.Sim
     {
         public static readonly string[] SetPrefixes =
         {
-            "流浪", "幽林", "圣殿", "骸骨", "熔岩", "虚空"
+            "青衫", "游侠", "沧澜", "玄竹", "赤焰", "太古"
         };
 
         public static readonly string[] SlotNames =
         {
-            "巨剑", "战盔", "胸甲", "肩甲", "护腕", "战靴", "神翼",
-            "战带", "项链", "指环", "耳坠", "圣符"
+            "重剑", "冠笠", "武服", "护肩", "护臂", "快靴", "剑翼",
+            "腰带", "玉佩", "扳指", "符箓", "道印"
         };
 
         public static readonly string[] RarityNames =

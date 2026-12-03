@@ -24,6 +24,9 @@ namespace ShadowForge
         float _animSeed;
         float _flashTimer;
         float _squashTimer;
+        float _knockUpTimer;
+        float _knockUpDur;
+        float _knockUpHeight;
         float _attackLungeTimer;
         float _telegraphDur;
         float _telegraphElapsed;
@@ -126,9 +129,23 @@ namespace ShadowForge
 
         public void TriggerHit(bool isCrit)
         {
-            _flashTimer = isCrit ? 0.12f : 0.08f;
-            _squashTimer = 0.16f;
-            _mat.SetColor(PropFlashColor, isCrit ? new Color(1f, 0.92f, 0.55f, 1f) : Color.white);
+            _flashTimer = isCrit ? 0.14f : 0.09f;
+            _squashTimer = isCrit ? 0.20f : 0.16f;
+            // 对标《无尽宝藏》受击高反差闪白/暴击赤红金闪，让每一刀反馈直击视网膜！
+            _mat.SetColor(PropFlashColor, isCrit ? new Color(1f, 0.36f, 0.22f, 1f) : new Color(1f, 0.96f, 0.88f, 1f));
+            _mat.SetFloat(PropFlashAmount, isCrit ? 0.96f : 0.88f);
+        }
+
+        /// <summary>重击/裂地重斩物理震飞浮空弹跳：让怪物被大地崩裂震离地面再重重摔回，赋予顶级物理打击感！</summary>
+        public void TriggerKnockUp(float height)
+        {
+            if (_dying) return;
+            _knockUpHeight = Mathf.Max(_knockUpHeight, height);
+            _knockUpDur = IsBoss ? 0.24f : 0.34f;
+            _knockUpTimer = _knockUpDur;
+            _flashTimer = Mathf.Max(_flashTimer, 0.13f);
+            _squashTimer = Mathf.Max(_squashTimer, 0.22f);
+            _mat.SetColor(PropFlashColor, new Color(1f, 0.72f, 0.32f, 1f));
             _mat.SetFloat(PropFlashAmount, 0.92f);
         }
 
@@ -155,7 +172,10 @@ namespace ShadowForge
             _dieTimer = 0f;
             StopTelegraph();
             if (_hpBarRoot != null) _hpBarRoot.gameObject.SetActive(false);
-            _dieVel = new Vector3(IsBoss ? 1.2f : Random.Range(3.2f, 5.4f), IsBoss ? 2.4f : Random.Range(3.8f, 5.6f), 0f);
+            // 复刻《无尽宝藏》割草砍飞爽感：被击杀瞬间斜上方高速旋转弹飞！
+            _dieVel = new Vector3(IsBoss ? 1.4f : Random.Range(5.2f, 8.2f), IsBoss ? 2.8f : Random.Range(4.8f, 7.2f), 0f);
+            _mat.SetColor(PropFlashColor, new Color(1f, 0.45f, 0.25f, 1f));
+            _mat.SetFloat(PropFlashAmount, 0.78f);
         }
 
         public bool TickView(EnemyUnit unit, float dt, float groundY)
@@ -214,6 +234,21 @@ namespace ShadowForge
                 sy *= (1f - s * 0.20f);
             }
 
+            // 裂地重斩震飞浮空抛物线 + 落地微压扁
+            float knockY = 0f;
+            if (_knockUpTimer > 0f && _knockUpDur > 0f)
+            {
+                _knockUpTimer = Mathf.Max(0f, _knockUpTimer - dt);
+                float u = 1f - (_knockUpTimer / _knockUpDur);
+                knockY = Mathf.Sin(u * Mathf.PI) * _knockUpHeight;
+                tilt += (IsBoss ? -7f : -18f) * Mathf.Sin(u * Mathf.PI);
+                if (_knockUpTimer <= 0f)
+                {
+                    _knockUpHeight = 0f;
+                    _squashTimer = Mathf.Max(_squashTimer, 0.14f);
+                }
+            }
+
             // Boss 蓄力震动与地面红圈扩散
             if (_telegraphing && _telegraphRing != null)
             {
@@ -227,7 +262,7 @@ namespace ShadowForge
                 _telegraphRing.transform.localScale = new Vector3(Mathf.Lerp(1.6f, 3.2f, u), Mathf.Lerp(0.55f, 1.05f, u), 1f);
             }
 
-            _body.localPosition = new Vector3(lungeX, bob, 0f);
+            _body.localPosition = new Vector3(lungeX, bob + knockY, 0f);
             _body.localScale = new Vector3(sx, sy, 1f);
             _body.localRotation = Quaternion.Euler(0f, 0f, tilt);
 

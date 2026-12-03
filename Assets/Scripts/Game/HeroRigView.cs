@@ -30,29 +30,31 @@ namespace ShadowForge
     /// </summary>
     public sealed class HeroRigView : MonoBehaviour
     {
-        const float HeroScale = 1.14f;
-        const float BasePelvisY = 0.49f;
-        const float StrideHalf = 0.25f;      // 紧凑有力的 Q 版步幅（全跨距 0.50 局部单位）
-        const float GroundFootY = -0.025f;   // 鞋底微咬进草叶 2px，视觉 100% 扎实踩地
-        const float AnkleHeight = 0.145f;    // 脚踝关节高于鞋底的高度（深埋于战靴靴筒内部！）
-        const float LegL1 = 0.215f;          // 大腿骨长（髋 -> 膝）
-        const float LegL2 = 0.205f;          // 小腿骨长（膝 -> 踝）
+        const float HeroScale = 1.18f;
+        const float BasePelvisY = 0.582f;    // 临战蓄势黄金重心（腿呈 94% 弹性微屈，沉稳有爆发力、绝不直挺站桩也不蹲拱膝！）
+        const float StrideHalf = 0.255f;     // 矫健舒展奔袭步幅（全跨距 0.51，轻快有冲劲不碎步）
+        const float StrideCenterOffset = -0.075f; // 强劲前倾重心：前脚稳落 +0.18、后脚猛力后蹬 -0.33，充满向前压迫感！
+        const float GroundFootY = -0.015f;   // 脚底微咬草叶 2px，100% 扎实接地
+        const float AnkleHeight = 0.082f;    // 裸足与快靴统一脚踝高度，穿脱靴子身高 0 跳动！
+        const float LegL1 = 0.270f;          // 修长健美大腿骨（髋 -> 膝）
+        const float LegL2 = 0.255f;          // 矫健小腿骨（膝 -> 踝）
         const float ArmL1 = 0.195f;          // 上臂骨长（肩 -> 肘）
-        const float ArmL2 = 0.195f;          // 前臂骨长（肘 -> 手掌）
+        const float ArmL2 = 0.190f;          // 前臂骨长（肘 -> 拳心）
 
-        const float ThighSpriteLen = 0.435f; // ArtLib.HeroThigh 原生枢轴到下端长度
-        const float ShinSpriteLen = 0.435f;  // ArtLib.HeroShin 原生枢轴到下端长度
-        const float UArmSpriteLen = 0.399f;  // ArtLib.HeroUpperArm 原生长度
-        const float FArmSpriteLen = 0.417f;  // ArtLib.HeroForearm 原生长度
+        const float ThighSpriteLen = 0.435f; // 手绘 hero_thigh (0.82 -> 0.24) * 192 / 256
+        const float ShinSpriteLen = 0.435f;  // 手绘 hero_shin
+        const float UArmSpriteLen = 0.435f;  // 手绘 hero_uarm
+        const float FArmSpriteLen = 0.435f;  // 手绘 hero_farm
 
-        const float RestSwordWorldRot = 46f; // 巨剑斜扛肩后上方 (10:30 方向)，绝不穿腿拖地
-        static readonly Vector2 HipFarLocal = new Vector2(0.095f, -0.045f);
-        static readonly Vector2 HipNearLocal = new Vector2(-0.095f, -0.045f);
-        static readonly Vector2 ShldFarLocal = new Vector2(0.185f, 0.265f);
-        static readonly Vector2 ShldNearLocal = new Vector2(-0.185f, 0.265f);
+        // 临战戒备仗剑姿（沉肩压低重心、重剑斜指前方随时暴起斩杀，满屏战斗张力！）：
+        const float RestSwordWorldRot = -32f;
+        static readonly Vector2 HipFarLocal = new Vector2(0.062f, -0.042f);
+        static readonly Vector2 HipNearLocal = new Vector2(-0.062f, -0.042f);
+        static readonly Vector2 ShldFarLocal = new Vector2(0.112f, 0.340f);
+        static readonly Vector2 ShldNearLocal = new Vector2(-0.125f, 0.348f);
 
-        static readonly Vector2 RestFarHand = new Vector2(0.24f, 0.32f);   // 扛剑手紧贴右肩前上方
-        static readonly Vector2 RestNearHand = new Vector2(-0.20f, -0.02f); // 自由手自然微屈在腰侧
+        static readonly Vector2 RestFarHand = new Vector2(0.255f, 0.075f);   // 持剑手沉稳微屈蓄势
+        static readonly Vector2 RestNearHand = new Vector2(-0.135f, 0.065f); // 自由拳微提护于腰腹前侧，戒备迎敌！
 
         struct BodyPose
         {
@@ -72,13 +74,13 @@ namespace ShadowForge
             {
                 BodyX = 0f, BodyY = BasePelvisY,
                 ScaleX = 1f, ScaleY = 1f,
-                TorsoRot = -3f, HeadRot = 2f,
+                TorsoRot = -9.5f, HeadRot = 8.5f,
                 FarHandPos = RestFarHand,
                 NearHandPos = RestNearHand,
                 WpWorldRot = RestSwordWorldRot,
-                FootFarPos = new Vector2(0.135f, GroundFootY),
+                FootFarPos = new Vector2(0.15f, GroundFootY),
                 FootFarRot = 0f,
-                FootNearPos = new Vector2(-0.135f, GroundFootY),
+                FootNearPos = new Vector2(-0.19f, GroundFootY),
                 FootNearRot = 0f
             };
 
@@ -105,6 +107,7 @@ namespace ShadowForge
 
         // 骨骼节点（2-Bone IK 完整四肢 + 独立接地战靴 + 胯部战裙）
         Transform _root;
+        Transform _bodyPivot;  // 角色本体容器（独立于脚底阴影与旋风特效，支持 2.5D 真实 360° 绕纵轴立体旋身！）
         Transform _shadow;
         Transform _pelvis;
         Transform _torso;
@@ -118,32 +121,38 @@ namespace ShadowForge
         // 2-Bone IK 双臂节点（挂在 _torso 下，由解析 IK 精确驱动肩->肘->掌！）
         Transform _uArmFar, _fArmFar, _weaponMount, _bladeTip;
         Transform _uArmNear, _fArmNear;
-        Transform _shldNodeFar, _shldNodeNear;
+        Transform _shldMantleNode;
 
         // 渲染器
-        SpriteRenderer _srBody, _srUnderTorso, _srPelvisSkirt, _srHead;
-        SpriteRenderer _srThighFar, _srShinFar, _srThighNear, _srShinNear;
+        SpriteRenderer _srBody, _srPelvisShorts, _srHead;
+        SpriteRenderer _srThighFar, _srShortLegFar, _srShinFar, _srThighNear, _srShortLegNear, _srShinNear;
         SpriteRenderer _srUArmFar, _srFArmFar, _srUArmNear, _srFArmNear;
 
         SpriteRenderer _srWeapon, _srHelmet, _srChest;
-        SpriteRenderer _srShoulderFar, _srShoulderNear;
+        SpriteRenderer _srShoulderMantle, _srShoulderNear, _srShoulderFar;
         SpriteRenderer _srGloveFar, _srGloveNear;
         SpriteRenderer _srBootFar, _srBootNear;
         SpriteRenderer _srWingL, _srWingR;
+        bool _hasBoots;
 
         // 材质与换装高光系统
         readonly List<Material> _allMats = new List<Material>();
         readonly Dictionary<EquipSlot, List<Material>> _slotMats = new Dictionary<EquipSlot, List<Material>>();
-        readonly Dictionary<EquipSlot, List<Transform>> _slotPopNodes = new Dictionary<EquipSlot, List<Transform>>();
         readonly Dictionary<EquipSlot, float> _slotPopTimers = new Dictionary<EquipSlot, float>();
         readonly Dictionary<EquipSlot, Color> _slotPopColors = new Dictionary<EquipSlot, Color>();
+        static readonly int PropHemBend = Shader.PropertyToID("_HemBend");
+        float _hemBend;
+        float _hemFlex;
 
-        // 剑刃光带 + 高阶武器粒子 + 换装圣光柱/光环 + 3 层旋风风暴环
+        // 剑刃光带 + 高阶武器粒子 + 换装圣光柱/光环 + 6 层倒锥形 3D 透视龙卷风
         TrailRenderer _bladeTrail;
         ParticleSystem _weaponAuraPs;
+        ParticleSystem _whirlDebrisPs;
         SpriteRenderer _equipFlashRing;
         SpriteRenderer _equipBeam;
+        Transform[] _whirlSpinners;
         SpriteRenderer[] _whirlRings;
+        float _whirlBlend;
         float _equipFlashTimer;
         float _equipShowoffTimer;
         Color _equipFlashColor = Color.yellow;
@@ -188,112 +197,149 @@ namespace ShadowForge
 
             _root = MakeNode("Root", transform, Vector3.zero);
 
-            // 脚底接地椭圆阴影
+            // 脚底接地椭圆阴影（挂在 _root，不随角色旋身翻转）
             var shGo = MakeSprite("Shadow", _root, new Vector3(0f, -0.025f, 0f), ArtLib.ShadowOval, -20, false);
             _shadow = shGo.transform;
             _shadow.localScale = new Vector3(1.52f, 0.54f, 1f);
 
-            // ---- 2-Bone IK 双腿（大腿 -> 护膝 -> 小腿 -> 战靴，与胯部战裙 100% 血肉相连！） ----
-            _thighFar = MakeNode("ThighFar", _root, Vector3.zero);
-            _srThighFar = MakeSprite("ThighFar_Sp", _thighFar, Vector3.zero, ArtLib.HeroThigh, -4, true, 1f);
-            _srThighFar.color = new Color(0.84f, 0.84f, 0.88f, 1f); // 远侧腿略压暗增加 3/4 景深！
+            // 角色本体容器（双腿+骨盆+躯干+双臂+大剑全挂在此下，旋风斩时整体做 2.5D 360° 绕纵轴立体自转！）
+            _bodyPivot = MakeNode("BodyPivot", _root, Vector3.zero);
 
-            _shinFar = MakeNode("ShinFar", _root, Vector3.zero);
-            _srShinFar = MakeSprite("ShinFar_Sp", _shinFar, Vector3.zero, ArtLib.HeroShin, -3, true, 1f);
-            _srShinFar.color = new Color(0.84f, 0.84f, 0.88f, 1f);
+            // ---- 2-Bone IK 手绘健美双腿 + 动态独立裤腿（随大腿 100% 同步摆动，绝不僵硬穿模！） ----
+            Sprite spThigh = ArtLib.Load("Hero/hero_thigh") ?? ArtLib.HeroThigh;
+            Sprite spShortLeg = ArtLib.Load("Hero/hero_shortleg");
+            Sprite spShin = ArtLib.Load("Hero/hero_shin") ?? ArtLib.HeroShin;
+            Sprite spFoot = ArtLib.Load("Hero/hero_foot") ?? ArtLib.Load("Equip/boot_t0");
+            Sprite spUArm = ArtLib.Load("Hero/hero_uarm") ?? ArtLib.HeroUpperArm;
+            Sprite spFArm = ArtLib.Load("Hero/hero_farm") ?? ArtLib.HeroForearm;
+            Sprite spWaist = ArtLib.Load("Hero/hero_pelvis_waist") ?? ArtLib.Load("Hero/hero_shorts") ?? ArtLib.HeroPelvisSkirt;
 
-            _bootNodeFar = MakeNode("BootNodeFar", _root, Vector3.zero);
-            _srBootFar = MakeSprite("BootFar", _bootNodeFar, Vector3.zero, ArtLib.Load("Equip/boot_t0"), -2, true, 0.78f);
-            _srBootFar.color = new Color(0.88f, 0.88f, 0.92f, 1f);
+            Color farDepthTint = new Color(0.90f, 0.87f, 0.85f, 1f); // 温润景深微压暗，不发灰脏
 
-            _thighNear = MakeNode("ThighNear", _root, Vector3.zero);
-            _srThighNear = MakeSprite("ThighNear_Sp", _thighNear, Vector3.zero, ArtLib.HeroThigh, 1, true, 1f);
+            _thighFar = MakeNode("ThighFar", _bodyPivot, Vector3.zero);
+            _srThighFar = MakeSprite("ThighFar_Sp", _thighFar, Vector3.zero, spThigh, -5, true, 1f);
+            _srThighFar.color = farDepthTint;
+            _srShortLegFar = MakeSprite("ShortLegFar_Sp", _thighFar, Vector3.zero, spShortLeg, -4, true, 1f);
+            _srShortLegFar.color = new Color(0.84f, 0.84f, 0.86f, 1f);
 
-            _shinNear = MakeNode("ShinNear", _root, Vector3.zero);
-            _srShinNear = MakeSprite("ShinNear_Sp", _shinNear, Vector3.zero, ArtLib.HeroShin, 2, true, 1f);
+            _shinFar = MakeNode("ShinFar", _bodyPivot, Vector3.zero);
+            _srShinFar = MakeSprite("ShinFar_Sp", _shinFar, Vector3.zero, spShin, -3, true, 1f);
+            _srShinFar.color = farDepthTint;
 
-            _bootNodeNear = MakeNode("BootNodeNear", _root, Vector3.zero);
-            _srBootNear = MakeSprite("BootNear", _bootNodeNear, Vector3.zero, ArtLib.Load("Equip/boot_t0"), 4, true, 0.78f);
+            _bootNodeFar = MakeNode("BootNodeFar", _bodyPivot, Vector3.zero);
+            _srBootFar = MakeSprite("BootFar", _bootNodeFar, Vector3.zero, spFoot, -2, true, 0.46f);
+            _srBootFar.color = farDepthTint;
 
-            // ---- 骨盆 + 暗黑腰带战裤裙甲（稳稳包住双大腿根部，严丝合缝绝不露空！） ----
-            _pelvis = MakeNode("Pelvis", _root, new Vector3(0f, BasePelvisY, 0f));
-            _srPelvisSkirt = MakeSprite("PelvisSkirt", _pelvis, new Vector3(0f, -0.032f, 0f), ArtLib.HeroPelvisSkirt, 3, true, 0.98f);
+            _thighNear = MakeNode("ThighNear", _bodyPivot, Vector3.zero);
+            _srThighNear = MakeSprite("ThighNear_Sp", _thighNear, Vector3.zero, spThigh, 1, true, 1f);
+            _srShortLegNear = MakeSprite("ShortLegNear_Sp", _thighNear, Vector3.zero, spShortLeg, 3, true, 1f);
+
+            _shinNear = MakeNode("ShinNear", _bodyPivot, Vector3.zero);
+            _srShinNear = MakeSprite("ShinNear_Sp", _shinNear, Vector3.zero, spShin, 2, true, 1f);
+
+            _bootNodeNear = MakeNode("BootNodeNear", _bodyPivot, Vector3.zero);
+            _srBootNear = MakeSprite("BootNear", _bootNodeNear, Vector3.zero, spFoot, 4, true, 0.46f);
+
+            // ---- 骨盆 + 贴身麻绳腰胯（紧箍腹肌下缘 0 像素缝隙，随躯干柔性共转！） ----
+            _pelvis = MakeNode("Pelvis", _bodyPivot, new Vector3(0f, BasePelvisY, 0f));
+            _srPelvisShorts = MakeSprite("PelvisShorts", _pelvis, new Vector3(0f, -0.010f, 0f), spWaist, 7, true, 1f);
+            _srPelvisShorts.transform.localScale = new Vector3(0.47f, 0.50f, 1f);
 
             _torso = MakeNode("Torso", _pelvis, Vector3.zero);
 
             // 背部光翼挂点
-            _backAnchor = MakeNode("BackAnchor", _torso, new Vector3(-0.10f, 0.28f, 0f));
+            _backAnchor = MakeNode("BackAnchor", _torso, new Vector3(-0.07f, 0.34f, 0f));
             _wingLAnchor = MakeNode("WingL", _backAnchor, new Vector3(-0.08f, 0.04f, 0f));
-            _srWingL = MakeSprite("WingL_Sp", _wingLAnchor, Vector3.zero, null, -14, true, 1.08f);
+            _srWingL = MakeSprite("WingL_Sp", _wingLAnchor, Vector3.zero, null, -14, true, 1.02f);
             _wingLAnchor.localScale = new Vector3(-1f, 1f, 1f);
             _wingRAnchor = MakeNode("WingR", _backAnchor, new Vector3(0.06f, 0.02f, 0f));
-            _srWingR = MakeSprite("WingR_Sp", _wingRAnchor, Vector3.zero, null, -10, true, 1.08f);
+            _srWingR = MakeSprite("WingR_Sp", _wingRAnchor, Vector3.zero, null, -10, true, 1.02f);
 
-            // ---- 2-Bone IK 里侧主剑臂（肩 -> 上臂 -> 肘 -> 前臂拳头 -> 护手 & 巨剑） ----
+            // ---- 2-Bone IK 里侧主剑臂（精悍武侠少年肌肉上臂 + 远侧活动肩甲 -> 前臂握拳 -> 护臂 & 重剑） ----
             _uArmFar = MakeNode("UArmFar", _torso, ShldFarLocal);
-            _srUArmFar = MakeSprite("UArmFar_Sp", _uArmFar, Vector3.zero, ArtLib.HeroUpperArm, -8, true, 1f);
-            _srUArmFar.color = new Color(0.88f, 0.88f, 0.92f, 1f);
+            _srUArmFar = MakeSprite("UArmFar_Sp", _uArmFar, Vector3.zero, spUArm, -8, true, 1f);
+            _srUArmFar.color = farDepthTint;
+            // 远侧活动护肩直接绑定在 _uArmFar 上，100% 跟随持剑右臂同步转动，左右严密贴全！
+            _srShoulderFar = MakeSprite("ShoulderFar", _uArmFar, new Vector3(0.008f, 0.016f, 0f), null, -5, true, 0.50f);
 
             _fArmFar = MakeNode("FArmFar", _torso, Vector3.zero);
-            _srFArmFar = MakeSprite("FArmFar_Sp", _fArmFar, Vector3.zero, ArtLib.HeroForearm, -7, true, 1f);
-            _srGloveFar = MakeSprite("GloveFar", _fArmFar, new Vector3(0f, -ArmL2 * 0.68f, 0f), null, -6, true, 0.56f);
+            _srFArmFar = MakeSprite("FArmFar_Sp", _fArmFar, Vector3.zero, spFArm, -7, true, 1f);
+            _srFArmFar.color = farDepthTint;
+            _srGloveFar = MakeSprite("GloveFar", _fArmFar, new Vector3(0f, -ArmL2 * 0.72f, 0f), null, -6, true, 0.38f);
 
             _weaponMount = MakeNode("WeaponMount", _fArmFar, new Vector3(0f, -ArmL2, 0f));
-            _srWeapon = MakeSprite("Weapon", _weaponMount, Vector3.zero, null, -9, true, 1.22f);
+            _srWeapon = MakeSprite("Weapon", _weaponMount, Vector3.zero, null, -9, true, 1.16f);
 
-            _shldNodeFar = MakeNode("ShldNodeFar", _torso, ShldFarLocal + new Vector2(0.02f, 0.03f));
-            _srShoulderFar = MakeSprite("ShoulderFar", _shldNodeFar, Vector3.zero, null, -5, true, 0.62f);
+            // ---- 精瘦健美赤膊上身（静态矫正 -6.5° 抵消原图天生挺肚后仰，脊柱笔直挺拔且腰底紧扣麻绳正中！） ----
+            _srBody = MakeSprite("BodyBase", _torso, new Vector3(-0.022f, 0.238f, 0f), ArtLib.Load("Hero/hero_body"), 6, true, 1f);
+            _srBody.transform.localScale = new Vector3(0.49f, 0.54f, 1f);
+            _srBody.transform.localRotation = Quaternion.Euler(0f, 0f, -6.5f);
+            // 贴身武服/胸甲（order=8，与躯干脊柱同轴微倾 -4°，左右胸廓腰摆严丝合缝贴身！）
+            _srChest = MakeSprite("ChestArmor", _torso, new Vector3(-0.002f, 0.218f, 0f), null, 8, true, 0.56f);
+            _srChest.transform.localRotation = Quaternion.Euler(0f, 0f, -4.0f);
 
-            // ---- 躯干底模（穿胸甲时自动切换为干净锁甲内衬，彻底消灭截断肉色大腿/手臂穿帮！） ----
-            _srBody = MakeSprite("BodyBase", _torso, new Vector3(0f, 0.16f, 0f), ArtLib.Load("Hero/hero_body"), 0, true, 0.74f);
-            _srUnderTorso = MakeSprite("UnderTorso", _torso, new Vector3(0f, 0.19f, 0f), ArtLib.HeroUnderTorso, 7, true, 0.94f);
-            _srUnderTorso.enabled = false;
-            _srChest = MakeSprite("ChestArmor", _torso, new Vector3(0f, 0.20f, 0f), null, 8, true, 0.86f);
+            // 贴身前胸云肩护心片（order=9，精准覆盖锁骨与胸口，左右无缝对接双侧活动肩甲，永不挡脸！）
+            _shldMantleNode = MakeNode("ShoulderMantle", _torso, new Vector3(0.012f, 0.312f, 0f));
+            _srShoulderMantle = MakeSprite("ShoulderMantle_Sp", _shldMantleNode, Vector3.zero, null, 9, true, 0.52f);
 
-            // ---- 头部底模 + 头盔（贴合头型不偏高） ----
-            _headAnchor = MakeNode("HeadAnchor", _torso, new Vector3(0.02f, 0.44f, 0f));
-            _srHead = MakeSprite("HeadBase", _headAnchor, new Vector3(0f, 0.02f, 0f), ArtLib.Load("Hero/hero_head"), 12, true, 0.92f);
-            _srHelmet = MakeSprite("Helmet", _headAnchor, new Vector3(0f, 0.10f, 0f), null, 14, true, 0.98f);
+            // ---- 黄金 2.75 头身英气少侠头（order=16 永远压在所有胸甲/云肩之上，整张脸清晰完整永不遮挡！） ----
+            _headAnchor = MakeNode("HeadAnchor", _torso, new Vector3(-0.002f, 0.442f, 0f));
+            _srHead = MakeSprite("HeadBase", _headAnchor, Vector3.zero, ArtLib.Load("Hero/hero_head"), 16, true, 0.68f);
+            _srHelmet = MakeSprite("Helmet", _headAnchor, new Vector3(-0.01f, 0.175f, 0f), null, 18, true, 0.66f);
 
-            // ---- 2-Bone IK 近镜头侧自由摆臂（肩 -> 上臂 -> 肘 -> 前臂拳头 -> 护手 + 肩甲） ----
+            // ---- 2-Bone IK 近镜头侧自由摆臂 + 近侧活动大护肩（直接绑在 _uArmNear 上 100% 随臂摆动！） ----
             _uArmNear = MakeNode("UArmNear", _torso, ShldNearLocal);
-            _srUArmNear = MakeSprite("UArmNear_Sp", _uArmNear, Vector3.zero, ArtLib.HeroUpperArm, 16, true, 1f);
+            _srUArmNear = MakeSprite("UArmNear_Sp", _uArmNear, Vector3.zero, spUArm, 10, true, 1f);
+            _srShoulderNear = MakeSprite("ShoulderNear", _uArmNear, new Vector3(-0.006f, 0.018f, 0f), null, 12, true, 0.50f);
 
             _fArmNear = MakeNode("FArmNear", _torso, Vector3.zero);
-            _srFArmNear = MakeSprite("FArmNear_Sp", _fArmNear, Vector3.zero, ArtLib.HeroForearm, 17, true, 1f);
-            _srGloveNear = MakeSprite("GloveNear", _fArmNear, new Vector3(0f, -ArmL2 * 0.68f, 0f), null, 18, true, 0.58f);
-
-            _shldNodeNear = MakeNode("ShldNodeNear", _torso, ShldNearLocal + new Vector2(-0.02f, 0.04f));
-            _srShoulderNear = MakeSprite("ShoulderNear", _shldNodeNear, Vector3.zero, null, 20, true, 0.72f);
+            _srFArmNear = MakeSprite("FArmNear_Sp", _fArmNear, Vector3.zero, spFArm, 14, true, 1f);
+            _srGloveNear = MakeSprite("GloveNear", _fArmNear, new Vector3(0f, -ArmL2 * 0.72f, 0f), null, 15, true, 0.40f);
 
             // 剑尖实时运动光带 + 高阶武器粒子
             BuildBladeTrail();
             BuildWeaponAuraFx();
 
-            // 换装高光：脚底品阶圣光柱 + 扩张光环
+            // 换装高光：脚底品阶圣光柱 + 扩张光环（升级 Additive 自发光！）
             _equipBeam = MakeSprite("EquipBeam", _root, new Vector3(0f, 0.05f, 0f), ArtLib.LootBeam, 34, false, 1.0f);
+            _equipBeam.sharedMaterial = ArtLib.VfxAdditiveSoftMat;
             _equipBeam.color = new Color(1f, 0.85f, 0.3f, 0f);
-            _equipFlashRing = MakeSprite("EquipFlashRing", _root, new Vector3(0f, 0.75f, 0f), ArtLib.CircleRing, 40, false, 1.5f);
+            _equipFlashRing = MakeSprite("EquipFlashRing", _root, new Vector3(0f, 0.75f, 0f), ArtLib.ShockWave, 40, false, 1.5f);
+            _equipFlashRing.sharedMaterial = ArtLib.VfxAdditiveMat;
             _equipFlashRing.color = new Color(1f, 0.85f, 0.3f, 0f);
 
-            // 3 层叠合大号扁平旋风风暴环
+            // 商业级人剑风一体 3 层手绘旋风斩（以主角身体中轴为中心，彻底消除双圈白框！）：
+            // 层 0：脚底手绘暗黑旋风尘土漩涡 fx_whirl_dust（贴草皮旋转，稳稳接地！）
+            // 层 1：主角身后手绘通透风刃环（sortingOrder = -11，随巨剑绕背同步亮起！）
+            // 层 2：主角身前手绘通透风刃环（sortingOrder = +36，与巨剑正面横扫 1:1 锁步同步！）
             _whirlRings = new SpriteRenderer[3];
-            float[] wy = { 0.44f, 0.88f, 1.30f };
-            float[] wsx = { 3.3f, 3.85f, 3.1f };
-            float[] wsy = { 0.92f, 1.08f, 0.85f };
+            _whirlSpinners = new Transform[3];
+            float[] wy = { 0.06f, 0.72f, 0.88f };
+            float[] wrx = { 1.48f, 1.72f, 1.92f };
+            float[] wry = { 0.92f, 0.76f, 0.84f };
+            float[] wtilt = { 0f, -3f, 4f };
+            int[] orders = { -16, -11, 36 };
             for (int i = 0; i < 3; i++)
             {
-                var r = MakeSprite($"WhirlRing_{i}", _root, new Vector3(0.42f, wy[i], 0f), ArtLib.WhirlRing, 36 + i, false, 1f);
-                r.transform.localScale = new Vector3(wsx[i], wsy[i], 1f);
-                r.color = new Color(0.28f, 0.95f, 1f, 0f);
+                var cone = MakeNode($"WhirlCone_{i}", _root, new Vector3(0.08f, wy[i], 0f));
+                cone.localRotation = Quaternion.Euler(0f, 0f, wtilt[i]);
+                cone.localScale = new Vector3(wrx[i], wry[i], 1f);
+                var spGo = new GameObject($"WhirlSpin_{i}");
+                spGo.transform.SetParent(cone, false);
+                var r = spGo.AddComponent<SpriteRenderer>();
+                r.sprite = i == 0 ? ArtLib.WhirlDust : ArtLib.WhirlFrames[0];
+                r.sortingOrder = orders[i];
+                r.color = new Color(1f, 1f, 1f, 0f);
+                _whirlSpinners[i] = spGo.transform;
                 _whirlRings[i] = r;
             }
+            BuildWhirlDebrisFx();
 
             // 登记 7 大可视部位
             RegisterSlot(EquipSlot.Weapon, _srWeapon);
             RegisterSlot(EquipSlot.Helmet, _srHelmet);
             RegisterSlot(EquipSlot.Chest, _srChest);
-            RegisterSlot(EquipSlot.Shoulder, _srShoulderFar, _srShoulderNear);
+            RegisterSlot(EquipSlot.Shoulder, _srShoulderMantle, _srShoulderNear, _srShoulderFar);
             RegisterSlot(EquipSlot.Gloves, _srGloveFar, _srGloveNear);
             RegisterSlot(EquipSlot.Boots, _srBootFar, _srBootNear);
             RegisterSlot(EquipSlot.Wing, _srWingL, _srWingR);
@@ -306,18 +352,55 @@ namespace ShadowForge
         {
             _bladeTip = MakeNode("BladeTip", _weaponMount, new Vector3(0f, 1.18f, 0f));
             _bladeTrail = _bladeTip.gameObject.AddComponent<TrailRenderer>();
-            _bladeTrail.time = 0.13f;
-            _bladeTrail.minVertexDistance = 0.04f;
+            _bladeTrail.time = 0.085f;
+            _bladeTrail.minVertexDistance = 0.02f;
             _bladeTrail.widthCurve = new AnimationCurve(
-                new Keyframe(0f, 0.50f),
-                new Keyframe(0.35f, 0.32f),
-                new Keyframe(1f, 0.02f)
+                new Keyframe(0f, 0.28f),
+                new Keyframe(0.40f, 0.14f),
+                new Keyframe(1f, 0.01f)
             );
-            _bladeTrail.numCapVertices = 3;
+            _bladeTrail.numCapVertices = 2;
             _bladeTrail.sortingOrder = 26;
+            // 使用标准透明材质以精确呈现武器彩色渐变，绝不因缺纹理变死白折带！
             _bladeTrail.material = new Material(Shader.Find("Sprites/Default"));
             _bladeTrail.emitting = false;
             RefreshBladeTrailColor();
+        }
+
+        void BuildWhirlDebrisFx()
+        {
+            var go = new GameObject("WhirlDebrisFx");
+            go.transform.SetParent(_root, false);
+            go.transform.localPosition = new Vector3(0.45f, 0.35f, 0f);
+            _whirlDebrisPs = go.AddComponent<ParticleSystem>();
+            var main = _whirlDebrisPs.main;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.38f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.22f);
+            main.maxParticles = 32;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+
+            var em = _whirlDebrisPs.emission;
+            em.rateOverTime = 0f;
+
+            var shape = _whirlDebrisPs.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 28f;
+            shape.radius = 1.05f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var vel = _whirlDebrisPs.velocityOverLifetime;
+            vel.enabled = true;
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(8.5f);
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            var mat = new Material(ArtLib.VfxAnimeCoreMat);
+            mat.mainTexture = ArtLib.EnergyShard.texture;
+            psr.material = mat;
+            psr.renderMode = ParticleSystemRenderMode.Stretch;
+            psr.lengthScale = 2.0f;
+            psr.sortingOrder = 44;
         }
 
         void RefreshBladeTrailColor()
@@ -326,8 +409,8 @@ namespace ShadowForge
             Color c = GetSlashColor();
             var grad = new Gradient();
             grad.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(c, 0.25f), new GradientColorKey(c, 1f) },
-                new[] { new GradientAlphaKey(0.90f, 0f), new GradientAlphaKey(0.55f, 0.45f), new GradientAlphaKey(0f, 1f) }
+                new[] { new GradientColorKey(Color.Lerp(c, Color.white, 0.55f), 0f), new GradientColorKey(c, 0.35f), new GradientColorKey(c, 1f) },
+                new[] { new GradientAlphaKey(0.62f, 0f), new GradientAlphaKey(0.28f, 0.45f), new GradientAlphaKey(0f, 1f) }
             );
             _bladeTrail.colorGradient = grad;
         }
@@ -398,14 +481,11 @@ namespace ShadowForge
         void RegisterSlot(EquipSlot slot, params SpriteRenderer[] srs)
         {
             var mats = new List<Material>();
-            var nodes = new List<Transform>();
             for (int i = 0; i < srs.Length; i++)
             {
                 if (srs[i].sharedMaterial != null) mats.Add(srs[i].sharedMaterial);
-                nodes.Add(srs[i].transform);
             }
             _slotMats[slot] = mats;
-            _slotPopNodes[slot] = nodes;
         }
 
         public Vector3 GetSlotWorldPos(EquipSlot slot)
@@ -415,7 +495,7 @@ namespace ShadowForge
                 case EquipSlot.Weapon: return _weaponMount.position + Vector3.up * 0.40f;
                 case EquipSlot.Helmet: return _headAnchor.position + Vector3.up * 0.22f;
                 case EquipSlot.Chest: return _torso.position + Vector3.up * 0.18f;
-                case EquipSlot.Shoulder: return _shldNodeNear.position;
+                case EquipSlot.Shoulder: return _shldMantleNode.position;
                 case EquipSlot.Gloves: return _srGloveNear.transform.position;
                 case EquipSlot.Boots: return _bootNodeNear.position + Vector3.up * 0.14f;
                 case EquipSlot.Wing: return _backAnchor.position + Vector3.up * 0.18f;
@@ -442,6 +522,7 @@ namespace ShadowForge
             {
                 case EquipSlot.Weapon:
                     _srWeapon.sprite = sp;
+                    _srWeapon.transform.localScale = Vector3.one * 1.16f;
                     WeaponTier = item != null ? item.VisualTier : 0;
                     WeaponRarity = item != null ? item.Rarity : Rarity.Common;
                     UpdateWeaponAura(item);
@@ -450,36 +531,97 @@ namespace ShadowForge
                 case EquipSlot.Helmet:
                     _srHelmet.sprite = sp;
                     _srHelmet.enabled = sp != null;
+                    if (sp != null && item != null)
+                    {
+                        // 随精准脖心 pivot.x=0.687 与头缩放 0.68 逐阶校准 T1~T5 冠笠正中贴合，并同步锁定 Pop 基准缩放！
+                        int ht = item.VisualTier;
+                        float hs;
+                        if (ht == 1)
+                        {
+                            _srHelmet.transform.localPosition = new Vector3(-0.080f, 0.140f, 0f);
+                            hs = 0.64f;
+                        }
+                        else if (ht == 2)
+                        {
+                            _srHelmet.transform.localPosition = new Vector3(0.005f, 0.245f, 0f);
+                            hs = 0.66f;
+                        }
+                        else if (ht == 3)
+                        {
+                            _srHelmet.transform.localPosition = new Vector3(0.020f, 0.215f, 0f);
+                            hs = 1.06f;
+                        }
+                        else
+                        {
+                            _srHelmet.transform.localPosition = new Vector3(0.015f, 0.150f, 0f);
+                            hs = 0.70f;
+                        }
+                        _srHelmet.transform.localScale = Vector3.one * hs;
+                    }
                     break;
                 case EquipSlot.Chest:
                     _srChest.sprite = sp;
                     _srChest.enabled = sp != null;
-                    // 穿上任何胸甲时隐藏带截断大腿/大臂的裸底模，改用干净锁甲内衬，彻底零穿帮！
+                    if (sp != null && item != null)
+                    {
+                        // 饱满贴身武服/重甲（0.56~0.58），左右严密贴合胸腰且领口精准停在脖根下绝不挡脸！
+                        float cs = item.VisualTier >= 3 ? 0.58f : 0.56f;
+                        _srChest.transform.localScale = Vector3.one * cs;
+                        _hemFlex = item.VisualTier < 3 ? 0.095f : 0.035f;
+                    }
+                    // 未穿胸甲时展现精壮手绘赤膊少侠上身；穿上胸甲后无缝覆盖胸腰，玄黑短裤继续承接双腿！
                     _srBody.enabled = sp == null;
-                    _srUnderTorso.enabled = sp != null;
                     break;
                 case EquipSlot.Shoulder:
-                    _srShoulderFar.sprite = sp;
-                    _srShoulderNear.sprite = sp;
-                    _srShoulderFar.enabled = sp != null;
-                    _srShoulderNear.enabled = sp != null;
+                {
+                    // 业界顶级三分式活护肩：
+                    // 1) 前胸贴身云肩护心片 (_collar) 紧贴锁骨胸膛
+                    // 2) 近侧大护肩 (_near) 直接绑在 _uArmNear 随左臂 100% 真实摆动
+                    // 3) 远侧护肩 (_far) 直接绑在 _uArmFar 随持剑右臂 100% 真实摆动，左右严密贴全！
+                    Sprite spCollar = item != null ? (ArtLib.Load(item.ArtKey + "_collar") ?? sp) : null;
+                    Sprite spNear = item != null ? ArtLib.Load(item.ArtKey + "_near") : null;
+                    Sprite spFar = item != null ? ArtLib.Load(item.ArtKey + "_far") : null;
+
+                    _srShoulderMantle.sprite = spCollar;
+                    _srShoulderMantle.enabled = spCollar != null;
+                    _srShoulderNear.sprite = spNear;
+                    _srShoulderNear.enabled = spNear != null;
+                    _srShoulderFar.sprite = spFar;
+                    _srShoulderFar.enabled = spFar != null;
+
+                    if (item != null && spCollar != null)
+                    {
+                        float sc = item.VisualTier >= 4 ? 0.54f : 0.52f;
+                        _srShoulderMantle.transform.localScale = Vector3.one * sc;
+                        _srShoulderNear.transform.localScale = Vector3.one * (sc * 0.96f);
+                        _srShoulderFar.transform.localScale = Vector3.one * (sc * 0.96f);
+                    }
                     break;
+                }
                 case EquipSlot.Gloves:
                     _srGloveFar.sprite = sp;
                     _srGloveNear.sprite = sp;
                     _srGloveFar.enabled = sp != null;
                     _srGloveNear.enabled = sp != null;
+                    _srGloveFar.transform.localScale = Vector3.one * 0.38f;
+                    _srGloveNear.transform.localScale = Vector3.one * 0.40f;
                     break;
                 case EquipSlot.Boots:
-                    Sprite bootSp = sp != null ? sp : ArtLib.Load("Equip/boot_t0");
-                    _srBootFar.sprite = bootSp;
-                    _srBootNear.sprite = bootSp;
-                    _srBootFar.enabled = bootSp != null;
-                    _srBootNear.enabled = bootSp != null;
+                    _hasBoots = sp != null;
+                    Sprite footSp = _hasBoots ? sp : ArtLib.Load("Hero/hero_foot");
+                    float footSc = _hasBoots ? 0.62f : 0.48f;
+                    _srBootFar.sprite = footSp;
+                    _srBootNear.sprite = footSp;
+                    _srBootFar.transform.localScale = Vector3.one * footSc;
+                    _srBootNear.transform.localScale = Vector3.one * footSc;
+                    _srBootFar.enabled = footSp != null;
+                    _srBootNear.enabled = footSp != null;
                     break;
                 case EquipSlot.Wing:
                     _srWingL.sprite = sp;
                     _srWingR.sprite = sp;
+                    _srWingL.transform.localScale = Vector3.one * 0.96f;
+                    _srWingR.transform.localScale = Vector3.one * 0.96f;
                     _hasWings = sp != null;
                     _srWingL.enabled = _hasWings;
                     _srWingR.enabled = _hasWings;
@@ -543,14 +685,15 @@ namespace ShadowForge
 
         public Color GetSlashColor()
         {
+            // 对标《无尽宝藏》高饱和霓虹动漫元素色（配合 Additive 白芯过曝，视觉炸裂！）
             switch (WeaponTier)
             {
-                case 5: return ArtLib.Hex("D88CFF");
-                case 4: return ArtLib.Hex("FF6E24");
-                case 3: return ArtLib.Hex("C36BFF");
-                case 2: return ArtLib.Hex("5BE2FF");
-                case 1: return ArtLib.Hex("5EF29E");
-                default: return ArtLib.Hex("E8F0FF");
+                case 5: return ArtLib.Hex("C84BFF"); // 虚空神话：高饱和电光紫焰
+                case 4: return ArtLib.Hex("FF5508"); // 熔岩战神：炽烈熔岩橘焰
+                case 3: return ArtLib.Hex("A83CFF"); // 暗影紫骸：幽冥紫芒
+                case 2: return ArtLib.Hex("0CE4FF"); // 圣殿钢骑：爆闪冰电青
+                case 1: return ArtLib.Hex("18FF8A"); // 绿林游侠：疾风翠电
+                default: return ArtLib.Hex("2CE8FF"); // 初始大剑即拥有爽快的冰青剑气！
             }
         }
 
@@ -606,26 +749,37 @@ namespace ShadowForge
         }
 
         /// <summary>
-        /// 物理 Foot-Lock 单脚轨迹解算：
-        /// phase ∈ [0, 0.5) 支撑相：y 锁死 GroundFootY，x 严格线性向后推地（相对草皮零滑移！）
-        /// phase ∈ [0.5, 1.0) 迈步相：离地饱满弧线前甩，带动 2-Bone IK 真实屈膝高抬腿！
+        /// 物理 Foot-Lock 正常人类前行走单脚轨迹解算（重心在前、推蹬在后，彻底根绝「腿太往前/仰走」）：
+        /// frontX = +half + StrideCenterOffset (~+0.16) 稳落身前，backX = -half + StrideCenterOffset (~-0.27) 充分后蹬推进！
+        /// phase ∈ [0, 0.5) 支撑相：y 锁死 GroundFootY，三段真实「脚跟落平 -> 全掌平踩 -> 后蹬抬踵」，0 滑步！
+        /// phase ∈ [0.5, 1.0) 迈步相：低掠地面自然前摆（抬脚仅 0.060），绝无高抬膝！
         /// </summary>
         static void EvalFootLockCycle(float phase, float strideScale, out Vector2 footPos, out float footRot)
         {
             float p = phase - Mathf.Floor(phase);
             float half = StrideHalf * strideScale;
+            float cx = StrideCenterOffset * strideScale;
+            float frontX = cx + half;
+            float backX = cx - half;
             if (p < 0.5f)
             {
                 float u = p * 2f;
-                footPos = new Vector2(Mathf.Lerp(half, -half, u), GroundFootY);
-                footRot = Mathf.Lerp(-12f, 22f, u);
+                footPos = new Vector2(Mathf.Lerp(frontX, backX, u), GroundFootY);
+                if (u < 0.14f)
+                    footRot = Mathf.Lerp(10f, 0f, u / 0.14f);
+                else if (u < 0.70f)
+                    footRot = 0f;
+                else
+                    footRot = Mathf.Lerp(0f, -18f, (u - 0.70f) / 0.30f);
             }
             else
             {
                 float u = (p - 0.5f) * 2f;
                 float sx = u * u * (3f - 2f * u);
-                footPos = new Vector2(Mathf.Lerp(-half, half, sx), GroundFootY + Mathf.Sin(u * Mathf.PI) * 0.18f * strideScale);
-                footRot = Mathf.Lerp(24f, -14f, u);
+                // 轻盈矫健疾行弧线：抬脚 0.088（腿长 ~16.8%），干净利落不拖沓也绝不高抬膝！
+                float arc = Mathf.Pow(Mathf.Sin(u * Mathf.PI), 1.12f) * (1.10f - 0.20f * u);
+                footPos = new Vector2(Mathf.Lerp(backX, frontX, sx), GroundFootY + arc * 0.088f * strideScale);
+                footRot = Mathf.Lerp(-18f, 10f, sx);
             }
         }
 
@@ -696,32 +850,36 @@ namespace ShadowForge
             bool trailOn = false;
             bool weaponInFront = false;
             float swordSmearY = 1f;
+            float weaponDepthScale = 1f;
+            float bodySpinScaleX = 1f;
+            float whirlTheta = 0f;
 
             switch (AnimState)
             {
                 case HeroAnimState.Idle:
                 {
-                    float b = Mathf.Sin(_globalTime * 3.4f);
-                    target.BodyY = BasePelvisY + b * 0.014f;
+                    // 临战警觉战姿：压低重心、微前倾盯敌、有力战意呼吸（5.2 rad/s）+ 剑尖蓄势微动！
+                    float b = Mathf.Sin(_globalTime * 5.2f);
+                    target.BodyY = BasePelvisY + b * 0.015f;
                     target.ScaleX = 1f - b * 0.014f;
                     target.ScaleY = 1f + b * 0.014f;
-                    target.TorsoRot = -3f + b * 1.8f;
-                    target.HeadRot = 2f - b * 1.5f;
-                    target.FarHandPos = RestFarHand + new Vector2(0f, b * 0.015f);
-                    target.NearHandPos = RestNearHand + new Vector2(b * 0.015f, -b * 0.01f);
-                    target.WpWorldRot = RestSwordWorldRot + b * 2.2f;
-                    target.FootFarPos = new Vector2(0.14f, GroundFootY);
-                    target.FootNearPos = new Vector2(-0.14f, GroundFootY);
-                    blendRate = 12f;
+                    target.TorsoRot = -9.5f + b * 2.0f;
+                    target.HeadRot = 8.5f - b * 1.8f;
+                    target.FarHandPos = RestFarHand + new Vector2(b * 0.008f, b * 0.016f);
+                    target.NearHandPos = RestNearHand + new Vector2(b * 0.014f, -b * 0.012f);
+                    target.WpWorldRot = RestSwordWorldRot + b * 2.8f;
+                    target.FootFarPos = new Vector2(0.15f, GroundFootY);
+                    target.FootNearPos = new Vector2(-0.19f, GroundFootY);
+                    blendRate = 14f;
                     break;
                 }
                 case HeroAnimState.Run:
                 {
-                    // 物理速度精确锁定步频：支撑脚相对草皮滑移 = 0！
-                    float localGroundSpd = Mathf.Max(0.8f, runSpeed / HeroScale);
-                    float strideScale = Mathf.Clamp(runSpeed / 3.2f, 0.55f, 1.15f);
+                    // 轻快矫健战斗疾行步频（~2.05 cycles/sec，约 0.24s/步，充满前冲紧迫感又不碎步！）
+                    float localGroundSpd = Mathf.Max(0f, runSpeed / HeroScale);
+                    float strideScale = Mathf.Clamp(runSpeed / 2.65f, 0.76f, 1.08f);
                     float fullStride = StrideHalf * 2f * strideScale;
-                    float cycleFreq = localGroundSpd / Mathf.Max(0.2f, fullStride * 2f);
+                    float cycleFreq = localGroundSpd / (fullStride * 2f);
                     _gaitPhase += dt * cycleFreq;
 
                     int halfIdx = Mathf.FloorToInt(_gaitPhase * 2f);
@@ -734,26 +892,35 @@ namespace ShadowForge
                     EvalFootLockCycle(_gaitPhase, strideScale, out target.FootFarPos, out target.FootFarRot);
                     EvalFootLockCycle(_gaitPhase + 0.5f, strideScale, out target.FootNearPos, out target.FootNearRot);
 
-                    // 迪士尼 Walk Cycle 重心规律：双脚张开着地最低，单脚过中点顶高
+                    // 矫健弹性奔袭重心：单脚过中点轻盈弹起，落步蓄力微沉，充满战斗动感！
                     float doubleCycle = _gaitPhase * Mathf.PI * 4f;
-                    float bounce = -Mathf.Cos(doubleCycle);
-                    target.BodyY = BasePelvisY - 0.018f + bounce * 0.044f * strideScale;
-                    target.ScaleX = 1f - bounce * 0.028f;
-                    target.ScaleY = 1f + bounce * 0.028f;
+                    // 脚跟先触地，承重后骨盆才下沉；经过支撑脚时再伸展。
+                    float bounce = -Mathf.Cos(doubleCycle - 0.75f);
+                    target.BodyY = BasePelvisY - 0.006f + bounce * 0.028f * strideScale;
+                    target.ScaleX = 1f - bounce * 0.014f;
+                    target.ScaleY = 1f + bounce * 0.014f;
 
-                    float armSwing = Mathf.Sin(_gaitPhase * Mathf.PI * 2f);
-                    target.TorsoRot = -10f * strideScale + armSwing * 3.0f;
-                    target.HeadRot = 6f * strideScale - bounce * 2.2f;
+                    float gaitRad = _gaitPhase * Mathf.PI * 2f;
+                    float armSwing = Mathf.Sin(gaitRad);
+                    // 猎豹突进式压低前倾（-11.5°），同时头稳平视死锁前方敌群（+10.0°），张力拉满！
+                    target.TorsoRot = -11.5f * strideScale + armSwing * 2.4f;
+                    target.HeadRot = 10.0f * strideScale - bounce * 1.6f;
 
-                    // 近侧手 2-Bone IK 真实弧线屈肘摆臂（前摆抬至胸前屈肘，后摆甩至身后！）
-                    float swingX = -armSwing * 0.21f * strideScale - 0.14f;
-                    float swingY = 0.01f + Mathf.Max(0f, -armSwing) * 0.11f * strideScale + Mathf.Abs(armSwing) * 0.04f;
-                    target.NearHandPos = new Vector2(swingX, swingY);
+                    // 自由臂（画面左/解剖右手）：带战斗劲道的屈肘矫健摆臂（前摆提拳护胸、后摆劲甩蓄势）！
+                    float nearSw = Mathf.Cos(gaitRad + 0.16f); // 远脚触地时，近手到达前方
+                    float nearX = -0.125f + nearSw * 0.145f * strideScale;
+                    float nearArcLift = nearSw * nearSw * 0.042f + Mathf.Max(0f, nearSw) * 0.068f * strideScale;
+                    float nearY = 0.042f + nearArcLift;
+                    target.NearHandPos = new Vector2(nearX, nearY);
 
-                    // 里侧持剑手稳稳屈肘托在右肩上方，巨剑随步频轻微点头
-                    target.FarHandPos = RestFarHand + new Vector2(0.01f, bounce * 0.022f);
-                    target.WpWorldRot = RestSwordWorldRot + 2f + bounce * 4.5f;
-                    blendRate = 28f;
+                    // 持剑臂（画面右）：沉肩蓄势提剑前冲，反向有力摆送 + 重剑压低破风(-36°)延迟微荡！
+                    float farSw = -Mathf.Cos(gaitRad + 0.16f);
+                    float swordLag = -Mathf.Cos(gaitRad - 0.38f);
+                    float farX = RestFarHand.x + farSw * 0.095f * strideScale;
+                    float farY = RestFarHand.y + farSw * farSw * 0.025f + Mathf.Max(0f, farSw) * 0.030f - bounce * 0.022f;
+                    target.FarHandPos = new Vector2(farX, farY);
+                    target.WpWorldRot = RestSwordWorldRot - 4.5f * strideScale + swordLag * 8.5f * strideScale - bounce * 2.0f;
+                    blendRate = 26f;
                     break;
                 }
                 case HeroAnimState.Attack1:
@@ -949,25 +1116,44 @@ namespace ShadowForge
                 }
                 case HeroAnimState.Whirlwind:
                 {
-                    float spin = _stateTime * 22f;
-                    float s = Mathf.Sin(spin);
-                    target.BodyX = s * 0.12f;
-                    target.BodyY = BasePelvisY - 0.075f + Mathf.Abs(s) * 0.025f;
-                    target.ScaleX = 1.06f;
-                    target.ScaleY = 0.94f;
-                    target.TorsoRot = -12f + s * 10f;
-                    target.FarHandPos = new Vector2(0.38f + s * 0.08f, 0.08f);
-                    target.NearHandPos = new Vector2(-0.34f - s * 0.08f, 0.04f);
-                    target.WpWorldRot = -90f + s * 14f;
-                    target.FootFarPos = new Vector2(0.29f, GroundFootY);
-                    target.FootNearPos = new Vector2(-0.27f, GroundFootY);
-                    target.FootFarRot = -8f;
-                    target.FootNearRot = 14f;
-                    blendRate = 48f;
+                    // 业界顶级 2D 动作游戏旋风斩（《DNF》《冒险岛》《Hades》黄金标准）：
+                    // 1) 严禁连续 cos 水平压扁（彻底根绝纸片变形！），人物永远保持 100% 立体饱满宽度，仅在正面风刃最亮掠过胸前的瞬间干净利落 ±1.0 等比翻面！
+                    // 2) 大剑随旋转角在「正面横扫（order=+32 霸气近景）」与「绕背回抡（order=-12 纵深退景）」高速切扫！
+                    // 3) 前后双层通透手绘风刃环 + 脚底手绘暗黑尘涡与大剑旋转角 1:1 锁步同步，人、剑、风、地尘四位一体！
+                    whirlTheta = _stateTime * 19.5f;
+                    float cosT = Mathf.Cos(whirlTheta);
+                    float sinT = Mathf.Sin(whirlTheta);
+                    bool frontPass = sinT >= 0f;
+
+                    // 严格等比 ±1.0 瞬间翻面：0 压扁、0 纸片变形！翻面恰好藏在正面风刃掠过胸前的爆发帧！
+                    bodySpinScaleX = frontPass ? 1f : -1f;
+
+                    target.BodyX = sinT * 0.11f;
+                    target.BodyY = BasePelvisY - 0.055f + Mathf.Abs(sinT) * 0.035f;
+                    target.ScaleX = 1.03f;
+                    target.ScaleY = 0.97f;
+                    target.TorsoRot = frontPass ? -15f : -9f;
+                    target.HeadRot = frontPass ? 6f : -4f;
+
+                    // 双臂舒展平衡，持剑手顺势霸气甩出重剑做 360° 水平斩扫！
+                    target.FarHandPos = frontPass
+                        ? new Vector2(0.42f, 0.10f)
+                        : new Vector2(0.32f, 0.05f);
+                    target.NearHandPos = new Vector2(-0.34f, 0.06f);
+                    target.WpWorldRot = frontPass ? (-92f + cosT * 7f) : (-84f - cosT * 8f);
+
+                    // 稳健旋步微跃
+                    target.FootFarPos = new Vector2(0.25f, GroundFootY + (frontPass ? 0.04f : 0f));
+                    target.FootNearPos = new Vector2(-0.23f, GroundFootY + (frontPass ? 0f : 0.04f));
+                    target.FootFarRot = -10f;
+                    target.FootNearRot = 12f;
+
+                    blendRate = 60f;
                     showWhirl = true;
-                    trailOn = true;
-                    weaponInFront = true;
-                    swordSmearY = 1.12f;
+                    trailOn = false;
+                    weaponInFront = frontPass;
+                    swordSmearY = frontPass ? 1.18f : 1.02f;
+                    weaponDepthScale = frontPass ? 1.08f : 0.90f;
                     break;
                 }
                 case HeroAnimState.EarthCleave:
@@ -1095,36 +1281,75 @@ namespace ShadowForge
             _headLagRot = Mathf.Lerp(_headLagRot, Mathf.Clamp(-torsoVel * 0.035f, -10f, 10f), lagAlpha);
             _wingLagRot = Mathf.Lerp(_wingLagRot, Mathf.Clamp(-torsoVel * 0.07f, -18f, 18f), lagAlpha);
 
-            // 1. 应用骨盆、躯干、头部
+            // 1. 应用角色等比镜像翻面（严格 +1 / -1 瞬切，彻底杜绝滑过 0 宽导致的纸片压扁变形！）+ 骨盆、躯干、头部
+            if (_bodyPivot != null)
+            {
+                float nextSx = showWhirl ? bodySpinScaleX : 1f;
+                _bodyPivot.localScale = new Vector3(nextSx, 1f, 1f);
+            }
             _pelvis.localPosition = new Vector3(_curPose.BodyX, _curPose.BodyY, 0f);
             _pelvis.localScale = new Vector3(_curPose.ScaleX, _curPose.ScaleY, 1f);
             _torso.localRotation = Quaternion.Euler(0f, 0f, _curPose.TorsoRot);
+            // 麻绳裤腰随躯干做 45% 柔性共转，彻底杜绝前倾/挥砍时「腰与裤子剪刀错位」！
+            if (_srPelvisShorts != null)
+                _srPelvisShorts.transform.localRotation = Quaternion.Euler(0f, 0f, _curPose.TorsoRot * 0.45f);
             _headAnchor.localRotation = Quaternion.Euler(0f, 0f, _curPose.HeadRot + _headLagRot);
 
-            // 2. 真实 2-Bone Analytical IK 双腿（髋 -> 护膝 -> 踝 -> 战靴，100% 血肉相连零留空！）
+            // 2. 真实 2-Bone Analytical IK 双腿 + 独立动态短裤裤腿（裤管 100% 随大腿同步摆动，绝不僵硬穿模！）
             Vector2 pelvisRoot = new Vector2(_curPose.BodyX, _curPose.BodyY);
-            ApplyLegIK(_thighFar, _srThighFar, _shinFar, _srShinFar, _bootNodeFar,
+            ApplyLegIK(_thighFar, _srThighFar, _srShortLegFar, _shinFar, _srShinFar, _bootNodeFar,
                 pelvisRoot + new Vector2(HipFarLocal.x * _curPose.ScaleX, HipFarLocal.y * _curPose.ScaleY),
-                _curPose.FootFarPos, _curPose.FootFarRot);
-            ApplyLegIK(_thighNear, _srThighNear, _shinNear, _srShinNear, _bootNodeNear,
+                _curPose.FootFarPos, _curPose.FootFarRot, _hasBoots);
+            ApplyLegIK(_thighNear, _srThighNear, _srShortLegNear, _shinNear, _srShinNear, _bootNodeNear,
                 pelvisRoot + new Vector2(HipNearLocal.x * _curPose.ScaleX, HipNearLocal.y * _curPose.ScaleY),
-                _curPose.FootNearPos, _curPose.FootNearRot);
+                _curPose.FootNearPos, _curPose.FootNearRot, _hasBoots);
 
-            // 3. 真实 2-Bone Analytical IK 双臂（肩 -> 肘 -> 掌 -> 护手/巨剑！）
+            if (_srChest.enabled)
+            {
+                // 上衣随胸廓，只有腰线以下被前腿带动。两侧腿交错时保留近侧遮挡的主导关系。
+                float skirtTarget = Mathf.Clamp((_thighNear.right.y * 0.8f + _thighFar.right.y * 0.2f), -1f, 1f) * _hemFlex;
+                _hemBend = Mathf.Lerp(_hemBend, skirtTarget, 1f - Mathf.Exp(-14f * dt));
+                _srChest.sharedMaterial.SetFloat(PropHemBend, _hemBend);
+            }
+
+            // 3. 真实 2-Bone Analytical IK 双臂 + 活肩带联动（肩关节与护肩云肩随摆臂/挥砍实时晃动起伏！）
+            // 近侧手前摆 -> 近侧肩顺势前探微耸；持剑手发力 -> 远侧肩同步牵引，彻底告别「死焊铁块肩」！
+            Vector2 nearHandDelta = _curPose.NearHandPos - RestNearHand;
+            Vector2 farHandDelta = _curPose.FarHandPos - RestFarHand;
+            Vector2 dynShldNear = ShldNearLocal + new Vector2(
+                Mathf.Clamp(nearHandDelta.x * 0.14f, -0.024f, 0.024f),
+                Mathf.Clamp(nearHandDelta.y * 0.11f, -0.018f, 0.022f));
+            Vector2 dynShldFar = ShldFarLocal + new Vector2(
+                Mathf.Clamp(farHandDelta.x * 0.12f, -0.022f, 0.024f),
+                Mathf.Clamp(farHandDelta.y * 0.10f, -0.018f, 0.024f));
+
             // 肘部自然朝后下方弯折（bendSign = -1）
-            ApplyArmIK(_uArmNear, _srUArmNear, _fArmNear, _srFArmNear, _shldNodeNear, ShldNearLocal, _curPose.NearHandPos, -1f, out _);
-            ApplyArmIK(_uArmFar, _srUArmFar, _fArmFar, _srFArmFar, _shldNodeFar, ShldFarLocal, _curPose.FarHandPos, -1f, out float farForearmRot);
+            ApplyArmIK(_uArmNear, _srUArmNear, _fArmNear, _srFArmNear, dynShldNear, _curPose.NearHandPos, -1f, out _);
+            ApplyArmIK(_uArmFar, _srUArmFar, _fArmFar, _srFArmFar, dynShldFar, _curPose.FarHandPos, -1f, out float farForearmRot);
 
-            // 巨剑精确世界朝向 + 手剑一体动态层级切换
+            // 贴身云肩护心片与胸膛同轴微倾(-6.5°)，并随双肩带产生细微呼吸与扭转联动！
+            // （而左右两侧大护肩已直接挂在 _uArmNear / _uArmFar 上，100% 严格跟随双臂真实旋转摆动！）
+            if (_shldMantleNode != null)
+            {
+                float collarTwist = Mathf.Clamp((nearHandDelta.x - farHandDelta.x) * 14f, -4.5f, 4.5f);
+                float collarShiftX = Mathf.Clamp((nearHandDelta.x + farHandDelta.x) * 0.04f, -0.010f, 0.010f);
+                float collarShiftY = Mathf.Clamp((nearHandDelta.y + farHandDelta.y) * 0.035f, -0.010f, 0.012f);
+                _shldMantleNode.localPosition = new Vector3(0.012f + collarShiftX, 0.312f + collarShiftY, 0f);
+                _shldMantleNode.localRotation = Quaternion.Euler(0f, 0f, -6.5f + collarTwist);
+            }
+
+            // 巨剑精确世界朝向 + 手剑一体动态层级切换（含远侧护肩同步切前层，挥砍零穿模！）
             float wpParentRot = _curPose.TorsoRot + farForearmRot;
             _weaponMount.localRotation = Quaternion.Euler(0f, 0f, _curPose.WpWorldRot - wpParentRot);
-            _weaponMount.localScale = new Vector3(1f / Mathf.Sqrt(swordSmearY), swordSmearY, 1f);
+            _weaponMount.localScale = new Vector3((1f / Mathf.Sqrt(swordSmearY)) * weaponDepthScale, swordSmearY * weaponDepthScale, 1f);
 
-            _srWeapon.sortingOrder = weaponInFront ? 22 : -9;
+            int wpFrontOrder = showWhirl ? 32 : 22;
+            int wpBackOrder = showWhirl ? -12 : -9;
+            _srWeapon.sortingOrder = weaponInFront ? wpFrontOrder : wpBackOrder;
             _srUArmFar.sortingOrder = weaponInFront ? 23 : -8;
-            _srFArmFar.sortingOrder = weaponInFront ? 24 : -7;
-            _srGloveFar.sortingOrder = weaponInFront ? 25 : -6;
-            _srShoulderFar.sortingOrder = weaponInFront ? 21 : -5;
+            if (_srShoulderFar != null) _srShoulderFar.sortingOrder = weaponInFront ? 24 : -5;
+            _srFArmFar.sortingOrder = weaponInFront ? 25 : -7;
+            _srGloveFar.sortingOrder = weaponInFront ? 26 : -6;
 
             // 4. 剑尖光带
             if (_bladeTrail != null) _bladeTrail.emitting = trailOn;
@@ -1143,63 +1368,111 @@ namespace ShadowForge
             _shadow.localPosition = new Vector3(_curPose.BodyX * 0.85f, -0.025f, 0f);
             _shadow.localScale = new Vector3(1.52f * shScale, 0.54f * shScale, 1f);
 
-            // 7. 3 层旋风风暴环
+            // 7. 人剑风四位一体 3 层手绘旋风斩（手绘地面尘涡锚定 + 前后双层风刃与大剑旋转角 theta 1:1 锁步！）
+            _whirlBlend = Mathf.MoveTowards(_whirlBlend, showWhirl ? 1f : 0f, dt * (showWhirl ? 14f : 8f));
             if (_whirlRings != null)
             {
-                Color wc = GetSlashColor();
-                float[] speeds = { -1100f, 1380f, -960f };
+                var frames = ArtLib.GetElementFxFrames("whirl", ArtLib.WhirlFrames, WeaponTier);
+                // 帧索引直接由大剑旋转角 whirlTheta 驱动：大剑转满 360°，4 帧风刃精确轮完一圈！
+                float normTurn = Mathf.Repeat(whirlTheta / (Mathf.PI * 2f), 1f);
+                int syncFrame = Mathf.FloorToInt(normTurn * frames.Length) % frames.Length;
+                bool frontPass = Mathf.Sin(whirlTheta) >= 0f;
+
                 for (int i = 0; i < _whirlRings.Length; i++)
                 {
                     var r = _whirlRings[i];
-                    if (showWhirl)
+                    if (_whirlBlend > 0.005f)
                     {
-                        Color c = i == 1 ? Color.Lerp(wc, Color.white, 0.35f) : wc;
-                        c.a = i == 1 ? 0.90f : 0.68f;
-                        r.color = c;
-                        r.transform.Rotate(0f, 0f, speeds[i] * dt);
+                        if (i == 0)
+                        {
+                            // 底层手绘暗黑地面旋风尘土漩涡（绝无塑料双圈白框！通过水平镜像脉动呈现高速卷尘！）
+                            r.color = new Color(1f, 1f, 1f, 0.90f * _whirlBlend);
+                            float dustFlip = (syncFrame % 2 == 0) ? 1f : -1f;
+                            float dustPulse = 0.96f + 0.08f * Mathf.Sin(whirlTheta * 2f);
+                            _whirlSpinners[0].localScale = new Vector3(dustFlip * dustPulse, dustPulse, 1f);
+                        }
+                        else if (i == 1)
+                        {
+                            // 身后风刃层：大剑绕背时明亮、大剑扫前时柔和收退，立体纵深极强！
+                            r.sprite = frames[(syncFrame + 2) % frames.Length];
+                            float backAlpha = (frontPass ? 0.56f : 0.92f) * _whirlBlend;
+                            r.color = new Color(1f, 1f, 1f, backAlpha);
+                            float bob = 1f + Mathf.Sin(whirlTheta) * 0.04f;
+                            _whirlSpinners[1].localScale = new Vector3(bob, 1f / bob, 1f);
+                        }
+                        else
+                        {
+                            // 身前主风刃层：大剑正面狂扫时全亮锋利切入敌群，与剑锋 100% 同步！
+                            r.sprite = frames[syncFrame];
+                            float frontAlpha = (frontPass ? 0.96f : 0.52f) * _whirlBlend;
+                            r.color = new Color(1f, 1f, 1f, frontAlpha);
+                            float bob = 1f - Mathf.Sin(whirlTheta) * 0.05f;
+                            _whirlSpinners[2].localScale = new Vector3(bob, 1f / bob, 1f);
+                        }
                     }
-                    else if (r.color.a > 0.01f)
+                    else if (r.color.a > 0f)
                     {
-                        var c = r.color;
-                        c.a = Mathf.Max(0f, c.a - dt * 7f);
-                        r.color = c;
+                        r.color = new Color(1f, 1f, 1f, 0f);
                     }
+                }
+            }
+            if (_whirlDebrisPs != null)
+            {
+                var em = _whirlDebrisPs.emission;
+                em.rateOverTime = showWhirl ? 20f : 0f;
+                if (showWhirl)
+                {
+                    var pm = _whirlDebrisPs.main;
+                    pm.startColor = GetSlashColor();
                 }
             }
         }
 
-        static void ApplyLegIK(Transform thighNode, SpriteRenderer srThigh, Transform shinNode, SpriteRenderer srShin,
-            Transform bootNode, Vector2 hipPos, Vector2 footSolePos, float footRotDeg)
+        static void ApplyLegIK(Transform thighNode, SpriteRenderer srThigh, SpriteRenderer srShortLeg,
+            Transform shinNode, SpriteRenderer srShin, Transform bootNode,
+            Vector2 hipPos, Vector2 footSolePos, float footRotDeg, bool hasBoots)
         {
-            // 根据鞋底倾角计算真实脚踝关节世界坐标（深藏在战靴靴口内部！）
-            Vector2 anklePos = footSolePos + Rotate2D(new Vector2(-0.01f, AnkleHeight), footRotDeg);
+            // 根据鞋底倾角计算真实脚踝关节目标坐标
+            Vector2 anklePos = footSolePos + Rotate2D(new Vector2(0f, AnkleHeight), footRotDeg);
 
             // bendSign = +1：角色朝右，膝盖自然向前(+X)弯曲！
             SolveTwoBoneIK(hipPos, anklePos, LegL1, LegL2, +1f, out Vector2 kneePos, out Vector2 solvedAnkle, out _);
 
-            PlaceLimbSegment(thighNode, srThigh, hipPos, kneePos, ThighSpriteLen, 0.86f);
-            PlaceLimbSegment(shinNode, srShin, kneePos, solvedAnkle, ShinSpriteLen, 0.84f);
+            PlaceLimbSegment(thighNode, srThigh, hipPos, kneePos, ThighSpriteLen, 0.56f);
+            // 动态独立裤腿直接套在同大腿节点上，随大腿 100% 实时旋转且完整包覆大腿不露肉边！
+            if (srShortLeg != null)
+            {
+                float thighLen = Mathf.Max(0.02f, (kneePos - hipPos).magnitude);
+                srShortLeg.transform.localScale = new Vector3(0.69f, (thighLen / ThighSpriteLen) * 0.98f, 1f);
+            }
+            PlaceLimbSegment(shinNode, srShin, kneePos, solvedAnkle, ShinSpriteLen, 0.55f);
 
-            // 战靴严格钉死在鞋底接地坐标，并随脚掌真实滚转
-            bootNode.localPosition = new Vector3(footSolePos.x, footSolePos.y, 0f);
-            bootNode.localRotation = Quaternion.Euler(0f, 0f, footRotDeg);
+            // 计算小腿骨真实朝向角（0°=竖直向下，与快靴靴筒天然同轴！）
+            Vector2 shinVec = solvedAnkle - kneePos;
+            float shinRot = Mathf.Atan2(shinVec.x, -shinVec.y) * Mathf.Rad2Deg;
+
+            // 顶级鞋-腿绝对一致性铁律：
+            // 1. 位置直接锁死在小腿真实末端 solvedAnkle（0.000mm 误差，绝不脱离小腿！）
+            // 2. 穿上高筒快靴时，靴筒 95% 严格锁死小腿骨轴线 shinRot 同轴转动（任何抬腿、后折、跳劈靴子都 100% 长在腿上！）
+            // 3. 裸足时脚踝紧锁小腿末端，脚掌柔和贴合地面倾角
+            bootNode.localPosition = new Vector3(solvedAnkle.x, solvedAnkle.y, 0f);
+            float finalFootRot = hasBoots
+                ? Mathf.LerpAngle(shinRot, footRotDeg, 0.05f)
+                : Mathf.LerpAngle(footRotDeg, shinRot * 0.45f, 0.25f);
+            bootNode.localRotation = Quaternion.Euler(0f, 0f, finalFootRot);
         }
 
         static void ApplyArmIK(Transform uArmNode, SpriteRenderer srUArm, Transform fArmNode, SpriteRenderer srFArm,
-            Transform shldNode, Vector2 shldPos, Vector2 handTargetPos, float bendSign, out float forearmRotDeg)
+            Vector2 shldPos, Vector2 handTargetPos, float bendSign, out float forearmRotDeg)
         {
             SolveTwoBoneIK(shldPos, handTargetPos, ArmL1, ArmL2, bendSign, out Vector2 elbowPos, out Vector2 solvedHand, out _);
 
-            PlaceLimbSegment(uArmNode, srUArm, shldPos, elbowPos, UArmSpriteLen, 0.68f);
-            PlaceLimbSegment(fArmNode, srFArm, elbowPos, solvedHand, FArmSpriteLen, 0.68f);
+            // 精悍矫健的武侠少年手臂粗细（彻底告别健美施瓦辛格巨臂！）
+            PlaceLimbSegment(uArmNode, srUArm, shldPos, elbowPos, UArmSpriteLen, 0.52f);
+            PlaceLimbSegment(fArmNode, srFArm, elbowPos, solvedHand, FArmSpriteLen, 0.50f);
 
             Vector2 fv = solvedHand - elbowPos;
             forearmRotDeg = Mathf.Atan2(fv.x, -fv.y) * Mathf.Rad2Deg;
-
-            // 肩甲随上臂微倾，立体包住肩关节
-            Vector2 uv = elbowPos - shldPos;
-            float uRot = Mathf.Atan2(uv.x, -uv.y) * Mathf.Rad2Deg;
-            shldNode.localRotation = Quaternion.Euler(0f, 0f, Mathf.Clamp(uRot * 0.25f, -24f, 24f));
         }
 
         void TickFlashesAndPops(float dt)
@@ -1238,21 +1511,15 @@ namespace ShadowForge
                 if (_equipFlashRing.color.a > 0.001f) _equipFlashRing.color = new Color(1f, 1f, 1f, 0f);
             }
 
-            foreach (var kv in _slotPopNodes)
+            // 穿到身上的物件保持原来每个附件的合身尺寸，仅用扫光和界面反馈提示换装。
+            foreach (var kv in _slotMats)
             {
                 if (!_slotPopTimers.TryGetValue(kv.Key, out float t) || t <= 0f) continue;
                 t = Mathf.Max(0f, t - dt);
                 _slotPopTimers[kv.Key] = t;
                 float u = 1f - t / 0.34f;
-                float mult = u < 0.32f
-                    ? Mathf.Lerp(0.72f, 1.32f, EaseOutCubic(u / 0.32f))
-                    : Mathf.Lerp(1.32f, 1.00f, EaseOutCubic((u - 0.32f) / 0.68f));
-                float baseScale = DefaultScaleForSlot(kv.Key);
-                var nodes = kv.Value;
-                for (int i = 0; i < nodes.Count; i++)
-                    nodes[i].localScale = Vector3.one * (baseScale * mult);
-
-                if (_slotMats.TryGetValue(kv.Key, out var mats) && _hitFlashTimer <= 0f)
+                var mats = kv.Value;
+                if (_hitFlashTimer <= 0f)
                 {
                     float flash = (1f - u) * 0.50f;
                     Color fc = _slotPopColors.TryGetValue(kv.Key, out var col) ? Color.Lerp(col, Color.white, 0.45f) : Color.white;
@@ -1273,19 +1540,5 @@ namespace ShadowForge
             return x < 0.5f ? 2f * x * x : 1f - Mathf.Pow(-2f * x + 2f, 2f) * 0.5f;
         }
 
-        static float DefaultScaleForSlot(EquipSlot slot)
-        {
-            switch (slot)
-            {
-                case EquipSlot.Weapon: return 1.22f;
-                case EquipSlot.Helmet: return 0.98f;
-                case EquipSlot.Chest: return 0.86f;
-                case EquipSlot.Shoulder: return 0.68f;
-                case EquipSlot.Gloves: return 0.57f;
-                case EquipSlot.Boots: return 0.78f;
-                case EquipSlot.Wing: return 1.08f;
-                default: return 1f;
-            }
-        }
     }
 }
