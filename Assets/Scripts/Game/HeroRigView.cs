@@ -28,7 +28,7 @@ namespace ShadowForge
     ///    跑步时近侧臂真实屈肘冲刺摆臂，里侧臂屈肘稳托肩后巨剑，挥砍时由屈到直鞭打爆发。
     /// 4. 7 大可视部位 0 GC 实时热换装 + 品阶 Sheen 扫光 + 动态手剑一体层级切换 + 3 层旋风风暴环。
     /// </summary>
-    public sealed class HeroRigView : MonoBehaviour
+    public sealed partial class HeroRigView : MonoBehaviour
     {
         const float HeroScale = 1.18f;
         const float BasePelvisY = 0.582f;    // 临战蓄势黄金重心（腿呈 94% 弹性微屈，沉稳有爆发力、绝不直挺站桩也不蹲拱膝！）
@@ -150,8 +150,9 @@ namespace ShadowForge
         ParticleSystem _whirlDebrisPs;
         SpriteRenderer _equipFlashRing;
         SpriteRenderer _equipBeam;
-        Transform[] _whirlSpinners;
-        SpriteRenderer[] _whirlRings;
+        WhirlSilhouette _whirlVortex;
+        SpriteRenderer _windDust;
+        float _windPhase;
         float _whirlBlend;
         float _equipFlashTimer;
         float _equipShowoffTimer;
@@ -308,31 +309,10 @@ namespace ShadowForge
             _equipFlashRing.sharedMaterial = ArtLib.VfxAdditiveMat;
             _equipFlashRing.color = new Color(1f, 0.85f, 0.3f, 0f);
 
-            // 商业级人剑风一体 3 层手绘旋风斩（以主角身体中轴为中心，彻底消除双圈白框！）：
-            // 层 0：脚底手绘暗黑旋风尘土漩涡 fx_whirl_dust（贴草皮旋转，稳稳接地！）
-            // 层 1：主角身后手绘通透风刃环（sortingOrder = -11，随巨剑绕背同步亮起！）
-            // 层 2：主角身前手绘通透风刃环（sortingOrder = +36，与巨剑正面横扫 1:1 锁步同步！）
-            _whirlRings = new SpriteRenderer[3];
-            _whirlSpinners = new Transform[3];
-            float[] wy = { 0.06f, 0.72f, 0.88f };
-            float[] wrx = { 1.48f, 1.72f, 1.92f };
-            float[] wry = { 0.92f, 0.76f, 0.84f };
-            float[] wtilt = { 0f, -3f, 4f };
-            int[] orders = { -16, -11, 36 };
-            for (int i = 0; i < 3; i++)
-            {
-                var cone = MakeNode($"WhirlCone_{i}", _root, new Vector3(0.08f, wy[i], 0f));
-                cone.localRotation = Quaternion.Euler(0f, 0f, wtilt[i]);
-                cone.localScale = new Vector3(wrx[i], wry[i], 1f);
-                var spGo = new GameObject($"WhirlSpin_{i}");
-                spGo.transform.SetParent(cone, false);
-                var r = spGo.AddComponent<SpriteRenderer>();
-                r.sprite = i == 0 ? ArtLib.WhirlDust : ArtLib.WhirlFrames[0];
-                r.sortingOrder = orders[i];
-                r.color = new Color(1f, 1f, 1f, 0f);
-                _whirlSpinners[i] = spGo.transform;
-                _whirlRings[i] = r;
-            }
+            // 商业级 3D 透视多层 GPU 龙卷风系统（水墨压底漏斗 + 高能白芯主漏斗 + 4 道离心外甩大风尾 + 贴地气旋底环）
+            _windDust = MakeSprite("WindFootprint", _root, new Vector3(0.22f, 0.06f, 0f), ArtLib.WhirlDust, -16, false);
+            _windDust.color = Color.clear;
+            _whirlVortex = WhirlSilhouette.Create(_root);
             BuildWhirlDebrisFx();
 
             // 登记 7 大可视部位
@@ -371,14 +351,14 @@ namespace ShadowForge
         {
             var go = new GameObject("WhirlDebrisFx");
             go.transform.SetParent(_root, false);
-            go.transform.localPosition = new Vector3(0.45f, 0.35f, 0f);
+            go.transform.localPosition = new Vector3(0.05f, 0.25f, 0f);
             _whirlDebrisPs = go.AddComponent<ParticleSystem>();
             var main = _whirlDebrisPs.main;
             main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.38f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.2f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.22f);
-            main.maxParticles = 32;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.42f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3.4f, 6.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.28f);
+            main.maxParticles = 48;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
 
             var em = _whirlDebrisPs.emission;
@@ -386,20 +366,20 @@ namespace ShadowForge
 
             var shape = _whirlDebrisPs.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 28f;
-            shape.radius = 1.05f;
+            shape.angle = 40f;
+            shape.radius = 1.38f;
             shape.rotation = new Vector3(-90f, 0f, 0f);
 
             var vel = _whirlDebrisPs.velocityOverLifetime;
             vel.enabled = true;
-            vel.orbitalY = new ParticleSystem.MinMaxCurve(8.5f);
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(11.5f);
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
             var mat = new Material(ArtLib.VfxAnimeCoreMat);
             mat.mainTexture = ArtLib.EnergyShard.texture;
             psr.material = mat;
             psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.lengthScale = 2.0f;
+            psr.lengthScale = 2.6f;
             psr.sortingOrder = 44;
         }
 
@@ -697,10 +677,36 @@ namespace ShadowForge
             }
         }
 
-        public void PlayAnim(HeroAnimState state)
+        public void PlayAnim(HeroAnimState state, float impactDelay = 0f)
         {
             if (AnimState == HeroAnimState.Die && state != HeroAnimState.Idle && state != HeroAnimState.Run)
                 return;
+            _contactClockStartsNextTick = impactDelay > 0f && IsSwordStrike(state);
+            if (IsSwordStrike(state))
+            {
+                _strikeEntry = _curPose;
+                _strikeContact = impactDelay > 0f ? impactDelay :
+                    state == HeroAnimState.Attack1 ? 0.11f : state == HeroAnimState.Attack2 ? 0.10f : 0.14f;
+                _keepStance = true;
+                ChooseStrikeFooting();
+                if (state == HeroAnimState.Attack3)
+                {
+                    // 终结斩由后脚蹬地、前脚承重；不挪动两只脚来伪造前冲。
+                    if (_strikeFar.x >= _strikeNear.x)
+                    {
+                        _farSupports = false;
+                        _strikeFar.x = Mathf.Clamp(_strikeFar.x + 0.085f,0.17f,0.32f);
+                        _strikeNear.x = _strikeEntry.FootNearPos.x;
+                    }
+                    else
+                    {
+                        _farSupports = true;
+                        _strikeNear.x = Mathf.Clamp(_strikeNear.x + 0.085f,0.17f,0.32f);
+                        _strikeFar.x = _strikeEntry.FootFarPos.x;
+                    }
+                }
+            }
+            else if (state != HeroAnimState.Idle) _keepStance = false;
             AnimState = state;
             _stateTime = 0f;
         }
@@ -710,12 +716,15 @@ namespace ShadowForge
         public void TickVisual(float dt, bool isRunning, float runSpeed)
         {
             _globalTime += dt;
-            _stateTime += dt;
+            // 战斗事件在本次模拟 tick 末尾发出，命中倒计时从下个 tick 才开始。
+            if (!_contactClockStartsNextTick) _stateTime += dt;
+            _contactClockStartsNextTick = false;
 
             // 单次动作播完后丝滑回到跑步或待机
             float dur = GetOneShotDuration(AnimState);
             if (dur > 0f && _stateTime >= dur)
             {
+                _linkGuard = IsSwordStrike(AnimState) ? CutFor(AnimState).Guard : BodyPose.IdleDefault;
                 AnimState = isRunning ? HeroAnimState.Run : HeroAnimState.Idle;
                 _stateTime = 0f;
             }
@@ -726,6 +735,10 @@ namespace ShadowForge
             }
             else if (AnimState == HeroAnimState.Run && !isRunning)
             {
+                _strikeEntry = _curPose;
+                _linkGuard = BodyPose.IdleDefault;
+                ChooseStrikeFooting();
+                _keepStance = true;
                 AnimState = HeroAnimState.Idle;
                 _stateTime = 0f;
             }
@@ -868,13 +881,21 @@ namespace ShadowForge
                     target.FarHandPos = RestFarHand + new Vector2(b * 0.008f, b * 0.016f);
                     target.NearHandPos = RestNearHand + new Vector2(b * 0.014f, -b * 0.012f);
                     target.WpWorldRot = RestSwordWorldRot + b * 2.8f;
-                    target.FootFarPos = new Vector2(0.15f, GroundFootY);
-                    target.FootNearPos = new Vector2(-0.19f, GroundFootY);
+                    target.FootFarPos = _keepStance ? _strikeFar : BodyPose.IdleDefault.FootFarPos;
+                    target.FootNearPos = _keepStance ? _strikeNear : BodyPose.IdleDefault.FootNearPos;
+                    if (_keepStance && _stateTime < 0.32f)
+                    {
+                        var guard = _linkGuard;
+                        guard.FootFarPos = target.FootFarPos;
+                        guard.FootNearPos = target.FootNearPos;
+                        target = BodyPose.Lerp(guard,target,Beat(_stateTime,0.12f,0.32f));
+                    }
                     blendRate = 14f;
                     break;
                 }
                 case HeroAnimState.Run:
                 {
+                    _keepStance = false;
                     // 轻快矫健战斗疾行步频（~2.05 cycles/sec，约 0.24s/步，充满前冲紧迫感又不碎步！）
                     float localGroundSpd = Mathf.Max(0f, runSpeed / HeroScale);
                     float strideScale = Mathf.Clamp(runSpeed / 2.65f, 0.76f, 1.08f);
@@ -924,196 +945,10 @@ namespace ShadowForge
                     break;
                 }
                 case HeroAnimState.Attack1:
-                {
-                    // 霸王下劈：后仰拉弓蓄力 -> 2帧暴劈箭步前扑 -> 滞留重击 -> 反撩扛回肩头
-                    float u = Mathf.Clamp01(_stateTime / 0.40f);
-                    if (u < 0.28f)
-                    {
-                        float k = EaseOutCubic(u / 0.28f);
-                        target.BodyX = Mathf.Lerp(0f, -0.09f, k);
-                        target.BodyY = BasePelvisY - 0.045f * k;
-                        target.ScaleX = Mathf.Lerp(1f, 1.07f, k);
-                        target.ScaleY = Mathf.Lerp(1f, 0.93f, k);
-                        target.TorsoRot = Mathf.Lerp(-3f, 24f, k);
-                        target.HeadRot = Mathf.Lerp(2f, -10f, k);
-                        target.FarHandPos = Vector2.Lerp(RestFarHand, new Vector2(0.04f, 0.48f), k);
-                        target.NearHandPos = Vector2.Lerp(RestNearHand, new Vector2(0.10f, 0.28f), k);
-                        target.WpWorldRot = Mathf.Lerp(RestSwordWorldRot, 56f, k);
-                        target.FootFarPos = Vector2.Lerp(new Vector2(0.14f, GroundFootY), new Vector2(0.11f, GroundFootY + 0.035f), k);
-                        target.FootFarRot = -12f * k;
-                        target.FootNearPos = Vector2.Lerp(new Vector2(-0.14f, GroundFootY), new Vector2(-0.24f, GroundFootY), k);
-                        target.FootNearRot = 10f * k;
-                        blendRate = 28f;
-                    }
-                    else if (u < 0.48f)
-                    {
-                        float k = EaseOutQuint((u - 0.28f) / 0.20f);
-                        target.BodyX = Mathf.Lerp(-0.09f, 0.22f, k);
-                        target.BodyY = BasePelvisY - 0.085f * k;
-                        target.ScaleX = Mathf.Lerp(1.08f, 0.96f, k);
-                        target.ScaleY = Mathf.Lerp(0.92f, 1.06f, k);
-                        target.TorsoRot = Mathf.Lerp(24f, -28f, k);
-                        target.HeadRot = Mathf.Lerp(-10f, 14f, k);
-                        // 持剑臂由高举屈肘瞬间向前全力甩直（Whip 鞭打发力！）
-                        target.FarHandPos = Vector2.Lerp(new Vector2(0.04f, 0.48f), new Vector2(0.42f, 0.08f), k);
-                        target.NearHandPos = Vector2.Lerp(new Vector2(0.10f, 0.28f), new Vector2(-0.36f, -0.02f), k);
-                        target.WpWorldRot = Mathf.Lerp(56f, -96f, k);
-                        // 前腿深弓步屈膝承重、后腿斜蹬绷直钉地！
-                        target.FootFarPos = Vector2.Lerp(new Vector2(0.11f, GroundFootY + 0.035f), new Vector2(0.36f, GroundFootY), k);
-                        target.FootFarRot = -8f * k;
-                        target.FootNearPos = new Vector2(-0.26f, GroundFootY);
-                        target.FootNearRot = 22f * k;
-                        blendRate = 68f;
-                        trailOn = true;
-                        weaponInFront = true;
-                        swordSmearY = 1.14f;
-                    }
-                    else if (u < 0.60f)
-                    {
-                        target.BodyX = 0.22f;
-                        target.BodyY = BasePelvisY - 0.085f;
-                        target.TorsoRot = -28f;
-                        target.HeadRot = 14f;
-                        target.FarHandPos = new Vector2(0.42f, 0.06f);
-                        target.NearHandPos = new Vector2(-0.36f, -0.02f);
-                        target.WpWorldRot = -98f;
-                        target.FootFarPos = new Vector2(0.36f, GroundFootY);
-                        target.FootFarRot = -8f;
-                        target.FootNearPos = new Vector2(-0.26f, GroundFootY);
-                        target.FootNearRot = 22f;
-                        blendRate = 40f;
-                        weaponInFront = true;
-                    }
-                    else
-                    {
-                        float k = EaseInOutQuad((u - 0.60f) / 0.40f);
-                        target.BodyX = Mathf.Lerp(0.22f, 0f, k);
-                        target.BodyY = Mathf.Lerp(BasePelvisY - 0.085f, BasePelvisY, k);
-                        target.TorsoRot = Mathf.Lerp(-28f, -3f, k);
-                        target.HeadRot = Mathf.Lerp(14f, 2f, k);
-                        target.FarHandPos = Vector2.Lerp(new Vector2(0.42f, 0.06f), RestFarHand, k);
-                        target.NearHandPos = Vector2.Lerp(new Vector2(-0.36f, -0.02f), RestNearHand, k);
-                        target.WpWorldRot = Mathf.Lerp(-98f, RestSwordWorldRot, k);
-                        target.FootFarPos = Vector2.Lerp(new Vector2(0.36f, GroundFootY), new Vector2(0.14f, GroundFootY), k);
-                        target.FootNearPos = Vector2.Lerp(new Vector2(-0.26f, GroundFootY), new Vector2(-0.14f, GroundFootY), k);
-                        weaponInFront = k < 0.50f;
-                        blendRate = 22f;
-                    }
-                    break;
-                }
                 case HeroAnimState.Attack2:
-                {
-                    // 疾风上挑斩：压低沉剑 -> 逆撩上挑 -> 翻腕扛肩
-                    float u = Mathf.Clamp01(_stateTime / 0.38f);
-                    if (u < 0.26f)
-                    {
-                        float k = EaseOutCubic(u / 0.26f);
-                        target.BodyX = 0.05f * k;
-                        target.BodyY = BasePelvisY - 0.075f * k;
-                        target.ScaleX = 1.07f;
-                        target.ScaleY = 0.93f;
-                        target.TorsoRot = Mathf.Lerp(-3f, -22f, k);
-                        target.FarHandPos = Vector2.Lerp(RestFarHand, new Vector2(0.32f, -0.08f), k);
-                        target.NearHandPos = Vector2.Lerp(RestNearHand, new Vector2(-0.32f, -0.04f), k);
-                        target.WpWorldRot = Mathf.Lerp(RestSwordWorldRot, -112f, k);
-                        target.FootFarPos = new Vector2(0.28f, GroundFootY);
-                        target.FootNearPos = new Vector2(-0.22f, GroundFootY);
-                        weaponInFront = k > 0.32f;
-                        blendRate = 30f;
-                    }
-                    else if (u < 0.54f)
-                    {
-                        float k = EaseOutQuint((u - 0.26f) / 0.28f);
-                        target.BodyX = Mathf.Lerp(0.05f, 0.20f, k);
-                        target.BodyY = BasePelvisY - 0.05f + Mathf.Sin(k * Mathf.PI) * 0.06f;
-                        target.ScaleX = 0.95f;
-                        target.ScaleY = 1.07f;
-                        target.TorsoRot = Mathf.Lerp(-22f, 20f, k);
-                        target.HeadRot = Mathf.Lerp(10f, -10f, k);
-                        target.FarHandPos = Vector2.Lerp(new Vector2(0.32f, -0.08f), new Vector2(0.26f, 0.48f), k);
-                        target.NearHandPos = Vector2.Lerp(new Vector2(-0.32f, -0.04f), new Vector2(0.04f, 0.22f), k);
-                        target.WpWorldRot = Mathf.Lerp(-112f, 32f, k);
-                        target.FootFarPos = new Vector2(0.33f, GroundFootY);
-                        target.FootNearPos = new Vector2(-0.25f, GroundFootY);
-                        target.FootNearRot = 18f * k;
-                        blendRate = 62f;
-                        trailOn = true;
-                        weaponInFront = true;
-                        swordSmearY = 1.12f;
-                    }
-                    else
-                    {
-                        float k = EaseInOutQuad((u - 0.54f) / 0.46f);
-                        target.BodyX = Mathf.Lerp(0.20f, 0f, k);
-                        target.BodyY = BasePelvisY;
-                        target.TorsoRot = Mathf.Lerp(20f, -3f, k);
-                        target.FarHandPos = Vector2.Lerp(new Vector2(0.26f, 0.48f), RestFarHand, k);
-                        target.NearHandPos = Vector2.Lerp(new Vector2(0.04f, 0.22f), RestNearHand, k);
-                        target.WpWorldRot = Mathf.Lerp(32f, RestSwordWorldRot, k);
-                        target.FootFarPos = Vector2.Lerp(new Vector2(0.33f, GroundFootY), new Vector2(0.14f, GroundFootY), k);
-                        target.FootNearPos = Vector2.Lerp(new Vector2(-0.25f, GroundFootY), new Vector2(-0.14f, GroundFootY), k);
-                        blendRate = 20f;
-                    }
-                    break;
-                }
                 case HeroAnimState.Attack3:
-                {
-                    // 三连终结重劈：深后仰拉满弓 + 超大弓步重砸 + 震地回肩
-                    float u = Mathf.Clamp01(_stateTime / 0.46f);
-                    if (u < 0.30f)
-                    {
-                        float k = EaseOutCubic(u / 0.30f);
-                        target.BodyX = -0.12f * k;
-                        target.BodyY = BasePelvisY - 0.06f * k;
-                        target.ScaleX = 1.10f;
-                        target.ScaleY = 0.90f;
-                        target.TorsoRot = Mathf.Lerp(-3f, 30f, k);
-                        target.HeadRot = -14f * k;
-                        target.FarHandPos = Vector2.Lerp(RestFarHand, new Vector2(-0.04f, 0.52f), k);
-                        target.NearHandPos = Vector2.Lerp(RestNearHand, new Vector2(0.14f, 0.32f), k);
-                        target.WpWorldRot = Mathf.Lerp(RestSwordWorldRot, 64f, k);
-                        target.FootFarPos = new Vector2(0.12f, GroundFootY + 0.045f * k);
-                        target.FootNearPos = new Vector2(-0.27f, GroundFootY);
-                        target.FootNearRot = 14f * k;
-                        blendRate = 26f;
-                    }
-                    else if (u < 0.54f)
-                    {
-                        float k = EaseOutQuint((u - 0.30f) / 0.24f);
-                        target.BodyX = Mathf.Lerp(-0.12f, 0.28f, k);
-                        target.BodyY = BasePelvisY - 0.105f * k;
-                        target.ScaleX = Mathf.Lerp(1.12f, 0.94f, k);
-                        target.ScaleY = Mathf.Lerp(0.88f, 1.08f, k);
-                        target.TorsoRot = Mathf.Lerp(30f, -34f, k);
-                        target.HeadRot = Mathf.Lerp(-14f, 18f, k);
-                        target.FarHandPos = Vector2.Lerp(new Vector2(-0.04f, 0.52f), new Vector2(0.46f, 0.04f), k);
-                        target.NearHandPos = Vector2.Lerp(new Vector2(0.14f, 0.32f), new Vector2(-0.40f, -0.04f), k);
-                        target.WpWorldRot = Mathf.Lerp(64f, -102f, k);
-                        target.FootFarPos = Vector2.Lerp(new Vector2(0.12f, GroundFootY + 0.045f), new Vector2(0.42f, GroundFootY), k);
-                        target.FootFarRot = -12f * k;
-                        target.FootNearPos = new Vector2(-0.29f, GroundFootY);
-                        target.FootNearRot = 26f * k;
-                        blendRate = 72f;
-                        trailOn = true;
-                        weaponInFront = true;
-                        swordSmearY = 1.18f;
-                    }
-                    else
-                    {
-                        float k = EaseInOutQuad((u - 0.54f) / 0.46f);
-                        target.BodyX = Mathf.Lerp(0.28f, 0f, k);
-                        target.BodyY = Mathf.Lerp(BasePelvisY - 0.105f, BasePelvisY, k);
-                        target.TorsoRot = Mathf.Lerp(-34f, -3f, k);
-                        target.FarHandPos = Vector2.Lerp(new Vector2(0.46f, 0.04f), RestFarHand, k);
-                        target.NearHandPos = Vector2.Lerp(new Vector2(-0.40f, -0.04f), RestNearHand, k);
-                        target.WpWorldRot = Mathf.Lerp(-102f, RestSwordWorldRot, k);
-                        target.FootFarPos = Vector2.Lerp(new Vector2(0.42f, GroundFootY), new Vector2(0.14f, GroundFootY), k);
-                        target.FootNearPos = Vector2.Lerp(new Vector2(-0.29f, GroundFootY), new Vector2(-0.14f, GroundFootY), k);
-                        weaponInFront = k < 0.46f;
-                        blendRate = 18f;
-                    }
+                    SampleSwordStrike(_stateTime, out target, out trailOn, out weaponInFront);
                     break;
-                }
                 case HeroAnimState.Whirlwind:
                 {
                     // 业界顶级 2D 动作游戏旋风斩（《DNF》《冒险岛》《Hades》黄金标准）：
@@ -1265,7 +1100,7 @@ namespace ShadowForge
 
             // 平滑插值（跑步期间双脚直接锁死 Foot-Lock 解算坐标确保 0 滑步！）
             float alpha = 1f - Mathf.Exp(-blendRate * Mathf.Max(0.0001f, dt));
-            _curPose = BodyPose.Lerp(_curPose, target, alpha);
+            _curPose = IsSwordStrike(AnimState) ? target : BodyPose.Lerp(_curPose, target, alpha);
             if (AnimState == HeroAnimState.Run)
             {
                 _curPose.FootFarPos = target.FootFarPos;
@@ -1326,6 +1161,7 @@ namespace ShadowForge
             // 肘部自然朝后下方弯折（bendSign = -1）
             ApplyArmIK(_uArmNear, _srUArmNear, _fArmNear, _srFArmNear, dynShldNear, _curPose.NearHandPos, -1f, out _);
             ApplyArmIK(_uArmFar, _srUArmFar, _fArmFar, _srFArmFar, dynShldFar, _curPose.FarHandPos, -1f, out float farForearmRot);
+            _weaponMount.localPosition = Vector3.down * (_srFArmFar.transform.localScale.y * FArmSpriteLen);
 
             // 贴身云肩护心片与胸膛同轴微倾(-6.5°)，并随双肩带产生细微呼吸与扭转联动！
             // （而左右两侧大护肩已直接挂在 _uArmNear / _uArmFar 上，100% 严格跟随双臂真实旋转摆动！）
@@ -1368,62 +1204,27 @@ namespace ShadowForge
             _shadow.localPosition = new Vector3(_curPose.BodyX * 0.85f, -0.025f, 0f);
             _shadow.localScale = new Vector3(1.52f * shScale, 0.54f * shScale, 1f);
 
-            // 7. 人剑风四位一体 3 层手绘旋风斩（手绘地面尘涡锚定 + 前后双层风刃与大剑旋转角 theta 1:1 锁步！）
-            _whirlBlend = Mathf.MoveTowards(_whirlBlend, showWhirl ? 1f : 0f, dt * (showWhirl ? 14f : 8f));
-            if (_whirlRings != null)
+            // 7. 商业级 3D 透视多层 GPU 龙卷风系统（「墨火旋风」三色冷暖撞色 + 与大剑旋转角 theta 1:1 锁步爆发！）
+            _whirlBlend = Mathf.MoveTowards(_whirlBlend, showWhirl ? 1f : 0f, dt * (showWhirl ? 16f : 7.5f));
+            if (showWhirl) _windPhase = whirlTheta;
+            else if (_whirlBlend > 0f) _windPhase += dt * 15f;
+            _whirlVortex.Sample(_windPhase, _whirlBlend, WeaponTier);
+            _windDust.enabled = _whirlBlend > 0.005f;
+            if (_windDust.enabled)
             {
-                var frames = ArtLib.GetElementFxFrames("whirl", ArtLib.WhirlFrames, WeaponTier);
-                // 帧索引直接由大剑旋转角 whirlTheta 驱动：大剑转满 360°，4 帧风刃精确轮完一圈！
-                float normTurn = Mathf.Repeat(whirlTheta / (Mathf.PI * 2f), 1f);
-                int syncFrame = Mathf.FloorToInt(normTurn * frames.Length) % frames.Length;
-                bool frontPass = Mathf.Sin(whirlTheta) >= 0f;
-
-                for (int i = 0; i < _whirlRings.Length; i++)
-                {
-                    var r = _whirlRings[i];
-                    if (_whirlBlend > 0.005f)
-                    {
-                        if (i == 0)
-                        {
-                            // 底层手绘暗黑地面旋风尘土漩涡（绝无塑料双圈白框！通过水平镜像脉动呈现高速卷尘！）
-                            r.color = new Color(1f, 1f, 1f, 0.90f * _whirlBlend);
-                            float dustFlip = (syncFrame % 2 == 0) ? 1f : -1f;
-                            float dustPulse = 0.96f + 0.08f * Mathf.Sin(whirlTheta * 2f);
-                            _whirlSpinners[0].localScale = new Vector3(dustFlip * dustPulse, dustPulse, 1f);
-                        }
-                        else if (i == 1)
-                        {
-                            // 身后风刃层：大剑绕背时明亮、大剑扫前时柔和收退，立体纵深极强！
-                            r.sprite = frames[(syncFrame + 2) % frames.Length];
-                            float backAlpha = (frontPass ? 0.56f : 0.92f) * _whirlBlend;
-                            r.color = new Color(1f, 1f, 1f, backAlpha);
-                            float bob = 1f + Mathf.Sin(whirlTheta) * 0.04f;
-                            _whirlSpinners[1].localScale = new Vector3(bob, 1f / bob, 1f);
-                        }
-                        else
-                        {
-                            // 身前主风刃层：大剑正面狂扫时全亮锋利切入敌群，与剑锋 100% 同步！
-                            r.sprite = frames[syncFrame];
-                            float frontAlpha = (frontPass ? 0.96f : 0.52f) * _whirlBlend;
-                            r.color = new Color(1f, 1f, 1f, frontAlpha);
-                            float bob = 1f - Mathf.Sin(whirlTheta) * 0.05f;
-                            _whirlSpinners[2].localScale = new Vector3(bob, 1f / bob, 1f);
-                        }
-                    }
-                    else if (r.color.a > 0f)
-                    {
-                        r.color = new Color(1f, 1f, 1f, 0f);
-                    }
-                }
+                _windDust.color = new Color(1f, 1f, 1f, 0.62f * _whirlBlend);
+                _windDust.transform.localScale = new Vector3(1.68f * _whirlBlend, 0.50f * _whirlBlend, 1f);
             }
             if (_whirlDebrisPs != null)
             {
                 var em = _whirlDebrisPs.emission;
-                em.rateOverTime = showWhirl ? 20f : 0f;
+                em.rateOverTime = showWhirl ? 42f : 0f;
                 if (showWhirl)
                 {
+                    var pal = WhirlSilhouette.GetPalette(WeaponTier);
                     var pm = _whirlDebrisPs.main;
-                    pm.startColor = GetSlashColor();
+                    // 冷暖双色随机飞屑：冷电主色星刃与炽金朱砂火星同时旋飞！
+                    pm.startColor = new ParticleSystem.MinMaxGradient(pal.Main, pal.Accent);
                 }
             }
         }

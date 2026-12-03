@@ -5,6 +5,43 @@ namespace ShadowForge.Tests
 {
     public sealed class DemoSimTests
     {
+        [TestCase(0,0)]
+        [TestCase(0,1)]
+        [TestCase(0,2)]
+        [TestCase(3,0)]
+        [TestCase(3,1)]
+        [TestCase(3,2)]
+        public void ComboStrike_AdvertisedContactMatchesSimImpact(int tier, int combo)
+        {
+            const float dt = 1f / 120f;
+            var sim = new BattleSim(42);
+            sim.DebugEquipFullSet(tier);
+            sim.AutoEquipBetter = true;
+            sim.AutoSalvageWorse = true;
+            int start = -1;
+            float delay = 0f;
+            for (int tick = 0; tick < 7200; tick++)
+            {
+                sim.Tick(dt);
+                foreach (var ev in sim.Events)
+                {
+                    if (ev.IntParam != combo) continue;
+                    if (ev.Type == BattleEventType.HeroAttack)
+                    {
+                        start = tick;
+                        delay = ev.FloatParam;
+                        Assert.Greater(delay, 0f);
+                    }
+                    else if (ev.Type == BattleEventType.HeroStrikeImpact && start >= 0)
+                    {
+                        Assert.That((tick - start) * dt, Is.EqualTo(delay).Within(dt + 0.0001f));
+                        return;
+                    }
+                }
+            }
+            Assert.Fail($"未观察到第 {combo+1} 剑的起手和命中事件");
+        }
+
         [Test]
         public void FullSetT0ToT5_PowerStrictlyIncreasesAndVisualArtKeysValid()
         {

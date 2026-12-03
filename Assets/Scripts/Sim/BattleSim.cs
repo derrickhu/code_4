@@ -509,10 +509,9 @@ namespace ShadowForge.Sim
                 float baseCd = combo == 2 ? 0.64f : 0.50f;
                 _attackCooldown = baseCd / Stats.AttackSpeed;
 
-                Emit(new BattleEvent { Type = BattleEventType.HeroAttack, IntParam = combo });
-
                 // 精准前摇命中帧：等大剑蓄力挥下、剑锋扫过目标身体那一帧再结算伤害！
                 float windup = (combo == 0 ? 0.11f : (combo == 1 ? 0.10f : 0.14f)) / Math.Min(1.6f, Stats.AttackSpeed);
+                Emit(new BattleEvent { Type = BattleEventType.HeroAttack, IntParam = combo, FloatParam = windup });
                 _pendingStrikes.Add(new PendingStrike
                 {
                     Delay = windup,

@@ -129,11 +129,11 @@ namespace ShadowForge
 
         public void TriggerHit(bool isCrit)
         {
-            _flashTimer = isCrit ? 0.14f : 0.09f;
+            _flashTimer = isCrit ? 0.10f : 0.07f;
             _squashTimer = isCrit ? 0.20f : 0.16f;
             // 对标《无尽宝藏》受击高反差闪白/暴击赤红金闪，让每一刀反馈直击视网膜！
             _mat.SetColor(PropFlashColor, isCrit ? new Color(1f, 0.36f, 0.22f, 1f) : new Color(1f, 0.96f, 0.88f, 1f));
-            _mat.SetFloat(PropFlashAmount, isCrit ? 0.96f : 0.88f);
+            _mat.SetFloat(PropFlashAmount, isCrit ? 0.70f : 0.50f);
         }
 
         /// <summary>重击/裂地重斩物理震飞浮空弹跳：让怪物被大地崩裂震离地面再重重摔回，赋予顶级物理打击感！</summary>
@@ -270,7 +270,7 @@ namespace ShadowForge
             if (_flashTimer > 0f)
             {
                 _flashTimer = Mathf.Max(0f, _flashTimer - dt);
-                if (_flashTimer <= 0f) _mat.SetFloat(PropFlashAmount, 0f);
+                _mat.SetFloat(PropFlashAmount, 0.72f*Mathf.SmoothStep(0f,1f,_flashTimer/0.10f));
             }
 
             // 更新头顶小血条

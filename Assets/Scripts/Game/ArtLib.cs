@@ -94,6 +94,27 @@ namespace ShadowForge
             }
         }
 
+        public static Material CreateWhirlVortexMaterial(int mode, bool additive)
+        {
+            var sh = LoadShader("Shaders/WhirlVortex", "ShadowForge/WhirlVortex");
+            var mat = new Material(sh);
+            if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", mode);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            return mat;
+        }
+
+        public static Material CreateStageLayerGradeMaterial(float satScale, Color gradeTint, Color mistColor, float mistAmount)
+        {
+            var sh = LoadShader("Shaders/StageLayerGrade", "ShadowForge/StageLayerGrade");
+            var mat = new Material(sh);
+            if (mat.HasProperty("_SatScale")) mat.SetFloat("_SatScale", satScale);
+            if (mat.HasProperty("_GradeTint")) mat.SetColor("_GradeTint", gradeTint);
+            if (mat.HasProperty("_MistColor")) mat.SetColor("_MistColor", mistColor);
+            if (mat.HasProperty("_MistAmount")) mat.SetFloat("_MistAmount", mistAmount);
+            return mat;
+        }
+
         public static Sprite Load(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
@@ -168,67 +189,18 @@ namespace ShadowForge
             return Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 128f);
         }
 
-        static readonly Dictionary<string, Sprite[]> _recoloredFxCache = new Dictionary<string, Sprite[]>();
+        static readonly Material[] BladeMaterials = new Material[3];
 
-        /// <summary>
-        /// 业界标准 2D 手绘元素变色：基于 HSV 色相重映射（保留 100% 原始粗墨黑边、纯白高光与手绘笔触明暗，
-        /// 绝不因普通颜色相乘导致青色×橙色发绿发脏！）。
-        /// </summary>
-        public static Sprite[] GetElementFxFrames(string key, Sprite[] srcFrames, int weaponTier)
+        public static Material BladeMaterial(int tier)
         {
-            // T0~T2 直接使用手绘原汁原味冷钢冰青版（零开销）
-            if (weaponTier <= 2 || srcFrames == null) return srcFrames;
-
-            int bucket = weaponTier == 3 ? 3 : (weaponTier == 4 ? 4 : 5);
-            string cacheKey = $"{key}_t{bucket}";
-            if (_recoloredFxCache.TryGetValue(cacheKey, out var cached)) return cached;
-
-            // T3 暗影紫(0.76), T4 烈焰赤橙(0.055), T5 虚空紫金(0.82)
-            float targetHue = bucket == 3 ? 0.76f : (bucket == 4 ? 0.055f : 0.82f);
-            float satBoost = bucket == 4 ? 1.18f : 1.08f;
-
-            var dst = new Sprite[srcFrames.Length];
-            for (int i = 0; i < srcFrames.Length; i++)
-                dst[i] = RecolorSpriteHue(srcFrames[i], targetHue, satBoost);
-            _recoloredFxCache[cacheKey] = dst;
-            return dst;
-        }
-
-        static Sprite RecolorSpriteHue(Sprite src, float targetHue, float satBoost)
-        {
-            if (src == null || src.texture == null) return src;
-            var tex = src.texture;
-            // 用临时 RenderTexture 无视 isReadable 限制安全回读像素
-            var rt = RenderTexture.GetTemporary(tex.width, tex.height, 0, RenderTextureFormat.ARGB32);
-            var prev = RenderTexture.active;
-            Graphics.Blit(tex, rt);
-            RenderTexture.active = rt;
-            var copy = new Texture2D(tex.width, tex.height, TextureFormat.RGBA32, false);
-            copy.ReadPixels(new Rect(0, 0, tex.width, tex.height), 0, 0);
-            RenderTexture.active = prev;
-            RenderTexture.ReleaseTemporary(rt);
-
-            var px = copy.GetPixels32();
-            for (int i = 0; i < px.Length; i++)
+            int i = Mathf.Clamp(tier-3,0,2);
+            if (BladeMaterials[i] == null)
             {
-                if (px[i].a < 4) continue;
-                Color c = px[i];
-                Color.RGBToHSV(c, out float h, out float s, out float v);
-                // 只旋转有饱和度的彩色笔触（深黑墨边与纯白高光 s 极低，自动 100% 保留！）
-                if (s > 0.14f)
-                {
-                    float shift = h - 0.52f; // 保留原画冷暖微差
-                    float nh = Mathf.Repeat(targetHue + shift * 0.45f, 1f);
-                    Color nc = Color.HSVToRGB(nh, Mathf.Clamp01(s * satBoost), v);
-                    px[i] = new Color32((byte)(nc.r * 255), (byte)(nc.g * 255), (byte)(nc.b * 255), px[i].a);
-                }
+                var mat = new Material(LoadShader("Shaders/InkBlade", "ShadowForge/InkBlade"));
+                mat.SetColor("_Element", Hex(i==0 ? "A148FF" : i==1 ? "FF5718" : "D346FF"));
+                BladeMaterials[i]=mat;
             }
-            copy.SetPixels32(px);
-            copy.Apply(false, true);
-            copy.wrapMode = TextureWrapMode.Clamp;
-            copy.filterMode = FilterMode.Bilinear;
-            Vector2 pivotNorm = new Vector2(src.pivot.x / src.rect.width, src.pivot.y / src.rect.height);
-            return Sprite.Create(copy, new Rect(0, 0, copy.width, copy.height), pivotNorm, src.pixelsPerUnit);
+            return BladeMaterials[i];
         }
 
         /// <summary>保留手绘黑墨轮廓与冷暖层次的柔和元素染色（避免死涂色破坏手绘笔触）</summary>

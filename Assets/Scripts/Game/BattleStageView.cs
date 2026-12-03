@@ -28,12 +28,18 @@ namespace ShadowForge
 
         // 3 层视差双拼无限循环 + 平滑滚速
         Transform[] _farTiles, _midTiles, _groundTiles;
+        Material _farGradeMat, _midGradeMat, _groundGradeMat;
         float _farW, _midW, _groundW;
         float _smoothScrollSpeed;
         int _lastVisualRevision = -1;
 
         // 瞬时特效、光柱、飘字、换装飞入流光、水墨飘落银杏叶
         readonly List<TransientFx> _fxList = new List<TransientFx>();
+        readonly Stack<SpriteRenderer> _fxPool = new Stack<SpriteRenderer>(96);
+        Material _spriteMaterial;
+        int _damageLane;
+        static readonly float[] WaveBeats = { 0.13f, 0.43f, 0.75f, 1f };
+        static readonly float[] EruptionBeats = { 0.14f, 0.52f, 0.79f, 1f };
         readonly List<LootBeamFx> _lootBeams = new List<LootBeamFx>();
         readonly List<FloatTextFx> _floatTexts = new List<FloatTextFx>();
         readonly List<EquipFlyOrb> _flyOrbs = new List<EquipFlyOrb>();
@@ -153,10 +159,18 @@ namespace ShadowForge
             var bgRoot = new GameObject("ParallaxBg").transform;
             bgRoot.SetParent(transform, false);
 
-            // 雾山五行东方水墨三层视差：纯本色零暗绿染雾，云山明朗、古树银杏苍劲、青苔崖壁厚重
-            _farTiles = BuildLayer(bgRoot, "BgFar", ArtLib.Load("Bg/bg_far"), 4.95f, 1.96f, -60, out _farW, Color.white);
-            _midTiles = BuildLayer(bgRoot, "BgMid", ArtLib.Load("Bg/bg_mid"), GroundY - 0.04f, 1.18f, -45, out _midW, Color.white);
-            _groundTiles = BuildLayer(bgRoot, "BgGround", ArtLib.Load("Bg/bg_ground"), GroundY - 0.54f, 1.18f, -25, out _groundW, Color.white);
+            // 严格执行「冷暖 + 饱和度 + 明度」三层视觉分层法则（非破坏 Shader 调色）：
+            // L0 远山压饱和(0.66) + 清冷青岚空气透视退后，彻底不再和前景主角/技能抢视线；
+            // L0.5 中景微冷退后(0.82)，留出银杏点睛暖意；
+            // L1 地面压饱和(0.78) + 微冷去闷黄，让前景英雄、火焰 Boss 与墨火旋风瞬间「图底分离」！
+            Color mistCol = new Color(0.86f, 0.91f, 0.94f, 1f);
+            _farGradeMat = ArtLib.CreateStageLayerGradeMaterial(0.66f, new Color(0.88f, 0.93f, 0.98f, 1f), mistCol, 0.28f);
+            _midGradeMat = ArtLib.CreateStageLayerGradeMaterial(0.82f, new Color(0.91f, 0.94f, 0.96f, 1f), mistCol, 0.08f);
+            _groundGradeMat = ArtLib.CreateStageLayerGradeMaterial(0.78f, new Color(0.85f, 0.90f, 0.89f, 1f), mistCol, 0.0f);
+
+            _farTiles = BuildLayer(bgRoot, "BgFar", ArtLib.Load("Bg/bg_far"), 4.95f, 1.96f, -60, out _farW, Color.white, _farGradeMat);
+            _midTiles = BuildLayer(bgRoot, "BgMid", ArtLib.Load("Bg/bg_mid"), GroundY - 0.04f, 1.18f, -45, out _midW, Color.white, _midGradeMat);
+            _groundTiles = BuildLayer(bgRoot, "BgGround", ArtLib.Load("Bg/bg_ground"), GroundY - 0.54f, 1.18f, -25, out _groundW, Color.white, _groundGradeMat);
 
             var under = new GameObject("UnderFill");
             under.transform.SetParent(bgRoot, false);
@@ -224,7 +238,7 @@ namespace ShadowForge
             }
         }
 
-        Transform[] BuildLayer(Transform parent, string name, Sprite sp, float y, float scale, int order, out float tileWidth, Color tint)
+        Transform[] BuildLayer(Transform parent, string name, Sprite sp, float y, float scale, int order, out float tileWidth, Color tint, Material mat = null)
         {
             var tiles = new Transform[3];
             tileWidth = sp != null ? sp.bounds.size.x * scale : 10f;
@@ -237,6 +251,7 @@ namespace ShadowForge
                 var sr = go.AddComponent<SpriteRenderer>();
                 sr.sprite = sp != null ? sp : ArtLib.WhiteRect;
                 sr.color = tint;
+                if (mat != null) sr.sharedMaterial = mat;
                 sr.sortingOrder = order;
                 tiles[i] = go.transform;
             }
@@ -332,7 +347,7 @@ namespace ShadowForge
                         // 3 段丝滑重剑连击起手：0 霸王顺劈 / 1 疾风上挑 / 2 跨步重斩
                         Hero.PlayAnim(ev.IntParam == 0 ? HeroAnimState.Attack1
                                     : ev.IntParam == 1 ? HeroAnimState.Attack2
-                                    : HeroAnimState.Attack3);
+                                    : HeroAnimState.Attack3, ev.FloatParam);
                         SpawnDustPuff(new Vector3(BattleSim.HeroX - 0.15f, GroundY + 0.02f, 0f), ev.IntParam == 2 ? 3 : 1, 0.7f);
                         ProceduralSfx.I?.Play("slash", ev.IntParam == 2 ? 0.68f : 0.48f);
                         break;
@@ -350,9 +365,11 @@ namespace ShadowForge
                         else if (sk == SkillId.Whirlwind)
                         {
                             Hero.PlayAnim(HeroAnimState.Whirlwind);
-                            // 旋风起手贴地灰尘涡流（接地锚定）
+                            // 旋风起手贴地电光气浪爆发 + 灰尘涡流（一瞬间拉满气场！）
+                            SpawnWhirlwindStartBurst();
                             SpawnDustPuff(new Vector3(BattleSim.HeroX + 0.35f, GroundY + 0.03f, 0f), 4, 1.0f);
-                            AddShake(0.24f);
+                            TriggerScreenFlash(Hero.GetSlashColor(), 0.10f, 0.07f);
+                            AddShake(0.28f);
                             SpawnFloatingText("墨火旋风!", new Vector3(BattleSim.HeroX, GroundY + 2.25f, 0f), ArtLib.Hex("38D8F5"), 1.32f, true);
                             ProceduralSfx.I?.Play("whirlwind", 0.75f);
                         }
@@ -425,14 +442,22 @@ namespace ShadowForge
                                 hitPos = target.transform.localPosition + new Vector3(UnityEngine.Random.Range(-0.18f, 0.18f), target.IsBoss ? 1.65f : 0.92f, 0f);
                             }
                             Color slashCol = Hero.GetSlashColor();
-                            // 普攻克制小巧火星，暴击升级醒目漫画爆裂星+顿帧，层次清清爽爽！
-                            SpawnHandHitBurst(hitPos, ev.BoolParam ? 0.88f : 0.54f, ev.BoolParam);
-                            SpawnHitSparks(hitPos, ev.BoolParam ? ArtLib.Hex("FFAA33") : slashCol, ev.BoolParam ? 5 : 2);
+                            if (Hero.AnimState == HeroAnimState.Whirlwind)
+                            {
+                                // 旋风斩绞杀命中：炸开超高亮度电光多芒十字斩星 + 飞溅电弧（对标商业标杆割草打击感！）
+                                SpawnWhirlwindHitStar(hitPos, slashCol, ev.BoolParam);
+                            }
+                            else
+                            {
+                                // 普攻克制小巧火星，暴击升级醒目漫画爆裂星+顿帧，层次清清爽爽！
+                                SpawnHandHitBurst(hitPos, ev.BoolParam ? 0.88f : 0.54f, ev.BoolParam);
+                                SpawnHitSparks(hitPos, ev.BoolParam ? ArtLib.Hex("FFAA33") : slashCol, ev.BoolParam ? 5 : 2);
+                            }
                             SpawnFloatingText(
                                 ev.BoolParam ? $"{ev.IntParam}!" : ev.IntParam.ToString(),
-                                hitPos + Vector3.up * 0.28f,
+                                hitPos + new Vector3(((_damageLane++ % 3)-1)*0.27f, 0.52f, 0f),
                                 ev.BoolParam ? ArtLib.Hex("FF6B1A") : ArtLib.Hex("FFF4D6"),
-                                ev.BoolParam ? 1.40f : 0.96f,
+                                ev.BoolParam ? 1.03f : 0.90f,
                                 ev.BoolParam);
 
                             if (ev.BoolParam)
@@ -645,11 +670,22 @@ namespace ShadowForge
 
         SpriteRenderer CreateFxObj(string name, Vector3 localPos, float rotZ, Sprite sp, int order, Color col, FxMatKind matKind)
         {
-            var go = new GameObject(name);
-            go.transform.SetParent(transform, false);
+            SpriteRenderer sr;
+            if (_fxPool.Count != 0) sr = _fxPool.Pop();
+            else
+            {
+                sr = new GameObject(name).AddComponent<SpriteRenderer>();
+                sr.transform.SetParent(transform,false);
+                if (_spriteMaterial == null) _spriteMaterial = sr.sharedMaterial;
+            }
+            var go = sr.gameObject;
+            go.name=name;
             go.transform.localPosition = localPos;
             go.transform.localRotation = Quaternion.Euler(0f, 0f, rotZ);
-            var sr = go.AddComponent<SpriteRenderer>();
+            go.transform.localScale=Vector3.one;
+            go.SetActive(true);
+            sr.enabled=true;
+            sr.sharedMaterial=_spriteMaterial;
             sr.sprite = sp;
             sr.sortingOrder = order;
             if (matKind == FxMatKind.AnimeCore) sr.sharedMaterial = ArtLib.VfxAnimeCoreMat;
@@ -663,11 +699,12 @@ namespace ShadowForge
         {
             // 商业级克制普攻斩击：贴合大剑挥砍半径，播放真实 4 帧手绘形变 Flipbook（HSV 精准元素换色，保留全部墨线与白刃！）
             int tier = Hero != null ? Hero.WeaponTier : 0;
-            var frames = ArtLib.GetElementFxFrames("slash", ArtLib.SlashFrames, tier);
+            var frames = ArtLib.SlashFrames;
             float sy = flipY ? -scale : scale;
             Vector3 origin = new Vector3(BattleSim.HeroX + 0.96f, GroundY + 0.96f, 0f);
 
             var srMain = CreateFxObj("SlashFlipbook", origin, rotZ, frames[0], 142, Color.white, FxMatKind.Normal);
+            if (tier>=3) srMain.sharedMaterial=ArtLib.BladeMaterial(tier);
             _fxList.Add(new TransientFx
             {
                 Go = srMain.gameObject,
@@ -717,15 +754,17 @@ namespace ShadowForge
             // 2) 中层手绘 4 帧裂空破甲剑气波 Flipbook（墨蓝/赤焰暗影背缘 + 裂空电弧 -> 撕裂烟消！）
             // 3) 顶层沿途 2 处克制漫画打击火花点睛
             int tier = Hero != null ? Hero.WeaponTier : 0;
-            var frames = ArtLib.GetElementFxFrames("wave", ArtLib.WaveFrames, tier);
+            var frames = ArtLib.WaveFrames;
             Vector3 start = new Vector3(BattleSim.HeroX + 1.08f, GroundY + 1.02f, 0f);
 
             var srWave = CreateFxObj("HeavyWaveFlipbook", start, -3f, frames[0], 146, Color.white, FxMatKind.Normal);
+            if (tier>=3) srWave.sharedMaterial=ArtLib.BladeMaterial(tier);
             _fxList.Add(new TransientFx
             {
                 Go = srWave.gameObject,
                 Sr = srWave,
                 Frames = frames,
+                FrameEnds = WaveBeats,
                 Life = 0.36f,
                 Vel = new Vector3(8.2f, 0.05f, 0f),
                 Drag = 2.4f,
@@ -739,21 +778,88 @@ namespace ShadowForge
             for (int i = 0; i < 3; i++)
             {
                 float px = BattleSim.HeroX + 1.25f + i * 0.90f;
-                SpawnDustPuff(new Vector3(px, GroundY + 0.03f, 0f), 2, 0.95f - i * 0.12f);
-                if (i < 2)
-                    SpawnHandHitBurst(new Vector3(px + 0.35f, GroundY + 0.95f + (i == 1 ? 0.15f : 0f), 0f), 0.78f, i == 0, i * 0.07f);
+                SpawnDustPuff(new Vector3(px, GroundY + 0.03f, 0f), 2, 0.95f - i * 0.12f, i*0.10f);
             }
             SpawnEnergySplash(start + Vector3.right * 0.4f, Hero.GetSlashColor(), 5, 1.05f);
         }
 
+        void SpawnWhirlwindStartBurst()
+        {
+            var pal = WhirlSilhouette.GetPalette(Hero != null ? Hero.WeaponTier : 0);
+            Vector3 basePos = new Vector3(BattleSim.HeroX + 0.22f, GroundY + 0.08f, 0f);
+            // 贴地高速爆开的冷电冲击环 + 内圈炽金流火环（冷暖双环爆气！）
+            var sr = CreateFxObj("WhirlStartRing", basePos, 0f, ArtLib.WhirlRing, 92, pal.Main, FxMatKind.AnimeCore);
+            _fxList.Add(new TransientFx
+            {
+                Go = sr.gameObject,
+                Sr = sr,
+                Life = 0.24f,
+                StartScale = new Vector3(0.42f, 0.14f, 1f),
+                EndScale = new Vector3(2.35f, 0.58f, 1f),
+                ScalePower = 4f,
+                RotSpeed = -320f,
+                FadeStartU = 0.25f,
+                BaseCol = Color.Lerp(pal.Main, Color.white, 0.18f)
+            });
+            var srAccent = CreateFxObj("WhirlStartAccent", basePos, 48f, ArtLib.WhirlRing, 93, pal.Accent, FxMatKind.AnimeCore);
+            _fxList.Add(new TransientFx
+            {
+                Go = srAccent.gameObject,
+                Sr = srAccent,
+                Life = 0.20f,
+                StartScale = new Vector3(0.28f, 0.10f, 1f),
+                EndScale = new Vector3(1.80f, 0.44f, 1f),
+                ScalePower = 4f,
+                RotSpeed = 420f,
+                FadeStartU = 0.22f,
+                BaseCol = pal.Accent
+            });
+            SpawnHitSparks(new Vector3(BattleSim.HeroX + 0.28f, GroundY + 0.95f, 0f), pal.Accent, 5);
+            SpawnHitSparks(new Vector3(BattleSim.HeroX + 0.28f, GroundY + 0.95f, 0f), pal.Main, 4);
+        }
+
+        void SpawnWhirlwindHitStar(Vector3 pos, Color col, bool crit)
+        {
+            var pal = WhirlSilhouette.GetPalette(Hero != null ? Hero.WeaponTier : 0);
+            float ang = UnityEngine.Random.Range(-32f, 32f);
+            float sz = crit ? 1.32f : 0.98f;
+
+            // 层 1：外层冷锋主色超高锐度十字斩裂星
+            var srX = CreateFxObj("WhirlCrossStar", pos, ang, ArtLib.CrossSlashX, 158, pal.Main, FxMatKind.AnimeCore);
+            _fxList.Add(new TransientFx
+            {
+                Go = srX.gameObject,
+                Sr = srX,
+                Life = crit ? 0.20f : 0.15f,
+                StartScale = Vector3.one * (sz * 0.45f),
+                EndScale = Vector3.one * (sz * 1.18f),
+                ScalePower = 5f,
+                RotSpeed = UnityEngine.Random.Range(-90f, 90f),
+                FadeStartU = 0.35f,
+                BaseCol = pal.Main
+            });
+
+            // 层 2：内层高爆 Additive 鎏金暖焰星核（冷青锋芒外框 + 烫金白热过曝星心，零发灰发浊！）
+            var srB = CreateFxObj("WhirlStarCore", pos, ang + 45f, ArtLib.ImpactBurst, 159, Color.Lerp(pal.Accent, Color.white, 0.48f), FxMatKind.Additive);
+            _fxList.Add(new TransientFx
+            {
+                Go = srB.gameObject,
+                Sr = srB,
+                Life = 0.13f,
+                StartScale = Vector3.one * (sz * 0.36f),
+                EndScale = Vector3.one * (sz * 0.94f),
+                ScalePower = 4f,
+                FadeStartU = 0.28f,
+                BaseCol = Color.Lerp(pal.Accent, Color.white, 0.52f)
+            });
+
+            SpawnHitSparks(pos, pal.Accent, crit ? 5 : 3);
+            SpawnHitSparks(pos, pal.Main, crit ? 3 : 2);
+        }
+
         void SpawnWhirlwindTickFx()
         {
-            // 旋风斩每跳绞杀：轻巧精准的手绘打击火花 + 贴地飞尘，保持风圈通透与主角主体清晰！
-            Vector3 p = new Vector3(
-                BattleSim.HeroX + UnityEngine.Random.Range(0.85f, 2.25f),
-                GroundY + UnityEngine.Random.Range(0.55f, 1.45f),
-                0f);
-            SpawnHandHitBurst(p, UnityEngine.Random.Range(0.58f, 0.76f), false);
+            // 旋风斩每跳绞杀：轻巧精准的贴地飞尘，敌身斩星火花统一由 DamageDealt 生成！
             SpawnDustPuff(new Vector3(BattleSim.HeroX + UnityEngine.Random.Range(0.2f, 1.4f), GroundY + 0.03f, 0f), 2, 0.85f);
         }
 
@@ -816,7 +922,7 @@ namespace ShadowForge
                 Go = srCleave.gameObject,
                 Sr = srCleave,
                 Frames = cleaveFrames,
-                FrameEnds = new[] { 0.20f, 0.56f, 0.80f, 1.00f },
+                FrameEnds = EruptionBeats,
                 Life = 0.56f,
                 StartScale = new Vector3(1.58f, 1.52f, 1f),
                 EndScale = new Vector3(1.74f, 1.66f, 1f),
@@ -842,13 +948,15 @@ namespace ShadowForge
             // (4) 8 块重力抛物线高速飞溅碎石（从绿草皮之上起飞，向右上前方顺斩势狂飙！）+ 炽亮金橙火星 + 1 帧白金爆闪！
             for (int i = 0; i < 8; i++)
             {
-                var srRock = CreateFxObj("RockDebris", impactOrigin + new Vector3(UnityEngine.Random.Range(0.15f, 3.4f), 0.14f, 0f),
+                float rockX=UnityEngine.Random.Range(0.15f, 3.4f);
+                var srRock = CreateFxObj("RockDebris", impactOrigin + new Vector3(rockX, 0.14f, 0f),
                     UnityEngine.Random.Range(0f, 360f), ArtLib.RockDebris, 152, Color.white, FxMatKind.Normal);
                 float rs = UnityEngine.Random.Range(0.42f, 0.78f);
                 _fxList.Add(new TransientFx
                 {
                     Go = srRock.gameObject,
                     Sr = srRock,
+                    Delay = rockX/19f,
                     Life = UnityEngine.Random.Range(0.38f, 0.58f),
                     Vel = new Vector3(UnityEngine.Random.Range(1.2f, 6.2f), UnityEngine.Random.Range(5.2f, 9.2f), 0f),
                     Gravity = 22.0f,
@@ -858,6 +966,7 @@ namespace ShadowForge
                     FadeStartU = 0.68f,
                     BaseCol = Color.white
                 });
+                srRock.enabled=false;
             }
             SpawnHitSparks(impactOrigin + new Vector3(0.40f, 0.45f, 0f), ArtLib.Hex("FFC84A"), 10);
             SpawnDustPuff(impactOrigin + new Vector3(0.20f, 0.04f, 0f), 4, 1.05f);
@@ -891,17 +1000,19 @@ namespace ShadowForge
             }
         }
 
-        void SpawnDustPuff(Vector3 pos, int count, float sizeMult)
+        void SpawnDustPuff(Vector3 pos, int count, float sizeMult, float delay=0f)
         {
             for (int i = 0; i < count; i++)
             {
                 var sr = CreateFxObj("Dust", pos + new Vector3(UnityEngine.Random.Range(-0.18f, 0.18f), 0.04f, 0f),
                     0f, ArtLib.CircleSoft, 98, new Color(0.76f, 0.72f, 0.60f, 0.55f), FxMatKind.Normal);
                 float s = UnityEngine.Random.Range(0.22f, 0.36f) * sizeMult;
+                sr.enabled=delay<=0f;
                 _fxList.Add(new TransientFx
                 {
                     Go = sr.gameObject,
                     Sr = sr,
+                    Delay=delay,
                     Life = UnityEngine.Random.Range(0.24f, 0.36f),
                     Vel = new Vector3(UnityEngine.Random.Range(-1.4f, -0.35f), UnityEngine.Random.Range(0.35f, 0.95f), 0f),
                     StartScale = Vector3.one * s,
@@ -1053,17 +1164,19 @@ namespace ShadowForge
             for (int i = _fxList.Count - 1; i >= 0; i--)
             {
                 var fx = _fxList[i];
+                float step=dt;
                 if (fx.Delay > 0f)
                 {
                     fx.Delay -= dt;
-                    if (fx.Delay <= 0f) fx.Sr.enabled = true;
-                    _fxList[i] = fx;
-                    continue;
+                    if (fx.Delay > 0f) { _fxList[i]=fx; continue; }
+                    fx.Sr.enabled=true;
+                    step=-fx.Delay;
                 }
-                fx.Age += dt;
+                fx.Age += step;
                 if (fx.Age >= fx.Life)
                 {
-                    Destroy(fx.Go);
+                    if (_fxPool.Count<96) { fx.Go.SetActive(false); _fxPool.Push(fx.Sr); }
+                    else Destroy(fx.Go);
                     _fxList.RemoveAt(i);
                     continue;
                 }
@@ -1085,16 +1198,16 @@ namespace ShadowForge
                     }
                     if (fx.Sr.sprite != fx.Frames[idx]) fx.Sr.sprite = fx.Frames[idx];
                 }
-                if (fx.Gravity > 0f) fx.Vel.y -= fx.Gravity * dt;
-                if (fx.Drag > 0f) fx.Vel *= Mathf.Exp(-fx.Drag * dt);
-                fx.Go.transform.position += fx.Vel * dt;
+                if (fx.Gravity > 0f) fx.Vel.y -= fx.Gravity * step;
+                if (fx.Drag > 0f) fx.Vel *= Mathf.Exp(-fx.Drag * step);
+                fx.Go.transform.position += fx.Vel * step;
                 float pow = fx.ScalePower > 0.1f ? fx.ScalePower : 3f;
                 float ease = 1f - Mathf.Pow(1f - u, pow);
                 fx.Go.transform.localScale = Vector3.Lerp(fx.StartScale, fx.EndScale, ease);
                 if (fx.PinLeft || fx.PinBottom)
                     ApplyFxPins(fx.Go, fx.Sr, fx.PinLeft, fx.PinLeftX, fx.PinBottom, fx.PinBottomY);
                 if (Mathf.Abs(fx.RotSpeed) > 0.1f)
-                    fx.Go.transform.Rotate(0f, 0f, fx.RotSpeed * dt);
+                    fx.Go.transform.Rotate(0f, 0f, fx.RotSpeed * step);
                 var c = fx.BaseCol;
                 float fadeU = fx.FadeStartU > 0.01f
                     ? Mathf.Clamp01((u - fx.FadeStartU) / Mathf.Max(0.05f, 1f - fx.FadeStartU))
@@ -1156,6 +1269,13 @@ namespace ShadowForge
                 ft.Txt.color = c;
                 _floatTexts[i] = ft;
             }
+        }
+
+        void OnDestroy()
+        {
+            if (_farGradeMat != null) Destroy(_farGradeMat);
+            if (_midGradeMat != null) Destroy(_midGradeMat);
+            if (_groundGradeMat != null) Destroy(_groundGradeMat);
         }
     }
 }

@@ -23,6 +23,8 @@ namespace ShadowForge
         BattleHudView _hud;
         string _shotsDir;
         bool _heroReel;
+        bool _motionStudy;
+        bool _skillStudy;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -58,7 +60,7 @@ namespace ShadowForge
             _stage.BindHudCallbacks(_hud.GetSlotScreenPos, _hud.TriggerSlotPulse);
 
             if (!string.IsNullOrEmpty(_shotsDir))
-                StartCoroutine(_heroReel ? RunHeroReel() : RunAutoShots());
+                StartCoroutine(_skillStudy ? RunSkillStudy() : _motionStudy ? RunMotionStudy() : _heroReel ? RunHeroReel() : RunAutoShots());
         }
 
         void ParseArgs()
@@ -68,9 +70,11 @@ namespace ShadowForge
             {
                 if (args[i] == "-shots")
                     _shotsDir = args[i + 1];
-                if (args[i] == "-hero-reel")
+                if (args[i] == "-hero-reel" || args[i] == "-motion-study" || args[i] == "-skill-study")
                 {
                     _heroReel = true;
+                    _motionStudy = args[i] == "-motion-study";
+                    _skillStudy = args[i] == "-skill-study";
                     _shotsDir = args[i + 1];
                 }
             }
@@ -89,6 +93,67 @@ namespace ShadowForge
         void LateUpdate()
         {
             PortraitViewport.ApplyFit();
+        }
+
+        // 从真实释放事件驱动，不直接摆拍特效。此入口不影响正常战斗。
+        IEnumerator RunSkillStudy()
+        {
+            Directory.CreateDirectory(_shotsDir);
+            _sim.DebugEquipFullSet(2);
+            _sim.AutoSalvageWorse = true;
+            foreach (var sk in _sim.Skills) sk.Unlocked = false;
+            for (int take=0; take<3; take++)
+            {
+                _sim.TriggerBossFight();
+                var boss=_sim.Enemies[0];
+                boss.X=BattleSim.HeroX+2.3f;
+                boss.MaxHp=boss.Hp=100000;
+                for (int frame=0; frame<57; frame++)
+                {
+                    if (frame==19)
+                    {
+                        var sk=_sim.Skills[take];
+                        sk.Unlocked=true;
+                        if (!_sim.TryCastSkill(sk.Id,true)) throw new InvalidOperationException("Skill study cast failed: "+sk.Id);
+                        sk.Unlocked=false;
+                    }
+                    for (int i=0;i<2;i++) { _stage.Tick(1f/60f); _hud.TickHud(1f/60f); }
+                    if (frame>=16) yield return Capture($"skill_{take}_{frame:D2}.png");
+                    else yield return null;
+                }
+            }
+            Application.Quit(0);
+        }
+
+        // 固定时钟的角色排练，不推进敌人、不触发命中闪光。不同版本按同一帧比较。
+        IEnumerator RunMotionStudy()
+        {
+            Directory.CreateDirectory(_shotsDir);
+            var hero = _stage.Hero;
+            var slots = new[] { EquipSlot.Weapon, EquipSlot.Chest, EquipSlot.Shoulder,
+                EquipSlot.Helmet, EquipSlot.Gloves, EquipSlot.Boots };
+            int[] tiers = { 2, 2, 1, 1, 0, 2 };
+            for (int take = 0; take < 3; take++)
+            {
+                if (take == 1)
+                    for (int i = 0; i < slots.Length; i++)
+                        hero.ApplySlot(slots[i], _sim.CreatePresetItem(slots[i], Rarity.Rare, 15, tiers[i]), false);
+                if (take == 2)
+                {
+                    _sim.DebugEquipFullSet(4);
+                    hero.SyncAllEquipment(_sim.Equipped);
+                }
+                for (int frame = 0; frame < 96; frame++)
+                {
+                    if (frame == 30) hero.PlayAnim(HeroAnimState.Attack1);
+                    if (frame == 45) hero.PlayAnim(HeroAnimState.Attack2);
+                    if (frame == 60) hero.PlayAnim(HeroAnimState.Attack3);
+                    float speed = Mathf.Clamp01((28 - frame) / 5f) * 2.65f;
+                    for (int i = 0; i < 2; i++) hero.TickVisual(1f / 60f, speed > 0f, speed);
+                    yield return Capture($"study_{take}_{frame:D2}.png");
+                }
+            }
+            Application.Quit(0);
         }
 
         // 可重复的竖屏动作样片：保留真实战场、装备事件和 UI，采样速度不受磁盘写入影响。
