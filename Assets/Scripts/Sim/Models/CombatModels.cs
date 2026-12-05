@@ -12,6 +12,15 @@ namespace ShadowForge.Sim
         BossTreant = 4 // 深渊树妖领主（20 管血限时 Boss）
     }
 
+    public enum BattleMode
+    {
+        MainCampaign = 0,        // 主线推关
+        DungeonDustMine = 1,     // 妖窟秘境：灵尘矿脉（30s 木桩打伤害分档）
+        DungeonBossBounty = 2,   // 妖窟秘境：妖王悬赏（45s 挑变异妖王）
+        DungeonEndlessTower = 3, // 妖窟秘境：无尽剑塔（逐层爬塔）
+        DungeonArena = 4         // 妖窟秘境：演武幻境（单挑侠客镜像）
+    }
+
     public enum BattlePhase
     {
         Running = 0,      // 赶路卷轴推进
@@ -41,11 +50,14 @@ namespace ShadowForge.Sim
         public float AttackInterval;
         public float AttackTimer;
 
-        // Boss 蓄力重击预警
+        // Boss 蓄力重击预警与受控状态
         public float SpecialCooldown;
         public float SpecialTelegraphTimer;
         public bool IsTelegraphing;
         public float SpecialChargeDuration;
+        public float StunTimer;
+        public float VulnerableTimer; // 破甲易伤(+20%受伤害)
+        public bool IsDummy;          // 灵尘矿脉木桩怪（不反击，专注测DPS）
 
         public bool Dead => Hp <= 0;
     }
@@ -79,6 +91,11 @@ namespace ShadowForge.Sim
         LevelUp,          // 主角升级（IntParam: newLevel）
         StageAdvanced,    // 通关进入下一关（IntParam: stageIndex）
         HeroRevived,      // 主角复活
+        HeroBuffed,       // 主角开启护盾/血怒（IntParam: 0金钟护盾 1血怒狂暴 2反震）
+        SwordRainStrike,  // 万剑归宗剑雨落点（IntParam: waveIdx, FloatParam: X）
+        SpiritAssist,     // 剑灵助战触发（IntParam: spiritId, BoolParam: 是否治疗/护盾型）
+        DungeonFinished,  // 秘境结算（IntParam: BattleMode, BoolParam: victory）
+        EnemyAttackStart, // 怪物攻击起手前摇（TargetId: enemyId, IntParam: EnemyArchetype, FloatParam: windupDur, BoolParam: isRanged）
     }
 
     public struct BattleEvent

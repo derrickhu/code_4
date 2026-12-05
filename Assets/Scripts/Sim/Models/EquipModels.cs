@@ -51,6 +51,8 @@ namespace ShadowForge.Sim
         public float CritDamage;    // 额外暴击倍率（基础 1.6 + CritDamage）
         public float Lifesteal;     // 0..1
         public float AttackSpeed;   // 额外攻速加成
+        public EquipSetId SetId;    // 紫装起归属流派套装
+        public List<EquipAffix> Affixes = new List<EquipAffix>();
 
         public int Power => SimBalance.CalcItemPower(this);
 
@@ -66,14 +68,18 @@ namespace ShadowForge.Sim
         public float CritMult;
         public float Lifesteal;
         public float AttackSpeed;
+        public float SkillDamageBonus;
+        public float BossDamageBonus;
         public int TotalPower;
     }
 
     public enum SkillId
     {
-        HeavySlash = 0, // 狂怒顺劈（低怒气高频爆发）
-        Whirlwind = 1,  // 旋风斩（多段清屏吸血神技）
-        EarthCleave = 2 // 裂地重斩（跃起砸地毁灭爆发）
+        HeavySlash = 0,  // 破空焰斩（低怒高频剑气波）
+        Whirlwind = 1,   // 墨火旋风（多段清屏吸血神技）
+        EarthCleave = 2, // 崩山裂地（跃起砸地重击+眩晕）
+        IronShield = 3,  // 金钟血怒（护盾/狂暴攻速吸血/反震）
+        SwordRain = 4    // 万剑归宗（满怒终极全屏剑雨）
     }
 
     public sealed class SkillSlotState
@@ -86,5 +92,7 @@ namespace ShadowForge.Sim
         public float RageCost;
         public bool Unlocked;
         public float DamageMult;
+        public int Level = 1;
+        public int RuneIndex = 0; // 0 / 1 / 2 对应 3 选 1 符文变体
     }
 }

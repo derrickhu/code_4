@@ -1,0 +1,888 @@
+using System;
+using System.Collections.Generic;
+
+namespace ShadowForge.Sim
+{
+    public struct EngravingDrop
+    {
+        public SkillId Skill;
+        public int RuneIndex;
+        public int Shards;
+        public Rarity DropRarity;
+        public bool IsRecommended;
+    }
+
+    public struct MilestonePackDef
+    {
+        public int Id;
+        public string Title;
+        public string Tag;
+        public int ReqStage;
+        public int JadeCost; // 0 = 免费通关里程碑，>0 = 灵玉超值折抵（严格无RMB内购！）
+        public CurrencyType Reward1;
+        public int Amount1;
+        public CurrencyType Reward2;
+        public int Amount2;
+    }
+
+    public struct DailyFreeGiftDef
+    {
+        public int Id;
+        public string Title;
+        public string Tag;
+        public bool RequireAd;
+        public CurrencyType Reward;
+        public int Amount;
+    }
+
+    /// <summary>
+    /// 局外深度商业养成系统扩展（零 UnityEngine 依赖，100% 确定性单测）：
+    /// 1. 剑灵深度培养（升级/总属性汇总/图鉴羁绊）；
+    /// 2. 符文刻印祭坛（每日免费/保底/单抽/十连/符文升级）；
+    /// 3. 经脉赐福 8 维自由加点与一键重置；
+    /// 4. 灵脉洞穴（探脉采晶 / 6槽打磨队列 / 5座灵阵共鸣）；
+    /// 5. 江湖坊市通关里程碑与每日免费福利（严格全 IAA 零人民币直购）。
+    /// </summary>
+    public sealed partial class GameSession
+    {
+        public static readonly string[] BlessingNames =
+        {
+            "力道 · 攻击", "铁骨 · 防御", "气血 · 生命", "破绽 · 暴击",
+            "绝杀 · 暴伤", "噬魂 · 吸血", "疾风 · 攻速", "剑意 · 技伤"
+        };
+
+        public static readonly string[] BlessingPerPointLabels =
+        {
+            "+18 攻击", "+10 防御", "+150 生命", "+0.8% 暴击",
+            "+4.0% 暴伤", "+0.6% 吸血", "+1.5% 攻速", "+3.0% 技伤"
+        };
+
+        public static readonly string[] CavernAltarNames =
+        {
+            "青龙攻脉", "玄武血脉", "白虎守脉", "朱雀暴脉", "太极剑脉"
+        };
+
+        public static readonly string[] CrystalNames =
+        {
+            "空位", "寒霜灵晶", "紫霄灵晶", "炎阳灵晶", "幽冥赤晶", "太古仙晶"
+        };
+
+        public static readonly MilestonePackDef[] MilestonePacks =
+        {
+            new MilestonePackDef { Id = 0, Title = "初入江湖特惠礼", Tag = "超值2000%", ReqStage = 1, JadeCost = 0,   Reward1 = CurrencyType.SoulStone, Amount1 = 20, Reward2 = CurrencyType.SummonTicket, Amount2 = 3 },
+            new MilestonePackDef { Id = 1, Title = "伏妖进阶特惠礼", Tag = "超值1800%", ReqStage = 2, JadeCost = 120, Reward1 = CurrencyType.TalentScroll, Amount1 = 35, Reward2 = CurrencyType.EnhanceStone, Amount2 = 15 },
+            new MilestonePackDef { Id = 2, Title = "宗师破境特惠礼", Tag = "超值2500%", ReqStage = 4, JadeCost = 220, Reward1 = CurrencyType.SummonTicket, Amount1 = 10, Reward2 = CurrencyType.ArcaneDust, Amount2 = 800 },
+        };
+
+        public static readonly DailyFreeGiftDef[] DailyFreeGifts =
+        {
+            new DailyFreeGiftDef { Id = 0, Title = "每日江湖俸禄", Tag = "免费",     RequireAd = false, Reward = CurrencyType.Jade,         Amount = 60 },
+            new DailyFreeGiftDef { Id = 1, Title = "魂晶补给包",   Tag = "超值1200%", RequireAd = true,  Reward = CurrencyType.SoulStone,    Amount = 15 },
+            new DailyFreeGiftDef { Id = 2, Title = "心法研习礼",   Tag = "超值1000%", RequireAd = true,  Reward = CurrencyType.TalentScroll, Amount = 18 },
+            new DailyFreeGiftDef { Id = 3, Title = "唤灵仙符礼",   Tag = "超值1500%", RequireAd = true,  Reward = CurrencyType.SummonTicket, Amount = 2 },
+            new DailyFreeGiftDef { Id = 4, Title = "强化精铁箱",   Tag = "超值1000%", RequireAd = true,  Reward = CurrencyType.EnhanceStone, Amount = 10 },
+            new DailyFreeGiftDef { Id = 5, Title = "灵尘聚宝袋",   Tag = "超值1200%", RequireAd = true,  Reward = CurrencyType.ArcaneDust,   Amount = 320 },
+        };
+
+        // ==================== 1. 剑灵深度升级与总加成汇总 ====================
+
+        public int GetSpiritLevel(int spiritId)
+        {
+            int idx = FindOwnedSpiritIndex(spiritId);
+            if (idx < 0) return 0;
+            while (Profile.OwnedSpiritLevels.Count <= idx) Profile.OwnedSpiritLevels.Add(1);
+            return Math.Max(1, Profile.OwnedSpiritLevels[idx]);
+        }
+
+        public int GetSpiritLevelUpGoldCost(int spiritId)
+        {
+            int lv = Math.Max(1, GetSpiritLevel(spiritId));
+            return 80 + (lv - 1) * 55;
+        }
+
+        public int GetSpiritLevelUpDustCost(int spiritId)
+        {
+            int lv = Math.Max(1, GetSpiritLevel(spiritId));
+            return 25 + (lv - 1) * 18;
+        }
+
+        public bool TryLevelUpSpirit(int spiritId)
+        {
+            int idx = FindOwnedSpiritIndex(spiritId);
+            if (idx < 0) return false;
+            while (Profile.OwnedSpiritLevels.Count <= idx) Profile.OwnedSpiritLevels.Add(1);
+            int lv = Math.Max(1, Profile.OwnedSpiritLevels[idx]);
+            if (lv >= 60) return false;
+
+            int goldCost = GetSpiritLevelUpGoldCost(spiritId);
+            int dustCost = GetSpiritLevelUpDustCost(spiritId);
+            if (GetCurrency(CurrencyType.Gold) < goldCost || GetCurrency(CurrencyType.ArcaneDust) < dustCost)
+                return false;
+
+            SpendCurrency(CurrencyType.Gold, goldCost);
+            SpendCurrency(CurrencyType.ArcaneDust, dustCost);
+            Profile.OwnedSpiritLevels[idx] = lv + 1;
+
+            Battle.RecalcStats(false);
+            CheckPowerChange();
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public void GetSpiritTotalBonusSummary(out int totalAtk, out int totalHp, out int ownedCount)
+        {
+            totalAtk = 0;
+            totalHp = 0;
+            ownedCount = Profile.OwnedSpiritIds.Count;
+            for (int i = 0; i < Profile.OwnedSpiritIds.Count; i++)
+            {
+                int sid = Profile.OwnedSpiritIds[i];
+                if (sid < 0 || sid >= SkillAndTalentConfig.Spirits.Length) continue;
+                var def = SkillAndTalentConfig.Spirits[sid];
+                int star = i < Profile.OwnedSpiritStars.Count ? Math.Max(1, Profile.OwnedSpiritStars[i]) : 1;
+                int lv = i < Profile.OwnedSpiritLevels.Count ? Math.Max(1, Profile.OwnedSpiritLevels[i]) : 1;
+                bool eq = Profile.EquippedSpiritIds[0] == sid || Profile.EquippedSpiritIds[1] == sid;
+                float mult = (1f + (star - 1) * 0.45f) * (1f + (lv - 1) * 0.16f) * (eq ? 1.0f : 0.30f);
+                totalAtk += (int)Math.Round(def.BaseAtk * mult);
+                totalHp += (int)Math.Round(def.BaseHp * mult);
+            }
+        }
+
+        // ==================== 2. 符文刻印祭坛 & 符文独立升级 ====================
+
+        public int GetRuneLevel(SkillId skill, int runeIdx)
+        {
+            int idx = Math.Clamp((int)skill * 3 + Math.Clamp(runeIdx, 0, 2), 0, 14);
+            return Math.Max(1, Profile.RuneLevels[idx]);
+        }
+
+        public int GetRuneShards(SkillId skill, int runeIdx)
+        {
+            int idx = Math.Clamp((int)skill * 3 + Math.Clamp(runeIdx, 0, 2), 0, 14);
+            return Profile.RuneShards[idx];
+        }
+
+        public int GetRuneUpgradeNeed(int curLv) => Math.Max(4, curLv * 4);
+
+        public bool TryUpgradeRune(SkillId skill, int runeIdx)
+        {
+            int idx = Math.Clamp((int)skill * 3 + Math.Clamp(runeIdx, 0, 2), 0, 14);
+            int lv = Math.Max(1, Profile.RuneLevels[idx]);
+            if (lv >= 15) return false;
+
+            int need = GetRuneUpgradeNeed(lv);
+            if (Profile.RuneShards[idx] >= need)
+            {
+                Profile.RuneShards[idx] -= need;
+            }
+            else if (GetCurrency(CurrencyType.TalentScroll) >= need)
+            {
+                SpendCurrency(CurrencyType.TalentScroll, need);
+            }
+            else
+            {
+                return false;
+            }
+
+            Profile.RuneLevels[idx] = lv + 1;
+            Battle.RecalcStats(false);
+            CheckPowerChange();
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool TryEngraveRunes(bool tenPull, bool useFree, out List<EngravingDrop> drops)
+        {
+            drops = new List<EngravingDrop>(tenPull ? 10 : 1);
+            int pulls = tenPull ? 10 : 1;
+
+            if (!tenPull && useFree)
+            {
+                if (Profile.DailyFreeEngravingLeft <= 0) return false;
+                Profile.DailyFreeEngravingLeft--;
+            }
+            else
+            {
+                int scrollCost = tenPull ? 18 : 2;
+                int jadeCost = tenPull ? 260 : 30;
+                if (GetCurrency(CurrencyType.TalentScroll) >= scrollCost)
+                    SpendCurrency(CurrencyType.TalentScroll, scrollCost);
+                else if (GetCurrency(CurrencyType.Jade) >= jadeCost)
+                    SpendCurrency(CurrencyType.Jade, jadeCost);
+                else
+                    return false;
+            }
+
+            for (int p = 0; p < pulls; p++)
+            {
+                Profile.EngravingPityCounter++;
+                bool guaranteedLeg = Profile.EngravingPityCounter >= 10;
+                if (guaranteedLeg) Profile.EngravingPityCounter = 0;
+
+                double r = _metaRng.NextDouble();
+                Rarity rarity;
+                int shards;
+                if (guaranteedLeg || r < 0.14)
+                {
+                    rarity = Rarity.Legendary;
+                    shards = 6;
+                    Profile.EngravingPityCounter = 0;
+                }
+                else if (r < 0.45)
+                {
+                    rarity = Rarity.Epic;
+                    shards = 4;
+                }
+                else
+                {
+                    rarity = Rarity.Rare;
+                    shards = 2;
+                }
+
+                int flatIdx = _metaRng.Next(15);
+                var sk = (SkillId)(flatIdx / 3);
+                int runeIdx = flatIdx % 3;
+                Profile.RuneShards[flatIdx] += shards;
+                // 若碎片已满自动触发一次突破感或留给玩家点击升级
+                drops.Add(new EngravingDrop
+                {
+                    Skill = sk,
+                    RuneIndex = runeIdx,
+                    Shards = shards,
+                    DropRarity = rarity,
+                    IsRecommended = rarity >= Rarity.Legendary
+                });
+            }
+
+            Battle.RecalcStats(false);
+            CheckPowerChange();
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        // ==================== 3. 经脉赐福 8 维自由加点 ====================
+
+        public int GetTotalBlessingPoints()
+        {
+            return 6 + Math.Max(1, Battle.HeroLevel) * 3 + Profile.RealmLevel * 5;
+        }
+
+        public int GetSpentBlessingPoints()
+        {
+            int sum = 0;
+            for (int i = 0; i < 8; i++) sum += Math.Max(0, Profile.BlessingPoints[i]);
+            return sum;
+        }
+
+        public int GetFreeBlessingPoints()
+        {
+            return Math.Max(0, GetTotalBlessingPoints() - GetSpentBlessingPoints());
+        }
+
+        public bool TryApplyBlessingAllocation(int[] deltas)
+        {
+            if (deltas == null || deltas.Length != 8) return false;
+            int totalAdd = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                if (deltas[i] < 0) return false;
+                totalAdd += deltas[i];
+            }
+            if (totalAdd <= 0 || totalAdd > GetFreeBlessingPoints()) return false;
+
+            for (int i = 0; i < 8; i++)
+                Profile.BlessingPoints[i] += deltas[i];
+
+            Battle.RecalcStats(false);
+            CheckPowerChange();
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool TryResetBlessingPoints()
+        {
+            if (GetSpentBlessingPoints() <= 0) return false;
+            for (int i = 0; i < 8; i++) Profile.BlessingPoints[i] = 0;
+            Battle.RecalcStats(false);
+            CheckPowerChange();
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        // ==================== 4. 灵脉洞穴 · 探脉 / 6槽打磨 / 5阵共鸣 ====================
+
+        public int GetCavernExpNeed() => 4 + Profile.CavernLevel * 3;
+        public int GetPolishExpNeed() => 3 + Profile.PolishLevel * 3;
+
+        public bool TryExploreCavern(bool oneKey, out int highestRarityFound, out int totalDustGained)
+        {
+            highestRarityFound = 0;
+            totalDustGained = 0;
+            const int costPerExplore = 5;
+            if (Profile.CavernStamina < costPerExplore) return false;
+
+            int loops = oneKey ? Math.Min(6, Profile.CavernStamina / costPerExplore) : 1;
+            int foundCount = 0;
+
+            for (int k = 0; k < loops; k++)
+            {
+                int emptySlot = -1;
+                for (int s = 0; s < 6; s++)
+                {
+                    if (Profile.CrystalQueueRarity[s] <= 0) { emptySlot = s; break; }
+                }
+                if (emptySlot < 0) break;
+                if (Profile.CavernStamina < costPerExplore) break;
+
+                Profile.CavernStamina -= costPerExplore;
+                Profile.CavernExp++;
+                if (Profile.CavernExp >= GetCavernExpNeed())
+                {
+                    Profile.CavernExp = 0;
+                    Profile.CavernLevel++;
+                }
+
+                double r = _metaRng.NextDouble();
+                double lvBonus = Math.Min(0.28, (Profile.CavernLevel - 1) * 0.04);
+                int rarity = r < 0.06 + lvBonus * 0.35 ? 5
+                           : r < 0.18 + lvBonus * 0.65 ? 4
+                           : r < 0.44 + lvBonus ? 3
+                           : r < 0.75 ? 2 : 1;
+
+                Profile.CrystalQueueRarity[emptySlot] = rarity;
+                Profile.CrystalQueueProgress[emptySlot] = 0;
+                if (rarity > highestRarityFound) highestRarityFound = rarity;
+
+                int dust = 18 + rarity * 12;
+                totalDustGained += dust;
+                foundCount++;
+            }
+
+            if (foundCount == 0) return false;
+            AddCurrency(CurrencyType.ArcaneDust, totalDustGained);
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool TryPolishCrystal(int slotIdx, bool oneKey, out bool completed, out int newAltarPower)
+        {
+            completed = false;
+            newAltarPower = 0;
+            if (slotIdx < 0 || slotIdx >= 6) return false;
+            int rarity = Profile.CrystalQueueRarity[slotIdx];
+            if (rarity <= 0) return false;
+
+            int prog = Profile.CrystalQueueProgress[slotIdx];
+            if (prog < 40)
+            {
+                int stepNeed = oneKey ? Math.Max(1, (40 - prog + 9) / 10) : 1;
+                int staminaCost = stepNeed * 3;
+                if (Profile.CavernStamina < staminaCost)
+                {
+                    if (Profile.CavernStamina < 3) return false;
+                    stepNeed = Profile.CavernStamina / 3;
+                    staminaCost = stepNeed * 3;
+                }
+                Profile.CavernStamina -= staminaCost;
+                prog = Math.Min(40, prog + stepNeed * 10);
+                Profile.CrystalQueueProgress[slotIdx] = prog;
+            }
+
+            if (prog >= 40)
+            {
+                completed = true;
+                Profile.PolishExp++;
+                if (Profile.PolishExp >= GetPolishExpNeed())
+                {
+                    Profile.PolishExp = 0;
+                    Profile.PolishLevel++;
+                }
+
+                // 自动共鸣进 5 座灵阵中最弱或匹配的一座，永久提升属性与战力！
+                int altarIdx = (rarity - 1) % 5;
+                int minAltar = altarIdx;
+                for (int a = 0; a < 5; a++)
+                {
+                    if (Profile.ResonatedCrystalPower[a] < Profile.ResonatedCrystalPower[minAltar])
+                        minAltar = a;
+                }
+                int powerVal = rarity * 26 + Profile.PolishLevel * 12 + _metaRng.Next(8, 22);
+                if (powerVal > Profile.ResonatedCrystalPower[minAltar])
+                {
+                    Profile.ResonatedCrystalTier[minAltar] = rarity;
+                    Profile.ResonatedCrystalPower[minAltar] = powerVal;
+                    newAltarPower = powerVal;
+                }
+                else
+                {
+                    // 溢出化作灵尘与铜钱补偿
+                    AddCurrency(CurrencyType.ArcaneDust, rarity * 25);
+                    AddCurrency(CurrencyType.Gold, rarity * 65);
+                    newAltarPower = Profile.ResonatedCrystalPower[minAltar];
+                }
+
+                Profile.CrystalQueueRarity[slotIdx] = 0;
+                Profile.CrystalQueueProgress[slotIdx] = 0;
+                Battle.RecalcStats(false);
+                CheckPowerChange();
+            }
+
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool TryRefillCavernStamina(bool byAd)
+        {
+            if (byAd)
+            {
+                if (Profile.DailyCavernRefillLeft <= 0) return false;
+                Profile.DailyCavernRefillLeft--;
+                RecordAdWatched("cavern_stamina");
+            }
+            else
+            {
+                if (!SpendCurrency(CurrencyType.Jade, 30)) return false;
+            }
+            Profile.CavernStamina = Math.Min(60, Profile.CavernStamina + 20);
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public void GetCavernResonanceSummary(out int atk, out int hp, out int def, out float critPct, out float skillPct)
+        {
+            atk = Profile.ResonatedCrystalPower[0] + Profile.ResonatedCrystalPower[3] / 2;
+            hp = Profile.ResonatedCrystalPower[1] * 9 + Profile.ResonatedCrystalPower[4] * 4;
+            def = Profile.ResonatedCrystalPower[2] > 0 ? Math.Max(2, Profile.ResonatedCrystalPower[2] / 2) : 0;
+            critPct = Math.Min(18f, Profile.ResonatedCrystalPower[3] * 0.05f);
+            skillPct = Math.Min(45f, Profile.ResonatedCrystalPower[4] * 0.12f);
+        }
+
+        // ==================== 5. 江湖坊市里程碑与每日免费福利（严格 100% IAA） ====================
+
+        public bool IsMilestonePackClaimed(int idx) => (Profile.ClaimedMilestonePackMask & (1 << idx)) != 0;
+
+        public bool CanClaimMilestonePack(int idx)
+        {
+            if (idx < 0 || idx >= MilestonePacks.Length) return false;
+            if (IsMilestonePackClaimed(idx)) return false;
+            var def = MilestonePacks[idx];
+            int cleared = Math.Max(Profile.HighestStageCleared, Battle.StageIndex);
+            return cleared >= def.ReqStage && GetCurrency(CurrencyType.Jade) >= def.JadeCost;
+        }
+
+        public bool TryClaimMilestonePack(int idx)
+        {
+            if (!CanClaimMilestonePack(idx)) return false;
+            var def = MilestonePacks[idx];
+            if (def.JadeCost > 0 && !SpendCurrency(CurrencyType.Jade, def.JadeCost)) return false;
+
+            Profile.ClaimedMilestonePackMask |= (1 << idx);
+            AddCurrency(def.Reward1, def.Amount1);
+            AddCurrency(def.Reward2, def.Amount2);
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool IsDailyFreeGiftClaimed(int idx) => (Profile.DailyFreeShopClaimedMask & (1 << idx)) != 0;
+
+        public bool TryClaimDailyFreeGift(int idx)
+        {
+            if (idx < 0 || idx >= DailyFreeGifts.Length) return false;
+            if (IsDailyFreeGiftClaimed(idx)) return false;
+            var def = DailyFreeGifts[idx];
+            Profile.DailyFreeShopClaimedMask |= (1 << idx);
+            if (def.RequireAd) RecordAdWatched("shop_daily_gift_" + idx);
+            AddCurrency(def.Reward, def.Amount);
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        // ==================== 6. 关卡首领挑战预览（对标《无尽宝藏》顶部 Boss 弹窗！） ====================
+
+        public void GetStageBossPreview(out string bossName, out int recommendPower, out int rewardSoul, out int rewardJade)
+        {
+            int st = Math.Max(1, Battle.StageIndex);
+            string[] titles = { "炎魔牛王", "黑煞虎尊", "幽冥骨皇", "赤焰魔君" };
+            bossName = $"{titles[(st - 1) % titles.Length]} · Lv.{st * 5}";
+            recommendPower = (int)Math.Round(1800 * Math.Pow(1.34, st - 1));
+            rewardSoul = 40 + st * 10;
+            rewardJade = 30 + st * 12;
+        }
+
+        // ==================== 7. 仙盟（公会 Guild）完整养成与交互系统 ====================
+
+        public static readonly string[] GuildTechNames = { "盟威 · 斩锋", "盟佑 · 护体", "盟锋 · 破绽", "盟运 · 炉火" };
+        public static readonly string[] GuildTechDescs = { "每级全员攻击 +4%", "每级全员气血 +4%", "每级暴击率 +1.2%", "每级炼炉高品运 +3%" };
+
+        public static readonly (string Name, CurrencyType Cur, int Amt, int Cost, int Limit)[] GuildShopOffers =
+        {
+            ("魂晶匣 ×15",     CurrencyType.SoulStone,    15, 60,  3),
+            ("心法残卷 ×12",   CurrencyType.TalentScroll, 12, 80,  3),
+            ("唤灵仙符 ×2",    CurrencyType.SummonTicket,  2, 120, 2),
+            ("强化精铁 ×10",   CurrencyType.EnhanceStone, 10, 75,  3),
+        };
+
+        public int GetGuildExpNeed() => 120 + (Profile.GuildLevel - 1) * 90;
+        public int GetGuildTechCost(int idx) => 50 + Profile.GuildTechLevels[Math.Clamp(idx, 0, 3)] * 35;
+
+        public bool TryGuildDonate(int mode, out int contribGain)
+        {
+            contribGain = 0;
+            if (Profile.DailyGuildDonateLeft <= 0) return false;
+            int expGain;
+            if (mode == 0)
+            {
+                contribGain = 60;
+                expGain = 45;
+            }
+            else if (mode == 1)
+            {
+                if (!SpendCurrency(CurrencyType.Gold, 200)) return false;
+                contribGain = 100;
+                expGain = 80;
+            }
+            else
+            {
+                if (!SpendCurrency(CurrencyType.Jade, 50)) return false;
+                contribGain = 220;
+                expGain = 180;
+            }
+
+            Profile.DailyGuildDonateLeft--;
+            Profile.GuildContrib += contribGain;
+            Profile.GuildExp += expGain;
+            while (Profile.GuildExp >= GetGuildExpNeed())
+            {
+                Profile.GuildExp -= GetGuildExpNeed();
+                Profile.GuildLevel++;
+                PushLog($"【{Profile.GuildName}】晋升至 Lv.{Profile.GuildLevel}，仙盟气运大涨！");
+            }
+            PushLog($"仙盟捐献成功，获仙盟贡献 +{contribGain}！");
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool TryUpgradeGuildTech(int techIdx)
+        {
+            if (techIdx < 0 || techIdx >= 4) return false;
+            int lv = Profile.GuildTechLevels[techIdx];
+            if (lv >= 20) return false;
+            int cost = GetGuildTechCost(techIdx);
+            if (Profile.GuildContrib < cost) return false;
+
+            Profile.GuildContrib -= cost;
+            Profile.GuildTechLevels[techIdx] = lv + 1;
+            Battle.ForgeLuckBoost = Math.Clamp(Profile.GuildTechLevels[3], 0, 20) * 0.03f;
+            Battle.RecalcStats(false);
+            CheckPowerChange();
+            PushLog($"仙盟科技【{GuildTechNames[techIdx]}】升至 Lv.{lv + 1}！");
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool TryChallengeGuildBoss(out int dmgDealt, out int contribGain, out int soulGain)
+        {
+            dmgDealt = 0;
+            contribGain = 0;
+            soulGain = 0;
+            if (Profile.DailyGuildBossLeft <= 0) return false;
+
+            Profile.DailyGuildBossLeft--;
+            dmgDealt = Math.Max(3500, Battle.Stats.TotalPower * 3 + _metaRng.Next(400, 1600));
+            contribGain = 90 + Profile.GuildLevel * 20;
+            soulGain = 12 + Profile.GuildLevel * 3;
+            int dustGain = 140 + Profile.GuildLevel * 30;
+
+            Profile.GuildContrib += contribGain;
+            AddCurrency(CurrencyType.SoulStone, soulGain);
+            AddCurrency(CurrencyType.ArcaneDust, dustGain);
+            PushLog($"讨伐仙盟魔尊造成 {dmgDealt:N0} 伤害！获魂晶+{soulGain} 盟贡+{contribGain}");
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool TryBuyGuildShopOffer(int idx)
+        {
+            if (idx < 0 || idx >= GuildShopOffers.Length) return false;
+            var of = GuildShopOffers[idx];
+            if (Profile.DailyGuildShopBought[idx] >= of.Limit) return false;
+            if (Profile.GuildContrib < of.Cost) return false;
+
+            Profile.GuildContrib -= of.Cost;
+            Profile.DailyGuildShopBought[idx]++;
+            AddCurrency(of.Cur, of.Amt);
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        // ==================== 8. 演武场（竞技场 Arena）完整段位/对手/荣誉体系 ====================
+
+        public struct ArenaRivalDef
+        {
+            public string Name;
+            public string Title;
+            public int Power;
+            public int Rank;
+            public int RewardHonor;
+            public int RewardScore;
+        }
+
+        public static readonly (string Name, CurrencyType Cur, int Amt, int HonorCost, int Limit)[] ArenaShopOffers =
+        {
+            ("魂晶袋 ×12",     CurrencyType.SoulStone,    12, 50,  3),
+            ("红晶灵尘 ×280",  CurrencyType.ArcaneDust,  280, 60,  3),
+            ("唤灵仙符 ×2",    CurrencyType.SummonTicket,  2, 110, 2),
+            ("心法残卷 ×10",   CurrencyType.TalentScroll, 10, 70,  3),
+        };
+
+        public string GetArenaTierName()
+        {
+            int s = Profile.ArenaScore;
+            if (s >= 2200) return "无双剑圣";
+            if (s >= 1700) return "紫霄剑尊";
+            if (s >= 1350) return "黄金宗师";
+            if (s >= 1120) return "白银剑侠";
+            return "青铜剑徒";
+        }
+
+        public ArenaRivalDef[] GetArenaRivals()
+        {
+            int myPwr = Math.Max(1200, Battle.Stats.TotalPower);
+            int myRank = Math.Max(4, Profile.ArenaRank);
+            return new[]
+            {
+                new ArenaRivalDef { Name = "青竹刀客", Title = "炼气中期", Power = (int)(myPwr * 0.82f), Rank = Math.Max(1, myRank - 4),  RewardHonor = 45, RewardScore = 24 },
+                new ArenaRivalDef { Name = "赤炎剑豪", Title = "筑基初阶", Power = (int)(myPwr * 1.02f), Rank = Math.Max(1, myRank - 11), RewardHonor = 70, RewardScore = 42 },
+                new ArenaRivalDef { Name = "玄冥散人", Title = "金丹圆满", Power = (int)(myPwr * 1.24f), Rank = Math.Max(1, myRank - 22), RewardHonor = 105, RewardScore = 68 },
+            };
+        }
+
+        public bool TryChallengeArenaRival(int rivalIdx, out bool victory, out int scoreGain, out int honorGain)
+        {
+            victory = false;
+            scoreGain = 0;
+            honorGain = 0;
+            if (rivalIdx < 0 || rivalIdx >= 3) return false;
+            if (Profile.DailyDungeonLeft[3] <= 0) return false;
+
+            var rivals = GetArenaRivals();
+            var r = rivals[rivalIdx];
+            Profile.DailyDungeonLeft[3]--;
+
+            int myPwr = Battle.Stats.TotalPower;
+            // 战力相近允许武学暴击翻盘，保证爽快与策略感
+            float winProb = Math.Clamp(0.55f + (myPwr - r.Power) / (float)Math.Max(1, r.Power) * 1.6f, 0.22f, 0.98f);
+            victory = myPwr >= r.Power || _metaRng.NextDouble() < winProb;
+
+            if (victory)
+            {
+                scoreGain = r.RewardScore;
+                honorGain = r.RewardHonor;
+                Profile.ArenaScore += scoreGain;
+                Profile.ArenaRank = Math.Max(1, Math.Min(Profile.ArenaRank - 1, r.Rank));
+                Profile.ArenaHonor += honorGain;
+                AddCurrency(CurrencyType.Jade, 25);
+                AddCurrency(CurrencyType.SoulStone, 5);
+                PushLog($"演武场击败【{r.Name}】！排名跃升至第 {Profile.ArenaRank} 名，获荣誉+{honorGain}");
+            }
+            else
+            {
+                honorGain = 20;
+                Profile.ArenaHonor += honorGain;
+                PushLog($"演武场惜败【{r.Name}】，获励志演武荣誉 +20");
+            }
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public bool TryBuyArenaShopOffer(int idx)
+        {
+            if (idx < 0 || idx >= ArenaShopOffers.Length) return false;
+            var of = ArenaShopOffers[idx];
+            if (Profile.DailyArenaShopBought[idx] >= of.Limit) return false;
+            if (Profile.ArenaHonor < of.HonorCost) return false;
+
+            Profile.ArenaHonor -= of.HonorCost;
+            Profile.DailyArenaShopBought[idx]++;
+            AddCurrency(of.Cur, of.Amt);
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        // ==================== 9. 装备词缀洗炼（对标《无尽宝藏》词缀洗炼·专属神装） ====================
+
+        public int GetReforgeDustCost(EquipItem item, int lockMask)
+        {
+            if (item == null) return 0;
+            int locked = CountSetBits(lockMask);
+            int baseDust = 30 + (int)item.Rarity * 20;
+            return baseDust + locked * 35;
+        }
+
+        public int GetReforgeJadeLockCost(int lockMask)
+        {
+            int locked = CountSetBits(lockMask);
+            return locked * 20;
+        }
+
+        public bool TryReforgeEquipAffixes(EquipSlot slot, int lockMask, bool useFreeOrAd, out string summary)
+        {
+            summary = "";
+            var item = Battle.Equipped[(int)slot];
+            if (item == null) { summary = "该部位暂未穿戴装备"; return false; }
+            if (item.Rarity < Rarity.Uncommon) { summary = "普通白装无法洗炼词缀"; return false; }
+
+            int lockCount = CountSetBits(lockMask);
+            int totalAffix = item.Affixes != null ? item.Affixes.Count : 0;
+            if (totalAffix > 0 && lockCount >= totalAffix)
+            {
+                summary = "请至少保留 1 条未锁定词缀再洗炼";
+                return false;
+            }
+
+            int jadeLockCost = GetReforgeJadeLockCost(lockMask);
+            int dustCost = GetReforgeDustCost(item, lockMask);
+
+            if (jadeLockCost > 0 && GetCurrency(CurrencyType.Jade) < jadeLockCost)
+            {
+                summary = $"锁词条需 {jadeLockCost} 灵玉";
+                return false;
+            }
+
+            if (useFreeOrAd)
+            {
+                if (Profile.DailyFreeReforgeLeft > 0)
+                    Profile.DailyFreeReforgeLeft--;
+                else
+                    RecordAdWatched("equip_reforge");
+            }
+            else
+            {
+                if (GetCurrency(CurrencyType.ArcaneDust) < dustCost)
+                {
+                    summary = $"灵尘不足（需 {dustCost} 红晶灵尘）";
+                    return false;
+                }
+                SpendCurrency(CurrencyType.ArcaneDust, dustCost);
+            }
+
+            if (jadeLockCost > 0)
+                SpendCurrency(CurrencyType.Jade, jadeLockCost);
+
+            int pBefore = Battle.Stats.TotalPower;
+            if (!Battle.RerollEquipAffixes(item, lockMask))
+            {
+                summary = "洗炼未生效";
+                return false;
+            }
+
+            Profile.TotalReforges++;
+            CheckPowerChange();
+            int delta = Battle.Stats.TotalPower - pBefore;
+            summary = delta >= 0 ? $"洗炼成功！战力 +{delta}" : $"洗炼完成（战力 {delta}）";
+            PushLog($"【{item.Name}】词缀洗炼完成，{summary}");
+            SaveDirty = true;
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
+        public void GetActiveSetCounts(out int canglan, out int chiyan, out int xuanjia)
+        {
+            canglan = chiyan = xuanjia = 0;
+            for (int i = 0; i < Battle.Equipped.Length; i++)
+            {
+                var eq = Battle.Equipped[i];
+                if (eq == null) continue;
+                if (eq.SetId == EquipSetId.CanglanWind) canglan++;
+                else if (eq.SetId == EquipSetId.ChiyanBurst) chiyan++;
+                else if (eq.SetId == EquipSetId.XuanjiaGuard) xuanjia++;
+            }
+        }
+
+        // ==================== 10. 江湖密令兑换码系统（对标《无尽宝藏》开服礼包码） ====================
+
+        public struct GiftCodeDef
+        {
+            public string Code;
+            public string Title;
+            public CurrencyType Cur1;
+            public int Amt1;
+            public CurrencyType Cur2;
+            public int Amt2;
+        }
+
+        public static readonly GiftCodeDef[] GiftCodes =
+        {
+            new GiftCodeDef { Code = "MOHUO666",    Title = "墨火初入江湖礼", Cur1 = CurrencyType.SoulStone,    Amt1 = 25,  Cur2 = CurrencyType.Jade,         Amt2 = 120 },
+            new GiftCodeDef { Code = "MOHUO888",    Title = "问剑淬炉灵尘礼", Cur1 = CurrencyType.ArcaneDust,   Amt1 = 360, Cur2 = CurrencyType.EnhanceStone, Amt2 = 12  },
+            new GiftCodeDef { Code = "WENJIAN2026", Title = "剑灵唤魂仙符礼", Cur1 = CurrencyType.SummonTicket, Amt1 = 5,   Cur2 = CurrencyType.TalentScroll, Amt2 = 20  },
+            new GiftCodeDef { Code = "VIP666",      Title = "侠客尊享补给礼", Cur1 = CurrencyType.Gold,         Amt1 = 1800,Cur2 = CurrencyType.SpeedupTicket,Amt2 = 5   },
+        };
+
+        public bool IsGiftCodeRedeemed(int idx)
+        {
+            if (idx < 0 || idx >= GiftCodes.Length) return true;
+            return (Profile.RedeemedCodeMask & (1 << idx)) != 0;
+        }
+
+        public bool TryRedeemGiftCode(string rawCode, out string summary)
+        {
+            summary = "";
+            if (string.IsNullOrWhiteSpace(rawCode))
+            {
+                summary = "请输入江湖密令";
+                return false;
+            }
+            string norm = rawCode.Trim().ToUpperInvariant();
+            for (int i = 0; i < GiftCodes.Length; i++)
+            {
+                if (!string.Equals(GiftCodes[i].Code, norm, StringComparison.Ordinal)) continue;
+                if (IsGiftCodeRedeemed(i))
+                {
+                    summary = $"密令 {norm} 已领取过，无法重复兑换";
+                    return false;
+                }
+                Profile.RedeemedCodeMask |= (1 << i);
+                var def = GiftCodes[i];
+                AddCurrency(def.Cur1, def.Amt1);
+                AddCurrency(def.Cur2, def.Amt2);
+                summary = $"兑换【{def.Title}】成功！";
+                PushLog($"江湖密令 {norm} 生效：{summary}");
+                SaveDirty = true;
+                RedDots = RedDotCalculator.Evaluate(this);
+                return true;
+            }
+            summary = $"无效密令：{norm}";
+            return false;
+        }
+
+        public void SetAudioMuted(bool muted)
+        {
+            Profile.AudioMuted = muted;
+            SaveDirty = true;
+        }
+
+        static int CountSetBits(int mask)
+        {
+            int c = 0;
+            while (mask != 0) { c += mask & 1; mask >>= 1; }
+            return c;
+        }
+    }
+}

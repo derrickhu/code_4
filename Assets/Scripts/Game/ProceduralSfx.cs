@@ -14,6 +14,13 @@ namespace ShadowForge
         public static ProceduralSfx I { get; private set; }
         public bool Muted { get; set; }
 
+        public void SetMuted(bool muted)
+        {
+            Muted = muted;
+            if (_bgmSrc != null) _bgmSrc.mute = muted;
+            AudioListener.volume = muted ? 0f : 1f;
+        }
+
         AudioSource _src;
         AudioSource _bgmSrc;
         readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>();

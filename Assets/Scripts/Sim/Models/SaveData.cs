@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+
+namespace ShadowForge.Sim
+{
+    /// <summary>
+    /// 版本化根存档数据（严格遵守 Unity JsonUtility 序列化规则：仅使用 public 字段、定长数组与 List，零 Dictionary）。
+    /// 支持本地原子存盘、版本号迁移以及后续 CloudBase 云存档双向冲突合并。
+    /// </summary>
+    [Serializable]
+    public sealed class SaveData
+    {
+        public const int CurrentVersion = 2;
+
+        public int Version = CurrentVersion;
+        public long CreatedUtcSec;
+        public long LastSaveUtcSec;
+        public int LastDailyResetDay; // UTC+8 自然日序号 (YYYYMMDD)
+
+        // 1. 关卡与成长核心进度
+        public int StageIndex = 1;
+        public int WaveInStage = 0;
+        public int HighestStageCleared = 0;
+        public int HeroLevel = 1;
+        public int HeroExp = 0;
+        public int RealmLevel = 0;      // 0..23（凡胎初阶 -> 剑仙圆满）
+        public int HighestPower = 0;
+
+        // 2. 9 种货币背包（按 CurrencyType 枚举索引）
+        public int[] Currencies = new int[9];
+
+        // 3. 装备与槽位强化（12 槽位强化等级 100% 换装继承）
+        public EquipItem[] Equipped = new EquipItem[12];
+        public int[] SlotEnhanceLevels = new int[12];
+
+        // 4. 八卦炼魂炉状态（含 20 级炉阶与防非酋双保底计数）
+        public int ForgeLevel = 1;
+        public long ForgeUpgradeFinishUtcSec = 0; // >0 表示正在升级倒计时中
+        public int ForgeEpicPity = 0;
+        public int ForgeLegPity = 0;
+
+        // 5. 武学心法、技能符文与 3 套流派预设（全部 100% JsonUtility 友好扁平数组）
+        public int ActiveSpecIndex = 0; // 0=狂刃 1=墨风 2=霸体
+        public int ActivePresetIndex = 0; // 0..2
+        public int[] SkillLevels = new int[] { 1, 1, 1, 1, 1 };
+        public int[] SkillRunes = new int[] { 0, 0, 0, 0, 0 };
+        public int[] RuneLevels = new int[] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }; // 5技能×3符文各自等级
+        public int[] RuneShards = new int[15];
+        public int EngravingPityCounter = 0;
+        public int DailyFreeEngravingLeft = 2;
+        public bool SkipEngravingAnim = false;
+        public int[] BlessingPoints = new int[8]; // 经脉赐福 8 大属性加点
+        public int[] TalentNodeLevels = new int[36]; // 3系 × 12节点
+        public int[] PresetSpecs = new int[] { 0, 1, 2 };
+        public int[] PresetRunes = new int[15]; // 3预设 × 5技能符文
+
+        // 6. 剑灵拥有、等级、升星碎片与上阵（2 槽）
+        public int[] EquippedSpiritIds = new int[] { -1, -1 };
+        public List<int> OwnedSpiritIds = new List<int>();
+        public List<int> OwnedSpiritStars = new List<int>();
+        public List<int> OwnedSpiritShards = new List<int>();
+        public List<int> OwnedSpiritLevels = new List<int>();
+        public int SpiritPityCounter = 0;
+        public int SpiritOrangePity = 0;
+
+        // 6.5 灵脉洞穴：探矿、6槽打磨队列与5座共鸣灵阵
+        public int CavernStamina = 30;
+        public int DailyCavernRefillLeft = 3;
+        public int CavernLevel = 1;
+        public int CavernExp = 0;
+        public int PolishLevel = 1;
+        public int PolishExp = 0;
+        public int[] CrystalQueueRarity = new int[6];   // 0=空 1..5=蓝/紫/橙/红/古
+        public int[] CrystalQueueProgress = new int[6]; // 0..40 打磨进度
+        public int[] ResonatedCrystalTier = new int[5]; // 5座灵阵槽已共鸣灵晶品阶
+        public int[] ResonatedCrystalPower = new int[5];// 5座灵阵槽已共鸣战力值
+        public bool SkipCavernAnim = false;
+
+        // 7. 主线任务链、功能解锁与统计
+        public int CurrentQuestIndex = 0;
+        public int CurrentQuestProgress = 0;
+        public int UnlockedFeatureMask = 0; // bitmask of FeatureId
+        public int TotalKills = 0;
+        public int TotalDrops = 0;
+        public int TotalSalvages = 0;
+        public int TotalCrafts = 0;
+        public int TotalEnhances = 0;
+
+        // 8. 宗门图鉴、签到、7 日目标、成就、副本每日次数与坊市状态
+        public List<string> UnlockedCodexKeys = new List<string>();
+        public int SignInDaysClaimed = 0;
+        public bool SignedInToday = false;
+        public int ClaimedAchievementMask = 0;
+        public int ClaimedSevenDayMask = 0;
+        public int[] DailyDungeonLeft = new int[] { 2, 2, 0, 5 }; // 灵尘矿/妖王悬赏/无尽剑塔(无限)/演武场
+        public int EndlessTowerFloor = 0;
+        public int DailyShopRefreshLeft = 2;
+        public int[] DailyShopBought = new int[6];
+        public int ClaimedMilestonePackMask = 0;
+        public int DailyFreeShopClaimedMask = 0;
+
+        // 9. 仙盟（公会）与演武场（竞技场）深度成长数据（对齐《无尽宝藏》全系统！）
+        public string GuildName = "墨火仙盟";
+        public int GuildLevel = 1;
+        public int GuildExp = 0;
+        public int GuildContrib = 160;
+        public int DailyGuildDonateLeft = 3;
+        public int DailyGuildBossLeft = 2;
+        public int[] GuildTechLevels = new int[4];       // 0盟威攻击 1盟佑气血 2盟锋暴击 3盟运爆率
+        public int[] DailyGuildShopBought = new int[4];
+
+        public int ArenaScore = 1000;
+        public int ArenaRank = 188;
+        public int ArenaHonor = 120;
+        public int[] DailyArenaShopBought = new int[4];
+
+        // 10. 自动挂机设置、洗炼与兑换码统计、音效与全 IAA 累计特权
+        public AutoBattleSettings AutoSettings = new AutoBattleSettings();
+        public int TotalAdWatches = 0;
+        public long SpeedPrivilegeUntilUtcSec = 0;
+        public int TotalReforges = 0;
+        public int DailyFreeReforgeLeft = 2;
+        public int RedeemedCodeMask = 0;
+        public bool AudioMuted = false;
+
+        public static SaveData CreateFresh(long nowUtcSec, int dayKey)
+        {
+            var s = new SaveData
+            {
+                Version = CurrentVersion,
+                CreatedUtcSec = nowUtcSec,
+                LastSaveUtcSec = nowUtcSec,
+                LastDailyResetDay = dayKey,
+                StageIndex = 1,
+                WaveInStage = 0,
+                HeroLevel = 1,
+                ForgeLevel = 1
+            };
+            // 开局赠送 30 枚魂晶与 180 铜钱，确保新手开局即可在底栏中央痛快连点【魂晶】爆装！
+            s.Currencies[(int)CurrencyType.Gold] = 180;
+            s.Currencies[(int)CurrencyType.ArcaneDust] = 60;
+            s.Currencies[(int)CurrencyType.SoulStone] = 30;
+            s.Currencies[(int)CurrencyType.Jade] = 80;
+            s.Currencies[(int)CurrencyType.SpeedupTicket] = 3;
+            return s;
+        }
+
+        public void EnsureArrayIntegrity()
+        {
+            if (Currencies == null || Currencies.Length < 9)
+            {
+                var next = new int[9];
+                if (Currencies != null) Array.Copy(Currencies, next, Math.Min(Currencies.Length, 9));
+                Currencies = next;
+            }
+            if (Equipped == null || Equipped.Length != 12)
+            {
+                var next = new EquipItem[12];
+                if (Equipped != null) Array.Copy(Equipped, next, Math.Min(Equipped.Length, 12));
+                Equipped = next;
+            }
+            if (SlotEnhanceLevels == null || SlotEnhanceLevels.Length != 12)
+            {
+                var next = new int[12];
+                if (SlotEnhanceLevels != null) Array.Copy(SlotEnhanceLevels, next, Math.Min(SlotEnhanceLevels.Length, 12));
+                SlotEnhanceLevels = next;
+            }
+            if (SkillLevels == null || SkillLevels.Length != 5) SkillLevels = new int[] { 1, 1, 1, 1, 1 };
+            if (SkillRunes == null || SkillRunes.Length != 5) SkillRunes = new int[] { 0, 0, 0, 0, 0 };
+            if (RuneLevels == null || RuneLevels.Length != 15)
+            {
+                RuneLevels = new int[15];
+                for (int i = 0; i < 15; i++) RuneLevels[i] = 1;
+            }
+            if (RuneShards == null || RuneShards.Length != 15) RuneShards = new int[15];
+            if (BlessingPoints == null || BlessingPoints.Length != 8) BlessingPoints = new int[8];
+            if (TalentNodeLevels == null || TalentNodeLevels.Length != 36) TalentNodeLevels = new int[36];
+            if (PresetSpecs == null || PresetSpecs.Length != 3) PresetSpecs = new int[] { 0, 1, 2 };
+            if (PresetRunes == null || PresetRunes.Length != 15) PresetRunes = new int[15];
+            if (EquippedSpiritIds == null || EquippedSpiritIds.Length != 2) EquippedSpiritIds = new int[] { -1, -1 };
+            if (DailyDungeonLeft == null || DailyDungeonLeft.Length != 4) DailyDungeonLeft = new int[] { 2, 2, 0, 5 };
+            if (DailyShopBought == null || DailyShopBought.Length != 6) DailyShopBought = new int[6];
+            if (OwnedSpiritIds == null) OwnedSpiritIds = new List<int>();
+            if (OwnedSpiritStars == null) OwnedSpiritStars = new List<int>();
+            if (OwnedSpiritShards == null) OwnedSpiritShards = new List<int>();
+            if (OwnedSpiritLevels == null) OwnedSpiritLevels = new List<int>();
+            while (OwnedSpiritStars.Count < OwnedSpiritIds.Count) OwnedSpiritStars.Add(1);
+            while (OwnedSpiritShards.Count < OwnedSpiritIds.Count) OwnedSpiritShards.Add(0);
+            while (OwnedSpiritLevels.Count < OwnedSpiritIds.Count) OwnedSpiritLevels.Add(1);
+            if (CrystalQueueRarity == null || CrystalQueueRarity.Length != 6) CrystalQueueRarity = new int[6];
+            if (CrystalQueueProgress == null || CrystalQueueProgress.Length != 6) CrystalQueueProgress = new int[6];
+            if (ResonatedCrystalTier == null || ResonatedCrystalTier.Length != 5) ResonatedCrystalTier = new int[5];
+            if (ResonatedCrystalPower == null || ResonatedCrystalPower.Length != 5) ResonatedCrystalPower = new int[5];
+            if (CavernLevel < 1) CavernLevel = 1;
+            if (PolishLevel < 1) PolishLevel = 1;
+            if (UnlockedCodexKeys == null) UnlockedCodexKeys = new List<string>();
+            if (string.IsNullOrEmpty(GuildName) || GuildName == "墨剑仙盟") GuildName = "墨火仙盟";
+            if (GuildLevel < 1) GuildLevel = 1;
+            if (GuildTechLevels == null || GuildTechLevels.Length != 4) GuildTechLevels = new int[4];
+            if (DailyGuildShopBought == null || DailyGuildShopBought.Length != 4) DailyGuildShopBought = new int[4];
+            if (DailyArenaShopBought == null || DailyArenaShopBought.Length != 4) DailyArenaShopBought = new int[4];
+            if (ArenaRank <= 0) ArenaRank = 188;
+            if (ArenaScore <= 0) ArenaScore = 1000;
+            if (AutoSettings == null) AutoSettings = new AutoBattleSettings();
+            if (AutoSettings.SoulCrystalMultiplier < 1 || AutoSettings.SoulCrystalMultiplier > 3)
+                AutoSettings.SoulCrystalMultiplier = 1;
+        }
+    }
+}

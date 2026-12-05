@@ -1,0 +1,320 @@
+using System;
+using ShadowForge.Sim;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace ShadowForge.UI
+{
+    public enum UiBtnStyle
+    {
+        Gold = 0,     // 亮金主行动钮（穿戴/替换/提升/挑战/开启自动）— 深墨字
+        Jade = 1,     // 翠玉辅助钮（分解/减少时间/单抽/扫荡）— 亮白墨边字
+        Crimson = 2,  // 朱砂高阶行动钮（十连/渡劫/进本/激励视频）— 鎏金墨边字
+        Stone = 3     // 古石沉稳钮（已启用/未达成/次要操作）— 深墨或浅米字
+    }
+
+    /// <summary>商业级漫画弹性按压反馈（按下顺滑微缩 0.93x，松手弹性回弹 1.0x）。</summary>
+    public sealed class UiPressScale : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+    {
+        Vector3 _baseScale = Vector3.one;
+        float _target = 1f;
+        float _cur = 1f;
+        bool _inited;
+
+        void Awake()
+        {
+            _baseScale = transform.localScale;
+            _inited = true;
+        }
+
+        public void OnPointerDown(PointerEventData eventData) => _target = 0.93f;
+        public void OnPointerUp(PointerEventData eventData) => _target = 1f;
+        public void OnPointerExit(PointerEventData eventData) => _target = 1f;
+
+        void Update()
+        {
+            if (!_inited) return;
+            if (Mathf.Abs(_cur - _target) < 0.002f) return;
+            _cur = Mathf.Lerp(_cur, _target, Mathf.Clamp01(Time.unscaledDeltaTime * 24f));
+            transform.localScale = _baseScale * _cur;
+        }
+    }
+
+    /// <summary>
+    /// 集中式商业 UI Design Token 与组件工厂（100% 对标《无尽宝藏》1_20mb.mp4 顶级上线质感 × 东方水墨武侠灵魂）：
+    /// - 全面替换平庸圆角纯色块为手绘宣纸羊皮卷、古木标题牌、雕刻石砖分隔条、切痕粗墨漫画按钮、真实滑动开关；
+    /// - 全工程最小字号 ≥ 18px，8 向粗墨描边 + 微投影保证在任何水墨明暗背景下锐利清晰。
+    /// </summary>
+    public static class UiTokens
+    {
+        public const int FontMin = 18;
+        public const int FontBody = 21;
+        public const int FontButton = 24;
+        public const int FontTitle = 28;
+        public const int FontHero = 34;
+
+        public const float DrawerHeight = 646f; // 覆盖下半屏装备与任务带，严守上半屏 55%+ 战斗实时视野！
+        public const float NavBarHeight = 148f;
+
+        public static readonly Color InkDark = ArtLib.Hex("201711");
+        public static readonly Color InkPanel = ArtLib.Hex("2B2018");
+        public static readonly Color InkCard = ArtLib.Hex("3E3025");
+        public static readonly Color PaperLight = ArtLib.Hex("F2E8D2");
+        public static readonly Color PaperWarm = ArtLib.Hex("E3D5B8");
+        public static readonly Color PaperMuted = ArtLib.Hex("C7B596");
+        public static readonly Color GoldTrim = ArtLib.Hex("DCA842");
+        public static readonly Color GoldText = ArtLib.Hex("FFE68C");
+        public static readonly Color CrimsonBtn = ArtLib.Hex("B82C2A");
+        public static readonly Color JadeGreen = ArtLib.Hex("2F8F64");
+        public static readonly Color CyanAccent = ArtLib.Hex("2AD4F2");
+        public static readonly Color RedDot = ArtLib.Hex("F02E2E");
+        public static readonly Color TextDark = ArtLib.Hex("241A13");
+        public static readonly Color TextLight = ArtLib.Hex("FFF9EC");
+        public static readonly Color TextSub = ArtLib.Hex("6D5B47");
+
+        // 7 阶装备条色（严格匹配 1_20mb.mp4 世界之树爆率条高辨识度色带）
+        public static readonly Color[] RarityBarColors =
+        {
+            ArtLib.Hex("8C8A84"), // 普通 灰
+            ArtLib.Hex("4D9E56"), // 精良 绿
+            ArtLib.Hex("2C78C4"), // 稀有 蓝
+            ArtLib.Hex("8C48C8"), // 史诗 紫
+            ArtLib.Hex("DE881C"), // 传说 橙
+            ArtLib.Hex("CC3030"), // 神话 红
+            ArtLib.Hex("D4AC2E"), // 太古 暗金
+        };
+
+        // 7 阶装备格通透发光水彩晕色（配合中心高光 ui_slot_equipped，清透亮丽绝不发灰脏闷！）
+        public static readonly Color[] RaritySlotColors =
+        {
+            ArtLib.Hex("D6CCB8"), // 普通 暖象牙石
+            ArtLib.Hex("7FD88A"), // 精良 透翠青玉
+            ArtLib.Hex("6BB9F6"), // 稀有 沧澜天蓝
+            ArtLib.Hex("BE84F5"), // 史诗 紫霄流光
+            ArtLib.Hex("F7AD45"), // 传说 鎏金琥珀
+            ArtLib.Hex("F06868"), // 神话 朱砂赤焰
+            ArtLib.Hex("FAD85A"), // 太古 帝王辉金
+        };
+
+        // 7 阶装备名称在羊皮纸上的高可读深墨色
+        public static readonly Color[] RarityTextOnPaper =
+        {
+            ArtLib.Hex("4D453B"),
+            ArtLib.Hex("1F7A3A"),
+            ArtLib.Hex("1F5EA8"),
+            ArtLib.Hex("7332A8"),
+            ArtLib.Hex("C4620E"),
+            ArtLib.Hex("B81F26"),
+            ArtLib.Hex("A67608"),
+        };
+
+        public static Sprite UiSprite(string key, Sprite fallback = null)
+        {
+            return ArtLib.LoadUi(key) ?? fallback ?? ArtLib.RoundedBox;
+        }
+
+        public static RectTransform MakeRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = new Vector2((anchorMin.x + anchorMax.x) * 0.5f, (anchorMin.y + anchorMax.y) * 0.5f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = sizeDelta;
+            return rt;
+        }
+
+        public static RectTransform MakeStretch(string name, Transform parent, float left = 0f, float bottom = 0f, float right = 0f, float top = 0f)
+        {
+            var rt = MakeRect(name, parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            rt.offsetMin = new Vector2(left, bottom);
+            rt.offsetMax = new Vector2(-right, -top);
+            return rt;
+        }
+
+        public static Image AddImage(RectTransform rt, Sprite sprite, Color col, bool raycast = false, Image.Type? forceType = null)
+        {
+            var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = sprite;
+            img.color = col;
+            img.raycastTarget = raycast;
+            if (forceType.HasValue)
+                img.type = forceType.Value;
+            else if (sprite != null && sprite.border.sqrMagnitude > 0.01f)
+                img.type = Image.Type.Sliced;
+            return img;
+        }
+
+        public static Image AddIcon(RectTransform parent, string name, Sprite sp, Vector2 anchor, Vector2 pos, Vector2 size, Color? tint = null)
+        {
+            var rt = MakeRect(name, parent, anchor, anchor, pos, size);
+            var img = AddImage(rt, sp, tint ?? Color.white, false, Image.Type.Simple);
+            img.preserveAspect = true;
+            return img;
+        }
+
+        /// <summary>商业级锐利焦墨描边 + 轻投影（按字号精准分级，彻底告别小字糊成黑团！）。</summary>
+        public static void AddCrispOutline(GameObject go, Color col, float dist = 1.6f, bool withDropShadow = true)
+        {
+            var ol1 = go.AddComponent<Outline>();
+            ol1.effectColor = col;
+            ol1.effectDistance = new Vector2(dist, -dist);
+            if (dist >= 1.85f)
+            {
+                var ol2 = go.AddComponent<Outline>();
+                ol2.effectColor = col;
+                ol2.effectDistance = new Vector2(0f, dist);
+            }
+            if (withDropShadow)
+            {
+                var sh = go.AddComponent<Shadow>();
+                sh.effectColor = new Color(col.r, col.g, col.b, col.a * 0.42f);
+                sh.effectDistance = new Vector2(0f, -dist * 1.25f);
+            }
+        }
+
+        public static Text AddText(RectTransform rt, string content, int fontSize, Color col,
+            TextAnchor align = TextAnchor.MiddleCenter, bool outline = false, bool heavy = false, bool useNumberFont = false)
+        {
+            // uGUI 单节点不允许同时挂载 Image 与 Text（Graphic 互斥），若目标节点已有 Graphic 则自动挂载铺满子节点！
+            RectTransform targetRt = rt.GetComponent<Graphic>() != null ? MakeStretch("Label", rt) : rt;
+            var t = targetRt.gameObject.AddComponent<Text>();
+            t.font = useNumberFont ? ArtLib.FontNumber : (heavy ? ArtLib.FontHeavy : ArtLib.FontBold);
+            t.text = content;
+            t.fontSize = Mathf.Max(FontMin, fontSize);
+            t.color = col;
+            t.alignment = align;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            if (outline)
+            {
+                float d = fontSize >= 34 ? 2.15f : (fontSize >= 24 ? 1.45f : 1.15f);
+                AddCrispOutline(targetRt.gameObject, new Color(0.10f, 0.06f, 0.04f, 0.94f), d, true);
+            }
+            return t;
+        }
+
+        /// <summary>1_20mb.mp4 招牌手绘切痕厚墨漫画按钮（自带弹性按压缩放 + 规范配色）。</summary>
+        public static Button MakeComicButton(RectTransform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size,
+            string label, UiBtnStyle style, int fontSize = FontButton, Action onClick = null, bool interactable = true)
+        {
+            string spKey = style switch
+            {
+                UiBtnStyle.Gold => "ui_btn_gold",
+                UiBtnStyle.Jade => "ui_btn_jade",
+                UiBtnStyle.Crimson => "ui_btn_crimson",
+                _ => "ui_btn_stone"
+            };
+            Color txtCol = style == UiBtnStyle.Gold
+                ? TextDark
+                : (style == UiBtnStyle.Crimson ? GoldText : TextLight);
+            bool outline = style != UiBtnStyle.Gold;
+
+            var rt = MakeRect(name, parent, anchor, anchor, pos, size);
+            var img = AddImage(rt, UiSprite(spKey), interactable ? Color.white : new Color(0.76f, 0.72f, 0.66f, 0.96f), true);
+            img.type = Image.Type.Sliced;
+
+            var lblRt = MakeStretch("Label", rt, 10f, 4f, 10f, 6f);
+            var txt = AddText(lblRt, label, fontSize, interactable ? txtCol : new Color(0.90f, 0.86f, 0.78f, 0.92f),
+                TextAnchor.MiddleCenter, outline, true);
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.interactable = interactable;
+            rt.gameObject.AddComponent<UiPressScale>();
+            if (onClick != null) btn.onClick.AddListener(() => onClick());
+            return btn;
+        }
+
+        /// <summary>兼容旧签名的按钮构建器，自动映射到商业漫画切痕按钮！</summary>
+        public static Button MakeButton(RectTransform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size,
+            string label, Color bgColor, Color textColor, int fontSize = FontButton, Action onClick = null)
+        {
+            UiBtnStyle style = UiBtnStyle.Stone;
+            if (bgColor == CrimsonBtn) style = UiBtnStyle.Crimson;
+            else if (bgColor == JadeGreen) style = UiBtnStyle.Jade;
+            else if (bgColor == GoldTrim) style = UiBtnStyle.Gold;
+            return MakeComicButton(parent, name, anchor, pos, size, label, style, fontSize, onClick);
+        }
+
+        /// <summary>真实漫画粗墨滑动开关（对标 ref_00_00_43.png 自动战斗开关）。</summary>
+        public static Button MakeToggleSwitch(RectTransform parent, string name, Vector2 anchor, Vector2 pos, bool isOn, Action onToggle)
+        {
+            var rt = MakeRect(name, parent, anchor, anchor, pos, new Vector2(114f, 52f));
+            var track = AddImage(rt, UiSprite("ui_toggle_track"), isOn ? ArtLib.Hex("E5A424") : ArtLib.Hex("594A3D"), true);
+            track.type = Image.Type.Sliced;
+
+            var thumbRt = MakeRect("Thumb", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(isOn ? 28f : -28f, 0f), new Vector2(46f, 46f));
+            AddImage(thumbRt, UiSprite("ui_toggle_thumb"), Color.white, false, Image.Type.Simple).preserveAspect = true;
+
+            var btn = rt.gameObject.AddComponent<Button>();
+            rt.gameObject.AddComponent<UiPressScale>();
+            if (onToggle != null) btn.onClick.AddListener(() => onToggle());
+            return btn;
+        }
+
+        /// <summary>1_20mb.mp4 招牌朱红微斜手绘「×」关闭印章钮。</summary>
+        public static Button MakeCloseSeal(RectTransform parent, Vector2 anchor, Vector2 pos, float size, Action onClose)
+        {
+            var rt = MakeRect("CloseSeal", parent, anchor, anchor, pos, new Vector2(size, size));
+            var img = AddImage(rt, UiSprite("ui_close_x"), Color.white, true, Image.Type.Simple);
+            img.preserveAspect = true;
+            var btn = rt.gameObject.AddComponent<Button>();
+            rt.gameObject.AddComponent<UiPressScale>();
+            if (onClose != null) btn.onClick.AddListener(() => onClose());
+            return btn;
+        }
+
+        /// <summary>雕刻青石砖无缝横饰分隔条（Tiled 模式 1:1 像素重复，绝不拉伸变形！）。</summary>
+        public static Image MakeStoneTrim(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, float height = 22f)
+        {
+            var rt = MakeRect(name, parent, anchorMin, anchorMax, pos, new Vector2(0f, height));
+            var img = AddImage(rt, UiSprite("ui_stone_trim", ArtLib.WhiteRect), Color.white, false, Image.Type.Tiled);
+            img.pixelsPerUnitMultiplier = 1f;
+            return img;
+        }
+
+        /// <summary>商业级彩色亮芯描边徽章胶囊（外层 ui_bar_frame 保持纯白焦墨边 + 内层满亮染色 ui_bar_fill，绝不发黑变脏！）。</summary>
+        public static RectTransform MakeColoredPill(RectTransform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size,
+            Color fillColor, string label, int fontSize = 18)
+        {
+            var rt = MakeRect(name, parent, anchor, anchor, pos, size);
+            AddImage(rt, UiSprite("ui_bar_frame"), Color.white);
+            var fill = MakeStretch("Fill", rt, 3f, 3f, 3f, 3f);
+            AddImage(fill, UiSprite("ui_bar_fill", ArtLib.WhiteRect), fillColor, false, Image.Type.Simple);
+            AddText(rt, label, fontSize, Color.white, TextAnchor.MiddleCenter, true, true);
+            return rt;
+        }
+
+        /// <summary>商业级白金镶边光泽红点。</summary>
+        public static Image MakeRedDot(RectTransform parent, Vector2 offset, float size = 28f)
+        {
+            var rt = MakeRect("RedDot", parent, new Vector2(1f, 1f), new Vector2(1f, 1f), offset, new Vector2(size, size));
+            var img = AddImage(rt, UiSprite("ui_red_dot", ArtLib.CircleSoft), Color.white, false, Image.Type.Simple);
+            img.preserveAspect = true;
+            img.gameObject.SetActive(false);
+            return img;
+        }
+
+        /// <summary>各货币对应手绘图标资源键。</summary>
+        public static string CurrencyIconKey(CurrencyType c)
+        {
+            switch (c)
+            {
+                case CurrencyType.Jade: return "ic_jade";
+                case CurrencyType.Gold: return "ic_gold";
+                case CurrencyType.ArcaneDust: return "ic_dust";
+                case CurrencyType.SoulStone: return "ic_soul";
+                case CurrencyType.TalentScroll: return "ic_scroll";
+                case CurrencyType.EnhanceStone: return "ic_dust";
+                case CurrencyType.SpeedupTicket: return "ic_hourglass";
+                default: return "ic_soul";
+            }
+        }
+    }
+}

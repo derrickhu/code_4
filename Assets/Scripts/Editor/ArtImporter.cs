@@ -11,7 +11,7 @@ namespace ShadowForge.EditorTools
     /// </summary>
     public sealed class ArtImporter : AssetPostprocessor
     {
-        public override uint GetVersion() => 9;
+        public override uint GetVersion() => 13;
 
         void OnPreprocessTexture()
         {
@@ -27,7 +27,7 @@ namespace ShadowForge.EditorTools
             ti.textureCompression = TextureImporterCompression.Uncompressed;
             ti.maxTextureSize = 2048;
 
-            bool isTileBg = assetPath.Contains("/Bg/bg_far") || assetPath.Contains("/Bg/bg_ground");
+            bool isTileBg = assetPath.Contains("/Bg/bg_far") || assetPath.Contains("/Bg/bg_ground") || assetPath.Contains("ui_stone_trim");
             ti.wrapMode = isTileBg ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
 
             var settings = new TextureImporterSettings();
@@ -35,6 +35,7 @@ namespace ShadowForge.EditorTools
             settings.spriteMeshType = SpriteMeshType.FullRect;
             settings.spriteAlignment = (int)SpriteAlignment.Custom;
             settings.spritePivot = ResolvePivot(assetPath);
+            settings.spriteBorder = ResolveBorder(assetPath);
             ti.SetTextureSettings(settings);
 
             // 统一像素单位：256px = 1.0 世界单位（武器 512px = 2.0 单位，比例极其直观可控）
@@ -68,6 +69,11 @@ namespace ShadowForge.EditorTools
             if (f == "hero_foot") return new Vector2(0.38f, 0.32f);         // 裸足脚踝关节中心（与小腿末端 0 误差锁死！）
             if (f.StartsWith("boot_") || f == "hero_leg") return new Vector2(0.42f, 0.28f); // 快靴脚踝关节中心（与小腿同轴转动！）
             if (f.StartsWith("wing_")) return new Vector2(0.15f, 0.48f);    // 背部翼根锚点
+            if (path.Contains("/Enemies/Parts/"))
+            {
+                if (ShadowForge.EnemyRigCatalog.PartPivots.TryGetValue(f, out var rigPivot))
+                    return rigPivot;
+            }
             if (f.StartsWith("en_")) return new Vector2(0.50f, 0.10f);      // 怪物脚底
             if (f.StartsWith("boss_")) return new Vector2(0.50f, 0.08f);    // Boss 脚底
             if (f == "bg_mid") return new Vector2(0.50f, 0.00f);            // 中景贴地
@@ -76,9 +82,29 @@ namespace ShadowForge.EditorTools
             return new Vector2(0.50f, 0.50f);
         }
 
+        static Vector4 ResolveBorder(string path)
+        {
+            if (!path.Contains("/UI/")) return Vector4.zero;
+            string f = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            if (f == "ui_parchment_panel") return new Vector4(60f, 60f, 60f, 60f);
+            if (f == "ui_parchment_card") return new Vector4(30f, 30f, 30f, 30f);
+            if (f == "ui_wood_header") return new Vector4(28f, 20f, 28f, 20f);
+            if (f.StartsWith("ui_btn_")) return new Vector4(54f, 28f, 54f, 28f);
+            if (f == "ui_slot_empty" || f == "ui_slot_equipped" || f == "ui_slot_frame") return new Vector4(22f, 22f, 22f, 22f);
+            if (f == "ui_bar_frame") return new Vector4(18f, 12f, 18f, 12f);
+            if (f == "ui_quest_ribbon" || f == "ui_quest_ribbon_ready") return new Vector4(24f, 18f, 24f, 18f);
+            if (f == "ui_res_ribbon") return new Vector4(28f, 12f, 38f, 12f);
+            if (f == "ui_toggle_track") return new Vector4(28f, 12f, 28f, 12f);
+            if (f.StartsWith("ui_tab_hex_")) return new Vector4(34f, 14f, 34f, 14f);
+            if (f == "ui_plaque_wood") return new Vector4(42f, 24f, 42f, 24f);
+            if (f == "ui_discount_ribbon") return new Vector4(32f, 12f, 32f, 12f);
+            return Vector4.zero;
+        }
+
         static float ResolvePpu(string path)
         {
             string f = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            if (path.Contains("/UI/")) return 100f;
             if (path.Contains("/Bg/")) return 180f;
             if (f.StartsWith("en_") || f.StartsWith("boss_")) return 256f;
             return 256f;

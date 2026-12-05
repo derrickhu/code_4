@@ -13,6 +13,7 @@ namespace ShadowForge
         static readonly Dictionary<string, Sprite> _cache = new Dictionary<string, Sprite>();
         static Font _fontBold;
         static Font _fontHeavy;
+        static Font _fontBrush;
         static Font _fontNumber;
         static Material _equipMatTemplate;
         static Material _vfxAdditiveMat;
@@ -21,6 +22,7 @@ namespace ShadowForge
 
         public static Font FontBold => _fontBold ??= LoadFont("Fonts/Bold");
         public static Font FontHeavy => _fontHeavy ??= LoadFont("Fonts/Heavy");
+        public static Font FontBrush => _fontBrush ??= LoadFont("Fonts/Brush");
         public static Font FontNumber => _fontNumber ??= LoadFont("Fonts/Number");
 
         static Font LoadFont(string path)
@@ -123,6 +125,8 @@ namespace ShadowForge
             _cache[key] = sp;
             return sp;
         }
+
+        public static Sprite LoadUi(string uiName) => Load("UI/" + uiName);
 
         public static Sprite WhiteRect => GetProc("proc_white", 16, 16, 16f, BuildSolid);
         public static Sprite RoundedBox => GetProc("proc_round", 64, 64, 64f, BuildRoundedBox, new Vector4(18, 18, 18, 18));

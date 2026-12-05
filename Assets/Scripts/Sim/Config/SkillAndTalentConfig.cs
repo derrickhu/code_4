@@ -1,0 +1,245 @@
+using System;
+
+namespace ShadowForge.Sim
+{
+    public enum TalentStatKind
+    {
+        AttackFlat = 0,
+        MaxHpFlat = 1,
+        DefenseFlat = 2,
+        CritRate = 3,
+        CritDamage = 4,
+        Lifesteal = 5,
+        AttackSpeed = 6,
+        SkillDamage = 7,
+        BossDamage = 8
+    }
+
+    public sealed class TalentNodeDef
+    {
+        public int SpecIndex;     // 0=狂刃 1=墨风 2=霸体
+        public int NodeIndex;     // 0..11
+        public string Name;
+        public string Desc;
+        public int MaxLevel;
+        public int ReqPrevNode;   // -1 表示根节点
+        public TalentStatKind StatKind;
+        public float PerLevelValue;
+        public int BaseScrollCost;
+        public bool IsKeystone;   // 大节点
+    }
+
+    public sealed class SkillRuneDef
+    {
+        public SkillId Skill;
+        public int RuneIndex; // 0..2
+        public string Name;
+        public string Desc;
+    }
+
+    public enum SpiritRole
+    {
+        Burst = 0,   // 剑气齐射爆发
+        Heal = 1,    // 治愈回血+攻速
+        Shield = 2   // 金钟护盾+破甲
+    }
+
+    public sealed class SpiritDef
+    {
+        public int Id;
+        public string Name;
+        public Rarity Rarity;
+        public SpiritRole Role;
+        public string ColorHex;
+        public string SkillName;
+        public string SkillDesc;
+        public float Cooldown;
+        public float PowerMult; // 攻击倍率 / 治疗比例 / 护盾比例
+        public int BaseAtk;
+        public int BaseHp;
+    }
+
+    public sealed class AchievementDef
+    {
+        public int Id;
+        public string Title;
+        public string Metric; // kills / salvages / crafts / stage / power
+        public int Target;
+        public int RewardJade;
+    }
+
+    public sealed class SevenDayTaskDef
+    {
+        public int Day;   // 1..7
+        public int Id;
+        public string Title;
+        public string Metric;
+        public int Target;
+        public CurrencyType RewardCur;
+        public int RewardAmt;
+    }
+
+    public sealed class ShopOfferDef
+    {
+        public int SlotIdx;
+        public string Name;
+        public CurrencyType CostCur;
+        public int CostAmt;
+        public CurrencyType RewardCur;
+        public int RewardAmt;
+        public int DailyLimit;
+    }
+
+    /// <summary>Stage 2/3 深度 BD 与局外玩法全配置表：3系心法树、5技×3符文、8水墨剑灵、成就/7日目标、坊市货架。</summary>
+    public static class SkillAndTalentConfig
+    {
+        public static readonly string[] SpecNames = { "狂刃", "墨风", "霸体" };
+        public static readonly string[] SpecSubtitles =
+        {
+            "极暴破甲 · 刀刀烈火",
+            "疾风旋斩 · 怒气永动",
+            "玄甲吸血 · 越残越勇"
+        };
+
+        public static readonly TalentNodeDef[] TalentNodes = BuildTalentNodes();
+
+        public static int GetTalentNodeScrollCost(TalentNodeDef def, int curLv)
+        {
+            if (def == null) return 999;
+            return Math.Max(1, def.BaseScrollCost + curLv * 2);
+        }
+
+        static TalentNodeDef[] BuildTalentNodes()
+        {
+            var list = new TalentNodeDef[36];
+            // Spec 0: 狂刃（暴击/暴伤/Boss斩杀）
+            string[] n0 = { "锋芒初露", "裂空劲", "致命直觉", "★狂刀奥义", "破军斩", "焚心怒", "百炼刃", "★修罗暴君", "断岳力", "绝命刺", "天煞威", "★剑破苍穹" };
+            TalentStatKind[] k0 = { TalentStatKind.AttackFlat, TalentStatKind.CritRate, TalentStatKind.CritDamage, TalentStatKind.SkillDamage, TalentStatKind.AttackFlat, TalentStatKind.BossDamage, TalentStatKind.CritRate, TalentStatKind.CritDamage, TalentStatKind.AttackFlat, TalentStatKind.SkillDamage, TalentStatKind.BossDamage, TalentStatKind.CritDamage };
+            float[] v0 = { 28f, 0.015f, 0.08f, 0.12f, 45f, 0.06f, 0.02f, 0.18f, 70f, 0.10f, 0.09f, 0.28f };
+
+            // Spec 1: 墨风（攻速/旋风技能增伤/吸血）
+            string[] n1 = { "御风步", "疾风斩", "流云诀", "★墨火旋岚", "灵脉涌", "青岚体", "连环剑", "★风暴主宰", "瞬影袭", "风卷残云", "神行诀", "★无极剑风" };
+            TalentStatKind[] k1 = { TalentStatKind.AttackSpeed, TalentStatKind.AttackFlat, TalentStatKind.SkillDamage, TalentStatKind.AttackSpeed, TalentStatKind.Lifesteal, TalentStatKind.CritRate, TalentStatKind.SkillDamage, TalentStatKind.SkillDamage, TalentStatKind.AttackSpeed, TalentStatKind.AttackFlat, TalentStatKind.Lifesteal, TalentStatKind.SkillDamage };
+            float[] v1 = { 0.03f, 24f, 0.07f, 0.07f, 0.012f, 0.015f, 0.09f, 0.16f, 0.05f, 62f, 0.02f, 0.24f };
+
+            // Spec 2: 霸体（血量/防御/高吸血心跳血条）
+            string[] n2 = { "铁骨功", "玄甲护", "嗜血脉", "★金刚不坏", "磐石志", "回春诀", "镇岳盾", "★不灭战魂", "龙象力", "血海生", "不动明王", "★太古圣体" };
+            TalentStatKind[] k2 = { TalentStatKind.MaxHpFlat, TalentStatKind.DefenseFlat, TalentStatKind.Lifesteal, TalentStatKind.MaxHpFlat, TalentStatKind.DefenseFlat, TalentStatKind.Lifesteal, TalentStatKind.AttackFlat, TalentStatKind.Lifesteal, TalentStatKind.MaxHpFlat, TalentStatKind.DefenseFlat, TalentStatKind.BossDamage, TalentStatKind.MaxHpFlat };
+            float[] v2 = { 220f, 14f, 0.015f, 520f, 24f, 0.02f, 38f, 0.035f, 680f, 36f, 0.08f, 1100f };
+
+            FillSpec(list, 0, n0, k0, v0);
+            FillSpec(list, 1, n1, k1, v1);
+            FillSpec(list, 2, n2, k2, v2);
+            return list;
+        }
+
+        static void FillSpec(TalentNodeDef[] dst, int spec, string[] names, TalentStatKind[] kinds, float[] vals)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                bool key = (i == 3 || i == 7 || i == 11);
+                dst[spec * 12 + i] = new TalentNodeDef
+                {
+                    SpecIndex = spec,
+                    NodeIndex = i,
+                    Name = names[i],
+                    Desc = FormatStatDesc(kinds[i], vals[i]),
+                    MaxLevel = key ? 3 : 5,
+                    ReqPrevNode = i == 0 ? -1 : i - 1,
+                    StatKind = kinds[i],
+                    PerLevelValue = vals[i],
+                    BaseScrollCost = 2 + i * 2 + (key ? 4 : 0),
+                    IsKeystone = key
+                };
+            }
+        }
+
+        static string FormatStatDesc(TalentStatKind k, float v)
+        {
+            switch (k)
+            {
+                case TalentStatKind.AttackFlat: return $"攻击 +{v:0}";
+                case TalentStatKind.MaxHpFlat: return $"生命 +{v:0}";
+                case TalentStatKind.DefenseFlat: return $"防御 +{v:0}";
+                case TalentStatKind.CritRate: return $"暴击 +{v * 100f:0.#}%";
+                case TalentStatKind.CritDamage: return $"暴伤 +{v * 100f:0}%";
+                case TalentStatKind.Lifesteal: return $"吸血 +{v * 100f:0.#}%";
+                case TalentStatKind.AttackSpeed: return $"攻速 +{v * 100f:0}%";
+                case TalentStatKind.SkillDamage: return $"技能伤 +{v * 100f:0}%";
+                default: return $"妖王伤 +{v * 100f:0}%";
+            }
+        }
+
+        public static readonly SkillRuneDef[] SkillRunes =
+        {
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 0, Name = "疾风符", Desc = "冷却缩减 25%" },
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 1, Name = "破甲符", Desc = "命中挂 4s 易伤(+25%)" },
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 2, Name = "聚怒符", Desc = "额外回复 18 点怒气" },
+
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 0, Name = "墨岚符", Desc = "旋风额外 +2 段斩击" },
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 1, Name = "炽焰符", Desc = "每段伤害提升 28%" },
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 2, Name = "噬魂符", Desc = "旋风期间吸血翻倍" },
+
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 0, Name = "震岳符", Desc = "命中眩晕妖魔 1.4 秒" },
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 1, Name = "裂岩符", Desc = "伤害倍率提升 35%" },
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 2, Name = "斩妖符", Desc = "对妖王伤害 +45%" },
+
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 0, Name = "金钟符", Desc = "获得 32% 最大生命护盾" },
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 1, Name = "血怒符", Desc = "6s 攻速+40% 吸血+15%" },
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 2, Name = "回春符", Desc = "立刻回复 28% 生命并加盾" },
+
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 0, Name = "万剑符", Desc = "全屏 5 波高频剑雨洗地" },
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 1, Name = "诛仙符", Desc = "锁定主目标 7.5x 毁灭斩" },
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 2, Name = "灵脉符", Desc = "释放后重置其余技能冷却" },
+        };
+
+        public static SkillRuneDef GetRune(SkillId skill, int runeIdx)
+        {
+            int idx = (int)skill * 3 + Math.Clamp(runeIdx, 0, 2);
+            return SkillRunes[Math.Clamp(idx, 0, SkillRunes.Length - 1)];
+        }
+
+        public static readonly SpiritDef[] Spirits =
+        {
+            new SpiritDef { Id = 0, Name = "青霜剑灵", Rarity = Rarity.Rare,      Role = SpiritRole.Burst,  ColorHex = "22E2FF", SkillName = "霜刃齐射", SkillDesc = "每4.2s发射冰青剑气(160%攻)", Cooldown = 4.2f, PowerMult = 1.60f, BaseAtk = 32,  BaseHp = 280 },
+            new SpiritDef { Id = 1, Name = "玄甲灵龟", Rarity = Rarity.Rare,      Role = SpiritRole.Shield, ColorHex = "5CE698", SkillName = "玄水结界", SkillDesc = "每6.5s附加14%最大生命护盾", Cooldown = 6.5f, PowerMult = 0.14f, BaseAtk = 20,  BaseHp = 480 },
+            new SpiritDef { Id = 2, Name = "墨影灵狐", Rarity = Rarity.Epic,      Role = SpiritRole.Burst,  ColorHex = "B96BFF", SkillName = "幽狐三矢", SkillDesc = "每3.8s暗影剑气(210%攻+破甲)", Cooldown = 3.8f, PowerMult = 2.10f, BaseAtk = 58,  BaseHp = 420 },
+            new SpiritDef { Id = 3, Name = "碧玉青鸾", Rarity = Rarity.Epic,      Role = SpiritRole.Heal,   ColorHex = "32F0A8", SkillName = "青莲甘霖", SkillDesc = "每5.5s为侠客回复15%生命", Cooldown = 5.5f, PowerMult = 0.15f, BaseAtk = 44,  BaseHp = 560 },
+            new SpiritDef { Id = 4, Name = "赤霄火灵", Rarity = Rarity.Legendary, Role = SpiritRole.Burst,  ColorHex = "FF6E24", SkillName = "焚天剑羽", SkillDesc = "每3.4s赤焰剑气(290%攻)", Cooldown = 3.4f, PowerMult = 2.90f, BaseAtk = 110, BaseHp = 780 },
+            new SpiritDef { Id = 5, Name = "镇岳金鳌", Rarity = Rarity.Legendary, Role = SpiritRole.Shield, ColorHex = "FFC842", SkillName = "不动金钟", SkillDesc = "每5.8s附加22%生命护盾", Cooldown = 5.8f, PowerMult = 0.22f, BaseAtk = 76,  BaseHp = 1120 },
+            new SpiritDef { Id = 6, Name = "幽冥玄凤", Rarity = Rarity.Mythic,    Role = SpiritRole.Heal,   ColorHex = "FF4B82", SkillName = "涅槃圣焰", SkillDesc = "每4.8s回复22%生命+180%火羽", Cooldown = 4.8f, PowerMult = 0.22f, BaseAtk = 165, BaseHp = 1480 },
+            new SpiritDef { Id = 7, Name = "太古剑魂", Rarity = Rarity.Mythic,    Role = SpiritRole.Burst,  ColorHex = "FFD954", SkillName = "诛仙剑意", SkillDesc = "每3.0s太古神剑(420%攻)", Cooldown = 3.0f, PowerMult = 4.20f, BaseAtk = 230, BaseHp = 1600 },
+        };
+
+        public static readonly AchievementDef[] Achievements =
+        {
+            new AchievementDef { Id = 0, Title = "初试锋芒：累计斩妖 30 只",  Metric = "kills",    Target = 30,    RewardJade = 80 },
+            new AchievementDef { Id = 1, Title = "百妖斩：累计斩妖 150 只",   Metric = "kills",    Target = 150,   RewardJade = 180 },
+            new AchievementDef { Id = 2, Title = "魂晶召装：魂晶召唤 10 次",  Metric = "crafts",   Target = 10,    RewardJade = 100 },
+            new AchievementDef { Id = 3, Title = "断舍离：分解装备 25 件",    Metric = "salvages", Target = 25,    RewardJade = 120 },
+            new AchievementDef { Id = 4, Title = "破境先锋：通关第 3 关",     Metric = "stage",    Target = 3,     RewardJade = 200 },
+            new AchievementDef { Id = 5, Title = "名震江湖：战力达到 15,000", Metric = "power",    Target = 15000, RewardJade = 260 },
+        };
+
+        public static readonly SevenDayTaskDef[] SevenDayTasks =
+        {
+            new SevenDayTaskDef { Day = 1, Id = 0, Title = "第1日 · 击杀 15 只妖魔",    Metric = "kills",  Target = 15,    RewardCur = CurrencyType.SoulStone,    RewardAmt = 15 },
+            new SevenDayTaskDef { Day = 1, Id = 1, Title = "第1日 · 世界之树达到 2 级", Metric = "forge",  Target = 2,     RewardCur = CurrencyType.Jade,         RewardAmt = 120 },
+            new SevenDayTaskDef { Day = 2, Id = 2, Title = "第2日 · 强化装备槽 5 次",   Metric = "enh",    Target = 5,     RewardCur = CurrencyType.EnhanceStone, RewardAmt = 18 },
+            new SevenDayTaskDef { Day = 2, Id = 3, Title = "第2日 · 通关第 2 关",       Metric = "stage",  Target = 2,     RewardCur = CurrencyType.Jade,         RewardAmt = 180 },
+            new SevenDayTaskDef { Day = 3, Id = 4, Title = "第3日 · 境界达到炼气初阶",  Metric = "realm",  Target = 1,     RewardCur = CurrencyType.TalentScroll, RewardAmt = 25 },
+            new SevenDayTaskDef { Day = 4, Id = 5, Title = "第4日 · 拥有 2 只水墨剑灵", Metric = "spirit", Target = 2,     RewardCur = CurrencyType.Jade,         RewardAmt = 260 },
+            new SevenDayTaskDef { Day = 7, Id = 6, Title = "第7日 · 战力突破 20,000",   Metric = "power",  Target = 20000, RewardCur = CurrencyType.Jade,         RewardAmt = 500 },
+        };
+
+        public static readonly ShopOfferDef[] DailyShopOffers =
+        {
+            new ShopOfferDef { SlotIdx = 0, Name = "魂晶袋 ×8",      CostCur = CurrencyType.Gold, CostAmt = 260, RewardCur = CurrencyType.SoulStone,     RewardAmt = 8,   DailyLimit = 3 },
+            new ShopOfferDef { SlotIdx = 1, Name = "强化石 ×6",      CostCur = CurrencyType.Gold, CostAmt = 340, RewardCur = CurrencyType.EnhanceStone,  RewardAmt = 6,   DailyLimit = 3 },
+            new ShopOfferDef { SlotIdx = 2, Name = "心法残卷 ×8",    CostCur = CurrencyType.Gold, CostAmt = 380, RewardCur = CurrencyType.TalentScroll,  RewardAmt = 8,   DailyLimit = 3 },
+            new ShopOfferDef { SlotIdx = 3, Name = "灵尘宝箱 ×260",  CostCur = CurrencyType.Jade, CostAmt = 45,  RewardCur = CurrencyType.ArcaneDust,    RewardAmt = 260, DailyLimit = 3 },
+            new ShopOfferDef { SlotIdx = 4, Name = "加速符 ×3",      CostCur = CurrencyType.Jade, CostAmt = 40,  RewardCur = CurrencyType.SpeedupTicket, RewardAmt = 3,   DailyLimit = 3 },
+            new ShopOfferDef { SlotIdx = 5, Name = "秘境令 ×2",      CostCur = CurrencyType.Jade, CostAmt = 60,  RewardCur = CurrencyType.DungeonTicket, RewardAmt = 2,   DailyLimit = 2 },
+        };
+    }
+}
