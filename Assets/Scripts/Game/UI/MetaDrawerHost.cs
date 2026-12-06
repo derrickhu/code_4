@@ -762,6 +762,19 @@ namespace ShadowForge.UI
             if (kind == DrawerKind.Arena && questSubTab >= 0) { _arenaTab = questSubTab; return; }
         }
 
+        /// <summary>按精准子页签预置殿堂状态（用于首领惜败诊断/每日活跃任务一键直达）。</summary>
+        public void PrepareExactTabForDrawer(DrawerKind kind, int subTab)
+        {
+            PrepareSmartTabForDrawer(kind);
+            if (subTab < 0) return;
+            if (kind == DrawerKind.Martial) _martialTab = subTab;
+            else if (kind == DrawerKind.Spirit) _spiritTab = subTab;
+            else if (kind == DrawerKind.Dungeon) _dungeonTab = subTab;
+            else if (kind == DrawerKind.Shop) _shopTab = subTab;
+            else if (kind == DrawerKind.Guild) _guildTab = subTab;
+            else if (kind == DrawerKind.Arena) _arenaTab = subTab;
+        }
+
         /// <summary>在弹窗/系统殿堂内部延续 FTUE 引导目标（保证多步引导不断线）。</summary>
         public bool TryResolveInDrawerGuideTarget(DrawerKind drawer, out RectTransform target, out string tip)
         {
@@ -1076,26 +1089,31 @@ namespace ShadowForge.UI
                     RebuildContent(DrawerKind.AutoSettings);
                 });
 
-            // 1. 魂晶多倍爆装卡
+            // 1. 魂晶多倍爆装卡（随世界之树阶数自动解锁 3×/5×/8×/10× 批量连爆泄洪！）
             bool soulBoostUnlocked = _session.IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out string soulHint);
+            int maxMult = _session.GetMaxSoulCrystalMultiplier();
+            mult = Mathf.Clamp(mult, 1, maxMult);
             var multCard = UiTokens.MakeRect("SoulMultCard", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(780f, 102f));
             UiTokens.AddImage(multCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
             UiTokens.AddIcon(multCard, "SoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(62f, 62f));
             UiTokens.AddText(
                 UiTokens.MakeRect("MInfo", multCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(94f, 0f), new Vector2(414f, 82f)),
                 soulBoostUnlocked
-                    ? "多倍魂晶\n<size=22><color=#6D5B47>多倍爆装 · 择优出装</color></size>"
+                    ? $"多倍魂晶\n<size=22><color=#6D5B47>当前上限 {maxMult}倍 · 择优出装</color></size>"
                     : $"多倍魂晶\n<size=22><color=#8F3A1E>{soulHint}</color></size>",
                 25, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).rectTransform.pivot = new Vector2(0f, 0.5f);
 
             if (soulBoostUnlocked)
             {
+                int[] tiers = { 1, 2, 3, 5, 8, 10 };
                 UiTokens.MakeComicButton(multCard, "MMinus", new Vector2(1f, 0.5f), new Vector2(-216f, 0f), new Vector2(68f, 60f),
                     "−", UiBtnStyle.Stone, 28, () =>
                     {
                         if (mult > 1)
                         {
-                            _session.ApplyAutoSettings(s => s.SoulCrystalMultiplier = Math.Max(1, s.SoulCrystalMultiplier - 1));
+                            int prev = 1;
+                            for (int ti = 0; ti < tiers.Length; ti++) if (tiers[ti] < mult) prev = tiers[ti];
+                            _session.ApplyAutoSettings(s => s.SoulCrystalMultiplier = prev);
                             ProceduralSfx.I?.Play("click", 0.45f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.AutoSettings);
@@ -1106,20 +1124,22 @@ namespace ShadowForge.UI
                     $"{mult}倍", 26, ArtLib.Hex("15488A"), TextAnchor.MiddleCenter, false, true, false);
 
                 UiTokens.MakeComicButton(multCard, "MPlus", new Vector2(1f, 0.5f), new Vector2(-46f, 0f), new Vector2(68f, 60f),
-                    "+", mult < 3 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
+                    "+", mult < maxMult ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
                     {
-                        if (mult < 3)
+                        if (mult < maxMult)
                         {
+                            int next = maxMult;
+                            for (int ti = 0; ti < tiers.Length; ti++) if (tiers[ti] > mult && tiers[ti] <= maxMult) { next = tiers[ti]; break; }
                             _session.ApplyAutoSettings(s =>
                             {
-                                s.SoulCrystalMultiplier = Math.Min(3, s.SoulCrystalMultiplier + 1);
+                                s.SoulCrystalMultiplier = next;
                                 if (s.SoulCrystalMultiplier >= 2) s.AutoCraftFurnace = true;
                             });
                             ProceduralSfx.I?.Play("click", 0.5f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.AutoSettings);
                         }
-                    }, mult < 3);
+                    }, mult < maxMult);
             }
             else
             {
@@ -1133,20 +1153,21 @@ namespace ShadowForge.UI
             UiTokens.AddImage(topCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
             UiTokens.AddIcon(topCard, "AutoIc", UiTokens.UiSprite("badge_auto"), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(62f, 62f));
             bool hasPriv = _session.HasSpeed2xPrivilege;
+            float maxSpd = _session.MaxUnlockedBattleSpeed;
             bool is2x = hasPriv && a.SpeedScale >= 1.5f;
             long leftSec = _session.GetSpeed2xPrivilegeLeftSec();
             string spdSub = leftSec < 0
-                ? "已永久激活 2.0×"
+                ? $"今日全天畅玩 {maxSpd:0.#}×（零点重置）"
                 : (leftSec > 0
-                    ? $"余 {Mathf.Max(1, Mathf.CeilToInt(leftSec / 60f))} 分 · 观影 {_session.Profile.TotalAdWatches}/3 永久"
-                    : $"观影 {_session.Profile.TotalAdWatches}/3 永久激活");
+                    ? $"余 {Mathf.Max(1, Mathf.CeilToInt(leftSec / 60f))} 分 · 今日 {_session.DailySpeedAdWatches}/2 次"
+                    : "观影1次享20分 · 日满2次全天");
             UiTokens.AddText(
                 UiTokens.MakeRect("Info", topCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(94f, 0f), new Vector2(430f, 82f)),
-                $"战斗倍速：{(is2x ? "2.0×" : "1.0×")}\n<size=22><color=#6D5B47>{spdSub}</color></size>", 25, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true)
+                $"战斗倍速：{(is2x ? $"{maxSpd:0.#}×" : "1.0×")}\n<size=22><color=#6D5B47>{spdSub}</color></size>", 25, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true)
                 .rectTransform.pivot = new Vector2(0f, 0.5f);
 
             UiTokens.MakeComicButton(topCard, "Toggle2x", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(220f, 64f),
-                hasPriv ? (is2x ? "切回 1.0×" : "开启 2.0×") : "▶ 解锁 2.0×",
+                hasPriv ? (is2x ? "切回 1.0×" : $"开启 {maxSpd:0.#}×") : $"▶ 解锁 {maxSpd:0.#}×",
                 is2x ? UiBtnStyle.Jade : UiBtnStyle.Gold, 22, () =>
                 {
                     if (_session.TryToggleBattleSpeed2x(out bool needsPriv))
@@ -1160,7 +1181,7 @@ namespace ShadowForge.UI
                         RewardGate.RequestReward("auto_privilege", () =>
                         {
                             _session.RecordAdWatched("auto_privilege");
-                            _session.ApplyAutoSettings(s => s.SpeedScale = 2.0f);
+                            _session.ApplyAutoSettings(s => s.SpeedScale = _session.MaxUnlockedBattleSpeed);
                             ProceduralSfx.I?.Play("levelup", 0.72f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.AutoSettings);

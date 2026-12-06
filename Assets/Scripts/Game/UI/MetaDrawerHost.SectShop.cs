@@ -13,6 +13,26 @@ namespace ShadowForge.UI
     public sealed partial class MetaDrawerHost
     {
         int _codexModalTab = 0;
+        int _dailySevenTab = 0; // 0=每日活跃宝箱 1=七日侠客行
+
+        static RectTransform MakeVerticalScrollContent(RectTransform parent, string name, float topInset, float bottomInset, float contentHeight)
+        {
+            var vp = UiTokens.MakeStretch(name + "_VP", parent, 0f, bottomInset, 0f, topInset);
+            vp.gameObject.AddComponent<RectMask2D>();
+            UiTokens.AddImage(vp, ArtLib.WhiteRect, new Color(0f, 0f, 0f, 0f), true);
+
+            var content = UiTokens.MakeRect(name + "_Content", vp, new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, contentHeight));
+            content.pivot = new Vector2(0.5f, 1f);
+
+            var sr = vp.gameObject.AddComponent<ScrollRect>();
+            sr.viewport = vp;
+            sr.content = content;
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Clamped;
+            sr.scrollSensitivity = 36f;
+            return content;
+        }
 
         // ==================== 1. 宗门山门：手绘水墨仙山建筑地图（对标视频 2 1:27~1:29！） ====================
 
@@ -29,15 +49,18 @@ namespace ShadowForge.UI
             bool rdAch = false;
             for (int a = 0; a < SkillAndTalentConfig.Achievements.Length; a++)
                 if (_session.CanClaimAchievement(a)) { rdAch = true; break; }
-            bool rdSeven = false;
-            for (int g = 0; g < SkillAndTalentConfig.SevenDayTasks.Length; g++)
-                if (_session.CanClaimSevenDay(g)) { rdSeven = true; break; }
+            bool rdSeven = _session.HasAnyDailyActivityReward();
+            if (!rdSeven)
+            {
+                for (int g = 0; g < SkillAndTalentConfig.SevenDayTasks.Length; g++)
+                    if (_session.CanClaimSevenDay(g)) { rdSeven = true; break; }
+            }
             bool rdRealm = _session.CanRealmBreakthrough();
 
             AddSectLandmarkPlaque("聚灵宝殿", "每日签到 · 离线聚灵", new Vector2(0.50f, 0.72f), rdSign, () => OpenSectLandmarkModal(0));
-            AddSectLandmarkPlaque("演武成就殿", "江湖伟业 · 领灵玉", new Vector2(0.24f, 0.49f), rdAch, () => OpenSectLandmarkModal(1));
+            AddSectLandmarkPlaque("演武成就殿", "16 项长线伟业 · 领灵玉", new Vector2(0.24f, 0.49f), rdAch, () => OpenSectLandmarkModal(1));
             AddSectLandmarkPlaque("神兵妖魔图鉴", $"神兵{codex} · 妖魔{bestiary}/18", new Vector2(0.78f, 0.51f), false, () => OpenSectLandmarkModal(3));
-            AddSectLandmarkPlaque("七日侠客行", "七日豪礼冲刺", new Vector2(0.24f, 0.22f), rdSeven, () => OpenSectLandmarkModal(2));
+            AddSectLandmarkPlaque("活跃 · 七日行", $"活跃 {_session.GetDailyActivityPoints()}/100 · 七日冲刺", new Vector2(0.24f, 0.22f), rdSeven, () => OpenSectLandmarkModal(2));
             AddSectLandmarkPlaque("境界渡劫台", $"当前：{_session.CurrentRealm.Name}", new Vector2(0.76f, 0.24f), rdRealm, () =>
             {
                 _router.OpenDrawer(DrawerKind.Realm);
@@ -101,24 +124,31 @@ namespace ShadowForge.UI
                         }, canSign);
                 });
             }
-            else if (kind == 1) // 演武成就殿
+            else if (kind == 1) // 演武成就殿（16 项阶梯长线成就 · 可滚动防溢出）
             {
-                ShowSubModal("演武成就殿 · 江湖伟业", 900f, 940f, body =>
+                ShowSubModal("演武成就殿 · 长线伟业", 900f, 960f, body =>
                 {
-                    for (int i = 0; i < SkillAndTalentConfig.Achievements.Length; i++)
+                    int total = SkillAndTalentConfig.Achievements.Length;
+                    var order = new System.Collections.Generic.List<int>(total);
+                    for (int i = 0; i < total; i++) if (_session.CanClaimAchievement(i)) order.Add(i);
+                    for (int i = 0; i < total; i++) if (!_session.CanClaimAchievement(i) && !_session.IsAchievementClaimed(i)) order.Add(i);
+                    for (int i = 0; i < total; i++) if (_session.IsAchievementClaimed(i)) order.Add(i);
+
+                    var content = MakeVerticalScrollContent(body, "AchScroll", 8f, 12f, 16f + order.Count * 124f);
+                    for (int rowIdx = 0; rowIdx < order.Count; rowIdx++)
                     {
-                        int aid = i;
-                        var a = SkillAndTalentConfig.Achievements[i];
+                        int aid = order[rowIdx];
+                        var a = SkillAndTalentConfig.Achievements[aid];
                         int prog = Mathf.Min(_session.GetAchievementProgress(aid), a.Target);
                         bool claimed = _session.IsAchievementClaimed(aid);
                         bool can = _session.CanClaimAchievement(aid);
 
-                        var row = UiTokens.MakeRect($"Ach_{i}", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f - i * 124f), new Vector2(820f, 112f));
+                        var row = UiTokens.MakeRect($"Ach_{aid}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f - rowIdx * 124f), new Vector2(820f, 112f));
                         UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), Color.white);
                         UiTokens.AddIcon(row, "Ic", UiTokens.UiSprite("ic_jade"), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(62f, 62f));
                         var tRt = UiTokens.MakeRect("T", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 0f), new Vector2(510f, 92f));
                         tRt.pivot = new Vector2(0f, 0.5f);
-                        UiTokens.AddText(tRt, $"{a.Title}\n进度 {prog}/{a.Target}  ·  灵玉 +{a.RewardJade}", 23, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                        UiTokens.AddText(tRt, $"{a.Title}\n进度 {prog:N0}/{a.Target:N0}  ·  灵玉 +{a.RewardJade}", 22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
                         UiTokens.MakeComicButton(row, "Claim", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(180f, 70f),
                             claimed ? "已领取" : (can ? "领 取" : "进行中"), can ? UiBtnStyle.Gold : UiBtnStyle.Stone, 23, () =>
@@ -134,36 +164,124 @@ namespace ShadowForge.UI
                     }
                 });
             }
-            else if (kind == 2) // 七日侠客行
+            else if (kind == 2) // 每日活跃宝箱 + 真 7 日侠客行（双页签可滚动）
             {
-                ShowSubModal("七日侠客行 · 冲刺豪礼", 900f, 980f, body =>
+                ShowSubModal("每日活跃 · 七日豪礼", 920f, 1020f, body =>
                 {
-                    for (int i = 0; i < 6 && i < SkillAndTalentConfig.SevenDayTasks.Length; i++)
+                    int actPts = _session.GetDailyActivityPoints();
+                    UiTokens.MakeComicButton(body, "TabDaily", new Vector2(0.5f, 1f), new Vector2(-212f, -10f), new Vector2(400f, 64f),
+                        $"每日活跃 ({actPts}/100)", _dailySevenTab == 0 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
+                        {
+                            _dailySevenTab = 0;
+                            OpenSectLandmarkModal(2);
+                        });
+                    UiTokens.MakeComicButton(body, "TabSeven", new Vector2(0.5f, 1f), new Vector2(212f, -10f), new Vector2(400f, 64f),
+                        "七日冲刺 (14项)", _dailySevenTab == 1 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
+                        {
+                            _dailySevenTab = 1;
+                            OpenSectLandmarkModal(2);
+                        });
+
+                    if (_dailySevenTab == 0)
                     {
-                        int gid = i;
-                        var g = SkillAndTalentConfig.SevenDayTasks[i];
-                        int prog = Mathf.Min(_session.GetSevenDayProgress(gid), g.Target);
-                        bool claimed = _session.IsSevenDayClaimed(gid);
-                        bool can = _session.CanClaimSevenDay(gid);
+                        var chestBar = UiTokens.MakeRect("ChestBar", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -86f), new Vector2(836f, 142f));
+                        UiTokens.AddImage(chestBar, UiTokens.UiSprite("ui_parchment_card"), ArtLib.Hex("FAF0D7"));
+                        UiTokens.AddText(UiTokens.MakeRect("CHdr", chestBar, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(780f, 34f)),
+                            $"今日活跃度：{actPts}/100 · 每日零点重置（点击达成宝箱领奖）", 22, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
-                        var row = UiTokens.MakeRect($"Goal_{i}", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f - i * 130f), new Vector2(820f, 118f));
-                        UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), Color.white);
-                        UiTokens.AddIcon(row, "Ic", UiTokens.UiSprite(UiTokens.CurrencyIconKey(g.RewardCur)), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(64f, 64f));
-                        var tRt = UiTokens.MakeRect("T", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(98f, 0f), new Vector2(510f, 92f));
-                        tRt.pivot = new Vector2(0f, 0.5f);
-                        UiTokens.AddText(tRt, $"{g.Title}\n进度 {prog}/{g.Target}  ·  奖励 ×{g.RewardAmt}", 23, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
-
-                        UiTokens.MakeComicButton(row, "Claim", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(180f, 70f),
-                            claimed ? "已领取" : (can ? "领 取" : "未达成"), can ? UiBtnStyle.Jade : UiBtnStyle.Stone, 23, () =>
-                            {
-                                if (_session.TryClaimSevenDay(gid))
+                        for (int c = 0; c < GameSession.DailyActivityChests.Length; c++)
+                        {
+                            int cid = c;
+                            var ch = GameSession.DailyActivityChests[c];
+                            bool claimed = _session.IsDailyActivityChestClaimed(cid);
+                            bool can = _session.CanClaimDailyActivityChest(cid);
+                            float cx = -324f + c * 162f;
+                            string cLbl = claimed ? $"{ch.ReqPoints}✓" : (can ? $"领{ch.ReqPoints}" : $"{ch.ReqPoints}分");
+                            UiTokens.MakeComicButton(chestBar, $"Chest_{c}", new Vector2(0.5f, 0f), new Vector2(cx, 16f), new Vector2(146f, 76f),
+                                cLbl, claimed ? UiBtnStyle.Stone : (can ? UiBtnStyle.Gold : UiBtnStyle.Jade), 22, () =>
                                 {
-                                    ProceduralSfx.I?.Play("levelup", 0.78f);
-                                    _onChanged?.Invoke();
-                                    RebuildContent(DrawerKind.Sect);
-                                    OpenSectLandmarkModal(2);
-                                }
-                            }, can);
+                                    if (_session.TryClaimDailyActivityChest(cid))
+                                    {
+                                        ProceduralSfx.I?.Play("levelup", 0.85f);
+                                        _onChanged?.Invoke();
+                                        RebuildContent(DrawerKind.Sect);
+                                        OpenSectLandmarkModal(2);
+                                    }
+                                }, can);
+                        }
+
+                        var tasks = GameSession.DailyActivityTasks;
+                        var content = MakeVerticalScrollContent(body, "DailyActScroll", 238f, 12f, 16f + tasks.Length * 116f);
+                        for (int i = 0; i < tasks.Length; i++)
+                        {
+                            int tid = i;
+                            var t = tasks[i];
+                            int prog = Mathf.Min(_session.GetDailyActivityTaskProgress(tid), t.Target);
+                            bool claimed = _session.IsDailyActivityTaskClaimed(tid);
+                            bool can = _session.CanClaimDailyActivityTask(tid);
+
+                            var row = UiTokens.MakeRect($"DAct_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f - i * 116f), new Vector2(828f, 106f));
+                            UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), Color.white);
+                            UiTokens.AddIcon(row, "Ic", UiTokens.UiSprite(UiTokens.CurrencyIconKey(t.RewardCur)), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(58f, 58f));
+                            var tRt = UiTokens.MakeRect("T", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(88f, 0f), new Vector2(520f, 88f));
+                            tRt.pivot = new Vector2(0f, 0.5f);
+                            UiTokens.AddText(tRt, $"{t.Title}（+{t.ActivityPoints}活跃）\n进度 {prog}/{t.Target} · {ShopCurrencyName(t.RewardCur)}×{t.RewardAmt}",
+                                22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+
+                            bool canGo = !claimed && !can && t.TargetDrawerId > 0;
+                            string btnTxt = claimed ? "已领取" : (can ? "领 取" : (canGo ? "前 往" : "进行中"));
+                            UiTokens.MakeComicButton(row, "ActBtn", new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(174f, 68f),
+                                btnTxt, can ? UiBtnStyle.Gold : (canGo ? UiBtnStyle.Jade : UiBtnStyle.Stone), 23, () =>
+                                {
+                                    if (can && _session.TryClaimDailyActivityTask(tid))
+                                    {
+                                        ProceduralSfx.I?.Play("levelup", 0.78f);
+                                        _onChanged?.Invoke();
+                                        RebuildContent(DrawerKind.Sect);
+                                        OpenSectLandmarkModal(2);
+                                    }
+                                    else if (canGo)
+                                    {
+                                        HideSubModal();
+                                        var dk = (DrawerKind)t.TargetDrawerId;
+                                        PrepareExactTabForDrawer(dk, t.TargetSubTab);
+                                        _router.OpenDrawer(dk);
+                                    }
+                                }, can || canGo);
+                        }
+                    }
+                    else
+                    {
+                        int total = SkillAndTalentConfig.SevenDayTasks.Length;
+                        var content = MakeVerticalScrollContent(body, "SevenScroll", 86f, 12f, 16f + total * 124f);
+                        for (int i = 0; i < total; i++)
+                        {
+                            int gid = i;
+                            var g = SkillAndTalentConfig.SevenDayTasks[i];
+                            int prog = Mathf.Min(_session.GetSevenDayProgress(gid), g.Target);
+                            bool claimed = _session.IsSevenDayClaimed(gid);
+                            bool can = _session.CanClaimSevenDay(gid);
+
+                            var row = UiTokens.MakeRect($"Goal_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f - i * 124f), new Vector2(828f, 114f));
+                            UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), Color.white);
+                            UiTokens.AddIcon(row, "Ic", UiTokens.UiSprite(UiTokens.CurrencyIconKey(g.RewardCur)), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(62f, 62f));
+                            var tRt = UiTokens.MakeRect("T", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 0f), new Vector2(516f, 92f));
+                            tRt.pivot = new Vector2(0f, 0.5f);
+                            UiTokens.AddText(tRt, $"{g.Title}\n进度 {prog:N0}/{g.Target:N0} · {ShopCurrencyName(g.RewardCur)}×{g.RewardAmt}",
+                                22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+
+                            UiTokens.MakeComicButton(row, "Claim", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(178f, 70f),
+                                claimed ? "已领取" : (can ? "领 取" : "未达成"), can ? UiBtnStyle.Jade : UiBtnStyle.Stone, 23, () =>
+                                {
+                                    if (_session.TryClaimSevenDay(gid))
+                                    {
+                                        ProceduralSfx.I?.Play("levelup", 0.78f);
+                                        _onChanged?.Invoke();
+                                        RebuildContent(DrawerKind.Sect);
+                                        OpenSectLandmarkModal(2);
+                                    }
+                                }, can);
+                        }
                     }
                 });
             }
@@ -250,11 +368,12 @@ namespace ShadowForge.UI
             string[] tabs = { "每日福利", "每日特惠", "铜钱坊", "侠客特权" };
             SetFullHeader($"江湖坊市 · {tabs[_shopTab]}", "ic_jade", $"灵玉 {jade}  |  铜钱 {gold}  |  观影 {_session.Profile.TotalAdWatches}次", "ui_talent_bg", true);
 
+            bool[] shopDots = { (_session.Profile.DailyFreeShopClaimedMask & 1) == 0, false, false, _session.HasAnyDailyAdMilestoneReward() };
             BuildBottomHexTabs(tabs, _shopTab, idx =>
             {
                 _shopTab = idx;
                 RebuildContent(DrawerKind.Shop);
-            });
+            }, shopDots);
 
             // 1. 顶部水墨白须掌柜 NPC 横幅（高 356px，完全对标视频 2 1:30 商店老板横幅！）
             var banner = UiTokens.MakeRect("ShopBanner", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(1024f, 356f));
@@ -329,8 +448,9 @@ namespace ShadowForge.UI
                 UiTokens.AddText(tag, gift.Tag, 22, ArtLib.Hex("FFF6C8"), TextAnchor.MiddleCenter, true, true);
 
                 UiTokens.AddIcon(card, "Ic", UiTokens.UiSprite(UiTokens.CurrencyIconKey(gift.Reward)), new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(124f, 124f));
+                int scaledGiftAmt = _session.GetScaledDailyFreeGiftAmount(gid);
                 UiTokens.AddText(UiTokens.MakeRect("Nm", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -200f), new Vector2(294f, 56f)),
-                    $"{gift.Title} ×{gift.Amount}", 24, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+                    $"{gift.Title} ×{scaledGiftAmt}", 24, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
                 UiTokens.MakeComicButton(card, "Claim", new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(262f, 76f),
                     claimed ? "今日已领" : (gift.RequireAd ? "▶ 免费领取" : "免费领取"),
@@ -359,33 +479,35 @@ namespace ShadowForge.UI
 
         void BuildShopMilestoneDeck(RectTransform deck, int jade)
         {
-            UiTokens.AddText(UiTokens.MakeRect("Hdr", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(920f, 42f)),
-                "推关里程碑秘宝",
-                25, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+            UiTokens.AddText(UiTokens.MakeRect("Hdr", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(920f, 42f)),
+                "推关里程碑秘宝（第 1 关 → 第 30 关 · 8 档长线回馈）",
+                24, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
-            for (int i = 0; i < GameSession.MilestonePacks.Length; i++)
+            int cnt = GameSession.MilestonePacks.Length;
+            var content = MakeVerticalScrollContent(deck, "MpScroll", 62f, 14f, 20f + cnt * 238f);
+            for (int i = 0; i < cnt; i++)
             {
                 int id = i;
                 var mp = GameSession.MilestonePacks[i];
                 bool claimed = _session.IsMilestonePackClaimed(id);
                 bool can = _session.CanClaimMilestonePack(id);
 
-                var card = UiTokens.MakeRect($"Mp_{i}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -76f - i * 282f), new Vector2(956f, 260f));
+                var card = UiTokens.MakeRect($"Mp_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f - i * 238f), new Vector2(952f, 222f));
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), Color.white);
-                UiTokens.AddIcon(card, "Chest", UiTokens.UiSprite("ic_chest_gold"), new Vector2(0f, 0.5f), new Vector2(28f, 0f), new Vector2(150f, 150f));
+                UiTokens.AddIcon(card, "Chest", UiTokens.UiSprite("ic_chest_gold"), new Vector2(0f, 0.5f), new Vector2(26f, 0f), new Vector2(138f, 138f));
 
-                var rib = UiTokens.MakeRect("Rib", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(194f, -20f), new Vector2(204f, 48f));
+                var rib = UiTokens.MakeRect("Rib", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(182f, -14f), new Vector2(204f, 46f));
                 UiTokens.AddImage(rib, UiTokens.UiSprite("ui_discount_ribbon"), Color.white, false, Image.Type.Simple);
                 UiTokens.AddText(rib, mp.Tag, 22, ArtLib.Hex("FFF6C8"), TextAnchor.MiddleCenter, true, true);
 
-                var tRt = UiTokens.MakeRect("Info", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(198f, -24f), new Vector2(476f, 138f));
+                var tRt = UiTokens.MakeRect("Info", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(186f, -20f), new Vector2(490f, 128f));
                 tRt.pivot = new Vector2(0f, 0.5f);
                 UiTokens.AddText(tRt, $"{mp.Title}（第{mp.ReqStage}关）\n内含：{ShopCurrencyName(mp.Reward1)}×{mp.Amount1} + {ShopCurrencyName(mp.Reward2)}×{mp.Amount2}",
-                    25, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.24f;
+                    24, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.22f;
 
                 string btnLbl = claimed ? "已领取" : (mp.JadeCost == 0 ? "免费领取" : $"{mp.JadeCost} 灵玉");
-                UiTokens.MakeComicButton(card, "Buy", new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(246f, 88f),
-                    btnLbl, can ? UiBtnStyle.Gold : UiBtnStyle.Stone, 25, () =>
+                UiTokens.MakeComicButton(card, "Buy", new Vector2(1f, 0.5f), new Vector2(-22f, 0f), new Vector2(236f, 82f),
+                    btnLbl, can ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
                     {
                         if (_session.TryClaimMilestonePack(id))
                         {
@@ -416,8 +538,12 @@ namespace ShadowForge.UI
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), Color.white);
                 UiTokens.AddIcon(card, "Ic", UiTokens.UiSprite(UiTokens.CurrencyIconKey(offer.RewardCur)), new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(110f, 110f));
 
+                int scaledAmt = _session.GetScaledShopOfferRewardAmt(i);
+                string offerTitle = (offer.RewardCur == CurrencyType.ArcaneDust || offer.RewardCur == CurrencyType.Gold)
+                    ? $"{ShopCurrencyName(offer.RewardCur)}宝箱 ×{scaledAmt}"
+                    : offer.Name;
                 UiTokens.AddText(UiTokens.MakeRect("Nm", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -142f), new Vector2(292f, 70f)),
-                    $"{offer.Name}\n限购 {bought}/{offer.DailyLimit}", 22, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+                    $"{offerTitle}\n限购 {bought}/{offer.DailyLimit}", 22, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
                 UiTokens.MakeComicButton(card, "Buy", new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(264f, 72f),
                     soldOut ? "已售罄" : $"{offer.CostAmt}{costName}",
@@ -450,29 +576,66 @@ namespace ShadowForge.UI
 
         void BuildShopPrivilegeDeck(RectTransform deck)
         {
-            var hdr = UiTokens.MakeRect("PrivHdr", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(952f, 64f));
+            var dailyHdr = UiTokens.MakeRect("DailyAdHdr", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(952f, 54f));
+            UiTokens.AddImage(dailyHdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.16f, 0.11f, 0.07f, 0.92f));
+            UiTokens.AddText(dailyHdr, $"【今日观影阶梯礼】今日已观影 {_session.TodayAdWatches} 次 · 每日零点重置",
+                23, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
+
+            for (int i = 0; i < MetaConfig.DailyAdMilestones.Length; i++)
+            {
+                int mid = i;
+                var m = MetaConfig.DailyAdMilestones[i];
+                bool claimed = _session.IsDailyAdMilestoneClaimed(mid);
+                bool can = _session.CanClaimDailyAdMilestone(mid);
+                int col = i % 2;
+                int row = i / 2;
+                float cx = col == 0 ? -242f : 242f;
+                float cy = -80f - row * 136f;
+
+                var card = UiTokens.MakeRect($"DailyAdMs_{i}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(cx, cy), new Vector2(468f, 124f));
+                UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), can ? ArtLib.Hex("FAF0D7") : Color.white);
+
+                var tRt = UiTokens.MakeRect("T", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(282f, 100f));
+                tRt.pivot = new Vector2(0f, 0.5f);
+                UiTokens.AddText(tRt, $"{m.Title}（{m.ReqTodayAds}次）\n<size=22><color=#5B4B39>{ShopCurrencyName(m.Cur1)}×{m.Amt1} + {ShopCurrencyName(m.Cur2)}×{m.Amt2}</color></size>",
+                    22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.18f;
+
+                UiTokens.MakeComicButton(card, "ClaimMs", new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(142f, 64f),
+                    claimed ? "已领取" : (can ? "领 取" : $"{_session.TodayAdWatches}/{m.ReqTodayAds}"),
+                    can ? UiBtnStyle.Gold : UiBtnStyle.Stone, 22, () =>
+                    {
+                        if (_session.TryClaimDailyAdMilestone(mid))
+                        {
+                            ProceduralSfx.I?.Play("levelup", 0.82f);
+                            _onChanged?.Invoke();
+                            RebuildContent(DrawerKind.Shop);
+                        }
+                    }, can);
+            }
+
+            var hdr = UiTokens.MakeRect("PrivHdr", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -356f), new Vector2(952f, 54f));
             UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.16f, 0.11f, 0.07f, 0.92f));
-            UiTokens.AddText(hdr, $"【侠客特权】观影永久解锁 · 已累计 {_session.Profile.TotalAdWatches} 次",
-                24, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
+            UiTokens.AddText(hdr, $"【侠客终身荣誉】累计已观影 {_session.Profile.TotalAdWatches} 次 · 永久生效",
+                23, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
 
             for (int i = 0; i < MetaConfig.AdPrivilegeTiers.Length; i++)
             {
                 var t = MetaConfig.AdPrivilegeTiers[i];
                 bool ok = _session.Profile.TotalAdWatches >= t.ReqAds;
-                var row = UiTokens.MakeRect($"Priv_{i}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -104f - i * 168f), new Vector2(952f, 150f));
+                var row = UiTokens.MakeRect($"Priv_{i}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -422f - i * 114f), new Vector2(952f, 104f));
                 UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), ok ? ArtLib.Hex("FAF0D7") : Color.white);
 
-                var badge = UiTokens.MakeRect("Badge", row, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(196f, 64f));
+                var badge = UiTokens.MakeRect("Badge", row, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(184f, 58f));
                 badge.pivot = new Vector2(1f, 0.5f);
                 UiTokens.AddImage(badge, UiTokens.UiSprite(ok ? "ui_btn_jade" : "ui_btn_stone"), Color.white);
                 UiTokens.AddText(badge, ok ? "✓ 已激活" : $"{_session.Profile.TotalAdWatches}/{t.ReqAds} 次",
-                    24, Color.white, TextAnchor.MiddleCenter, true, true);
+                    22, Color.white, TextAnchor.MiddleCenter, true, true);
 
-                var txtRt = UiTokens.MakeRect("T", row, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(30f, 0f), new Vector2(-254f, 118f));
+                var txtRt = UiTokens.MakeRect("T", row, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(26f, 0f), new Vector2(-236f, 88f));
                 txtRt.pivot = new Vector2(0f, 0.5f);
                 UiTokens.AddText(txtRt,
                     $"{t.Title}\n<color=#6D5B47>累计观影 {t.ReqAds} 次永久生效</color>",
-                    24, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.24f;
+                    22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.18f;
             }
         }
 

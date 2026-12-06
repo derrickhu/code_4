@@ -101,6 +101,7 @@ namespace ShadowForge.Sim
                 results.Add(new SpiritPullRecord(sid, isNew, isNew ? 0 : 10));
             }
             Profile.TotalSpiritSummons += pulls;
+            RecordDailyActivityAction("daily_act_spirits", pulls);
             CommitMutation(MutationPresets.CombatLoadout);
             return true;
         }
@@ -176,6 +177,7 @@ namespace ShadowForge.Sim
 
             Profile.OwnedSpiritShards[idx] -= need;
             Profile.OwnedSpiritStars[idx] = star + 1;
+            RecordDailyActivityAction("daily_act_spirits", 1);
             CommitMutation(MutationPresets.CombatLoadout);
             return true;
         }
@@ -194,18 +196,41 @@ namespace ShadowForge.Sim
             return true;
         }
 
-        // ==================== 妖窟秘境实机进入与一键扫荡 ====================
+        // ==================== 妖窟秘境实机进入与一键扫荡（打通秘境令消耗 + 阶段动态收益缩放） ====================
+
+        public bool CanEnterOrSweepDungeon(int dungeonIdx, out bool willUseTicket)
+        {
+            willUseTicket = false;
+            if (dungeonIdx < 0 || dungeonIdx > 3) return false;
+            if (dungeonIdx == 2) return true; // 无尽剑塔不限次
+            if (Profile.DailyDungeonLeft[dungeonIdx] > 0) return true;
+            if (dungeonIdx != 3 && GetCurrency(CurrencyType.DungeonTicket) >= 1)
+            {
+                willUseTicket = true;
+                return true;
+            }
+            return false;
+        }
+
+        bool TryConsumeDungeonEntry(int dungeonIdx)
+        {
+            if (dungeonIdx == 2) return true;
+            if (Profile.DailyDungeonLeft[dungeonIdx] > 0)
+            {
+                Profile.DailyDungeonLeft[dungeonIdx]--;
+                return true;
+            }
+            if (dungeonIdx != 3 && SpendCurrency(CurrencyType.DungeonTicket, 1))
+                return true;
+            return false;
+        }
 
         public bool TryEnterDungeon(int dungeonIdx)
         {
             if (dungeonIdx < 0 || dungeonIdx > 3) return false;
             if (Battle.Mode != BattleMode.MainCampaign) return false;
-
-            if (dungeonIdx != 2)
-            {
-                if (Profile.DailyDungeonLeft[dungeonIdx] <= 0) return false;
-                Profile.DailyDungeonLeft[dungeonIdx]--;
-            }
+            if (!CanEnterOrSweepDungeon(dungeonIdx, out _)) return false;
+            if (!TryConsumeDungeonEntry(dungeonIdx)) return false;
 
             var mode = dungeonIdx switch
             {
@@ -215,8 +240,8 @@ namespace ShadowForge.Sim
                 _ => BattleMode.DungeonArena
             };
             bool ok = Battle.EnterDungeon(mode, Profile.EndlessTowerFloor + 1);
-            if (ok && dungeonIdx != 3) Profile.TotalDungeonRuns++;
-            if (ok && dungeonIdx == 3) Profile.TotalArenaBattles++;
+            if (ok && dungeonIdx != 3) { Profile.TotalDungeonRuns++; RecordDailyActivityAction("daily_act_dungeons", 1); }
+            if (ok && dungeonIdx == 3) { Profile.TotalArenaBattles++; RecordDailyActivityAction("daily_act_shop_arena", 1); }
             CommitMutation(MutationPresets.MetaProgress);
             return ok;
         }
@@ -224,10 +249,11 @@ namespace ShadowForge.Sim
         public bool TrySweepDungeon(int dungeonIdx)
         {
             if (dungeonIdx < 0 || dungeonIdx > 3 || dungeonIdx == 2) return false;
-            if (Profile.DailyDungeonLeft[dungeonIdx] <= 0) return false;
-            Profile.DailyDungeonLeft[dungeonIdx]--;
-            if (dungeonIdx == 3) Profile.TotalArenaBattles++;
-            else Profile.TotalDungeonRuns++;
+            if (!CanEnterOrSweepDungeon(dungeonIdx, out _)) return false;
+            if (!TryConsumeDungeonEntry(dungeonIdx)) return false;
+
+            if (dungeonIdx == 3) { Profile.TotalArenaBattles++; RecordDailyActivityAction("daily_act_shop_arena", 1); }
+            else { Profile.TotalDungeonRuns++; RecordDailyActivityAction("daily_act_dungeons", 1); }
 
             var mode = dungeonIdx switch
             {
@@ -242,29 +268,47 @@ namespace ShadowForge.Sim
 
         void GrantDungeonRewards(BattleMode mode, bool victory, int damageDealt)
         {
+            float stScale = MetaConfig.GetStageEconomyScale(Math.Max(Battle.StageIndex, Profile.HighestStageCleared + 1));
+            float honorScale = Profile.TotalAdWatches >= 30 ? 1.20f : 1.0f;
+            float totalScale = stScale * honorScale;
+
             if (mode == BattleMode.DungeonDustMine)
             {
-                int dust = 160 + Math.Min(600, damageDealt / 55);
-                int gold = 140 + Math.Min(420, damageDealt / 75);
+                // 随关卡与打柱伤害平滑放大（彻底消除旧版硬封顶 760 红晶导致 D4 起变废本的缺陷！）
+                int baseDust = 160 + Math.Min(600, damageDealt / 55);
+                int baseGold = 140 + Math.Min(420, damageDealt / 75);
+                int dust = (int)Math.Round(baseDust * totalScale);
+                int gold = (int)Math.Round(baseGold * totalScale);
                 AddCurrency(CurrencyType.ArcaneDust, dust);
                 AddCurrency(CurrencyType.Gold, gold);
-                EmitMeta(MetaEventType.DungeonCleared, 0, dust, $"灵尘矿脉结算：灵尘+{dust} 铜钱+{gold}");
+                EmitMeta(MetaEventType.DungeonCleared, 0, dust, $"灵尘矿脉结算：红晶+{dust} 铜钱+{gold}");
             }
             else if (mode == BattleMode.DungeonBossBounty)
             {
                 if (victory)
                 {
-                    AddCurrency(CurrencyType.EnhanceStone, 4);
-                    AddCurrency(CurrencyType.ArcaneDust, 140);
+                    int stones = Math.Max(4, (int)Math.Round(4 * (1f + Math.Min(3.0f, (stScale - 1f) * 0.35f)) * honorScale));
+                    int dust = (int)Math.Round(150 * totalScale);
+                    AddCurrency(CurrencyType.EnhanceStone, stones);
+                    AddCurrency(CurrencyType.ArcaneDust, dust);
                     AddCurrency(CurrencyType.SummonTicket, 1);
                     var loot = Battle.RollEquipDrop(2);
-                    Battle.EquipDirect(loot);
-                    EmitMeta(MetaEventType.DungeonCleared, 1, 4, $"妖王悬赏通关：精铁+4 唤灵符+1 爆[{loot.Name}]");
+                    var curEq = Battle.Equipped[(int)loot.Slot];
+                    bool equippedLoot = curEq == null || Battle.PreviewEquipPowerDelta(loot) > 0;
+                    if (equippedLoot)
+                        Battle.EquipDirect(loot);
+                    else
+                        Battle.SalvageItem(loot, true);
+                    EmitMeta(MetaEventType.DungeonCleared, 1, stones,
+                        equippedLoot
+                            ? $"妖王悬赏通关：精铁+{stones} 红晶+{dust} 唤灵符+1 换装[{loot.Name}]"
+                            : $"妖王悬赏通关：精铁+{stones} 红晶+{dust} 唤灵符+1 [{loot.Name}]已自动化红晶");
                 }
                 else
                 {
-                    AddCurrency(CurrencyType.ArcaneDust, 60);
-                    EmitMeta(MetaEventType.DungeonCleared, 1, 60, "妖王悬赏撤退：获得保底灵尘+60");
+                    int dust = (int)Math.Round(60 * totalScale);
+                    AddCurrency(CurrencyType.ArcaneDust, dust);
+                    EmitMeta(MetaEventType.DungeonCleared, 1, dust, $"妖王悬赏撤退：获得保底红晶+{dust}");
                 }
             }
             else if (mode == BattleMode.DungeonEndlessTower)
@@ -272,10 +316,12 @@ namespace ShadowForge.Sim
                 if (victory)
                 {
                     Profile.EndlessTowerFloor++;
-                    AddCurrency(CurrencyType.Jade, 45);
-                    AddCurrency(CurrencyType.TalentScroll, 3);
+                    int jade = 45 + Math.Min(80, Profile.EndlessTowerFloor * 3);
+                    int scrolls = 3 + Math.Min(12, Profile.EndlessTowerFloor / 3);
+                    AddCurrency(CurrencyType.Jade, jade);
+                    AddCurrency(CurrencyType.TalentScroll, scrolls);
                     AddCurrency(CurrencyType.SummonTicket, 1);
-                    EmitMeta(MetaEventType.DungeonCleared, 2, Profile.EndlessTowerFloor, $"无尽剑塔第 {Profile.EndlessTowerFloor} 层首通！灵玉+45");
+                    EmitMeta(MetaEventType.DungeonCleared, 2, Profile.EndlessTowerFloor, $"无尽剑塔第 {Profile.EndlessTowerFloor} 层首通！灵玉+{jade}");
                 }
                 else
                 {
@@ -286,28 +332,30 @@ namespace ShadowForge.Sim
             {
                 if (victory)
                 {
+                    int gold = (int)Math.Round(240 * totalScale);
                     AddCurrency(CurrencyType.Jade, 35);
-                    AddCurrency(CurrencyType.Gold, 240);
+                    AddCurrency(CurrencyType.Gold, gold);
                     AddCurrency(CurrencyType.SummonTicket, 1);
-                    EmitMeta(MetaEventType.DungeonCleared, 3, 35, "演武场切磋获胜！灵玉+35 唤灵符+1");
+                    EmitMeta(MetaEventType.DungeonCleared, 3, 35, $"演武场切磋获胜！灵玉+35 铜钱+{gold} 唤灵符+1");
                 }
                 else
                 {
-                    AddCurrency(CurrencyType.Gold, 80);
-                    EmitMeta(MetaEventType.DungeonCleared, 3, 0, "演武场惜败，获鼓励铜钱+80");
+                    int gold = (int)Math.Round(80 * totalScale);
+                    AddCurrency(CurrencyType.Gold, gold);
+                    EmitMeta(MetaEventType.DungeonCleared, 3, 0, $"演武场惜败，获鼓励铜钱+{gold}");
                 }
             }
             else if (mode == BattleMode.DungeonGuildBoss)
             {
                 int effDmg = Math.Max(1500, damageDealt);
                 if (effDmg > Profile.GuildBossBestDamage) Profile.GuildBossBestDamage = effDmg;
-                int contribGain = 95 + Profile.GuildLevel * 20 + Math.Min(120, effDmg / 4000);
-                int soulGain = 12 + Profile.GuildLevel * 3 + Math.Min(12, effDmg / 10000);
-                int dustGain = 150 + Profile.GuildLevel * 30 + Math.Min(260, effDmg / 2500);
+                int contribGain = 95 + Profile.GuildLevel * 20 + Math.Min(140, effDmg / 4000);
+                int soulGain = 12 + Profile.GuildLevel * 3 + Math.Min(16, effDmg / 10000);
+                int dustGain = (int)Math.Round((160 + Profile.GuildLevel * 30 + Math.Min(260, effDmg / 2500)) * (1f + Math.Min(4f, (stScale - 1f) * 0.45f)) * honorScale);
                 Profile.GuildContrib += contribGain;
                 AddCurrency(CurrencyType.SoulStone, soulGain);
                 AddCurrency(CurrencyType.ArcaneDust, dustGain);
-                EmitMeta(MetaEventType.DungeonCleared, 4, effDmg, $"仙盟魔尊实机讨伐：伤害 {effDmg:N0}！魂晶+{soulGain} 盟贡+{contribGain}");
+                EmitMeta(MetaEventType.DungeonCleared, 4, effDmg, $"仙盟魔尊实机讨伐：伤害 {effDmg:N0}！魂晶+{soulGain} 盟贡+{contribGain} 红晶+{dustGain}");
             }
             SaveDirty = true;
         }

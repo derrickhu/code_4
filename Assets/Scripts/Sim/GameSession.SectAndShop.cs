@@ -14,10 +14,11 @@ namespace ShadowForge.Sim
             if (Profile.SignedInToday) return false;
             int idx = Profile.SignInDaysClaimed % MetaConfig.SignInRewards.Length;
             var r = MetaConfig.SignInRewards[idx];
-            AddCurrency(r.Cur, r.Amount);
+            int scaledAmt = ScaleDailyCurrencyIfNeeded(r.Cur, r.Amount);
+            AddCurrency(r.Cur, scaledAmt);
             Profile.SignedInToday = true;
             Profile.SignInDaysClaimed++;
-            EmitMeta(MetaEventType.SignInClaimed, Profile.SignInDaysClaimed, r.Amount, r.Label);
+            EmitMeta(MetaEventType.SignInClaimed, Profile.SignInDaysClaimed, scaledAmt, r.Label);
             CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
@@ -41,24 +42,38 @@ namespace ShadowForge.Sim
             return true;
         }
 
-        // ==================== 全 IAA 特权、战斗倍速与自动挂机减负 ====================
+        // ==================== 全 IAA 特权、战斗倍速（每日限时+2次封顶全天）与自动挂机减负 ====================
+
+        public const int SpeedAdWindowSec = 1200; // 单次观影解锁 20 分钟 2.0×（当日第 2 次升今日全天，次日零点重置）
 
         public void RecordAdWatched(string sceneId)
         {
             Profile.TotalAdWatches++;
+            Profile.AddExtInt("daily_ad_watches", 1, monotonicMax: false);
             if (sceneId == "auto_privilege")
-                Profile.SpeedPrivilegeUntilUtcSec = Math.Max(Clock.UtcNowSeconds, Profile.SpeedPrivilegeUntilUtcSec) + 1800;
-            EmitMeta(MetaEventType.AdPrivilegeGained, Profile.TotalAdWatches, 0, sceneId);
-            SaveDirty = true;
+            {
+                int spAds = Profile.AddExtInt("daily_speed_ads", 1, monotonicMax: false);
+                if (spAds == 1)
+                    Profile.SpeedPrivilegeUntilUtcSec = Math.Max(Clock.UtcNowSeconds, Profile.SpeedPrivilegeUntilUtcSec) + SpeedAdWindowSec;
+                else
+                    Profile.SpeedPrivilegeUntilUtcSec = Math.Max(Clock.UtcNowSeconds, Profile.SpeedPrivilegeUntilUtcSec) + 86400;
+            }
+            EmitMeta(MetaEventType.AdPrivilegeGained, Profile.TotalAdWatches, TodayAdWatches, sceneId);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
         }
 
-        public bool HasSpeed2xPrivilege => Profile.TotalAdWatches >= 3 || Clock.UtcNowSeconds < Profile.SpeedPrivilegeUntilUtcSec;
+        /// <summary>纯 IAA 黄金模型：当日观影满 2 次升今日全天 2.0×（次日零点重置），或在单次 20 分钟限时窗内生效；绝不 3 次永久免费丢掉 179 天头号变现位！</summary>
+        public bool HasSpeed2xPrivilege => DailySpeedAdWatches >= 2 || Clock.UtcNowSeconds < Profile.SpeedPrivilegeUntilUtcSec;
 
+        /// <summary>返回剩余秒数：-1 表示今日已看满 2 次畅享今日全天 2×，0 表示未激活，>0 表示限时窗口剩余秒数。</summary>
         public long GetSpeed2xPrivilegeLeftSec()
         {
-            if (Profile.TotalAdWatches >= 3) return -1;
+            if (DailySpeedAdWatches >= 2) return -1;
             return Math.Max(0, Profile.SpeedPrivilegeUntilUtcSec - Clock.UtcNowSeconds);
         }
+
+        /// <summary>特权期间可切换的最高倍速（境界 18 阶起升级 2.5× 极速档，其余为 2.0×）。</summary>
+        public float MaxUnlockedBattleSpeed => Profile.RealmLevel >= 18 ? 2.5f : 2.0f;
 
         public bool TryToggleBattleSpeed2x(out bool needsPrivilege)
         {
@@ -73,7 +88,8 @@ namespace ShadowForge.Sim
                 needsPrivilege = true;
                 return false;
             }
-            ApplyAutoSettings(s => s.SpeedScale = 2.0f);
+            float target = MaxUnlockedBattleSpeed;
+            ApplyAutoSettings(s => s.SpeedScale = target);
             return true;
         }
 
@@ -194,7 +210,7 @@ namespace ShadowForge.Sim
             Battle.AutoEquipBetter = a.AutoEquipBetter;
             Battle.AutoSalvageWorse = a.AutoSalvageWorse;
             Battle.MinKeepRarity = Math.Clamp(a.MinKeepRarity, 0, 6);
-            Battle.SoulDropMultiplier = a.AutoCraftFurnace ? Math.Clamp(a.SoulCrystalMultiplier, 1, 5) : 1;
+            Battle.SoulDropMultiplier = a.AutoCraftFurnace ? Math.Clamp(a.SoulCrystalMultiplier, 1, GetMaxSoulCrystalMultiplier()) : 1;
         }
 
         // ==================== 首次进入自然迎新气泡与按需详情 ====================
@@ -323,6 +339,7 @@ namespace ShadowForge.Sim
                 "enh" => Profile.TotalEnhances,
                 "realm" => Profile.RealmLevel,
                 "spirit" => Profile.OwnedSpiritIds.Count,
+                "bestiary" => UnlockedBestiaryCount,
                 _ => 0
             };
         }
@@ -377,6 +394,13 @@ namespace ShadowForge.Sim
             return true;
         }
 
+        public int GetScaledShopOfferRewardAmt(int slotIdx)
+        {
+            if (slotIdx < 0 || slotIdx >= SkillAndTalentConfig.DailyShopOffers.Length) return 0;
+            var offer = SkillAndTalentConfig.DailyShopOffers[slotIdx];
+            return ScaleDailyCurrencyIfNeeded(offer.RewardCur, offer.RewardAmt);
+        }
+
         public bool TryBuyShopOffer(int slotIdx)
         {
             if (slotIdx < 0 || slotIdx >= SkillAndTalentConfig.DailyShopOffers.Length) return false;
@@ -386,7 +410,8 @@ namespace ShadowForge.Sim
 
             Profile.DailyShopBought[slotIdx]++;
             Profile.TotalShopClaims++;
-            AddCurrency(offer.RewardCur, offer.RewardAmt);
+            RecordDailyActivityAction("daily_act_shop_arena", 1);
+            AddCurrency(offer.RewardCur, GetScaledShopOfferRewardAmt(slotIdx));
             CommitMutation(MutationPresets.MetaProgress);
             return true;
         }

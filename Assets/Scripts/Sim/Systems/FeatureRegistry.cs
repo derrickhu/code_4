@@ -114,7 +114,7 @@ namespace ShadowForge.Sim
                     Bullet2 = "铜钱坊按日上新残卷与精铁",
                     TargetDrawerId = 7,
                     UnlockCondition = s => s.Profile.CurrentQuestIndex >= 13 || s.Profile.HighestStageCleared >= 3,
-                    RedDotEvaluator = s => (s.Profile.DailyFreeShopClaimedMask & 1) == 0
+                    RedDotEvaluator = s => (s.Profile.DailyFreeShopClaimedMask & 1) == 0 || s.HasAnyDailyAdMilestoneReward()
                 },
                 new FeatureDescriptor
                 {
@@ -170,7 +170,7 @@ namespace ShadowForge.Sim
                     UnlockCondition = s => s.Profile.CurrentQuestIndex >= 23 || s.Profile.HighestStageCleared >= 4,
                     RedDotEvaluator = s =>
                     {
-                        if (!s.Profile.SignedInToday || (s.PendingOfflineReward != null && s.PendingOfflineReward.HasReward))
+                        if (!s.Profile.SignedInToday || (s.PendingOfflineReward != null && s.PendingOfflineReward.HasReward) || s.HasAnyDailyActivityReward())
                             return true;
                         for (int a = 0; a < SkillAndTalentConfig.Achievements.Length; a++)
                             if (s.CanClaimAchievement(a)) return true;

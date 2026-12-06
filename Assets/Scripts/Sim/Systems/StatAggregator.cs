@@ -22,7 +22,8 @@ namespace ShadowForge.Sim
             new CavernCrystalStatContributor(),
             new GuildTechStatContributor(),
             new CodexAndBestiaryStatContributor(),
-            new RealmMultiplierStatContributor()
+            new RealmMultiplierStatContributor(),
+            new BossBlessingStatContributor()
         };
 
         static readonly List<IStatContributor> CustomContributors = new List<IStatContributor>();

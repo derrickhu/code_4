@@ -20,7 +20,7 @@ namespace ShadowForge.UI
             string[] tabs = { "秘境副本", "灵脉探矿", "灵晶打磨", "灵阵共鸣" };
             string bgKey = _dungeonTab == 0 ? "ui_talent_bg" : "ui_cavern_bg";
             string resTxt = _dungeonTab == 0
-                ? $"红晶 {_session.GetCurrency(CurrencyType.ArcaneDust)} | 唤灵符 {_session.GetCurrency(CurrencyType.SummonTicket)} | 剑塔{p.EndlessTowerFloor + 1}层"
+                ? $"红晶 {_session.GetCurrency(CurrencyType.ArcaneDust)} | 秘境令 {_session.GetCurrency(CurrencyType.DungeonTicket)} | 剑塔{p.EndlessTowerFloor + 1}层"
                 : $"体力 {p.CavernStamina}/30 | 探脉Lv.{p.CavernLevel} | 打磨Lv.{p.PolishLevel}";
             SetFullHeader($"妖窟灵脉 · {tabs[_dungeonTab]}", _dungeonTab == 0 ? "badge_boss" : "ic_crystal_1", resTxt, bgKey, true);
 
@@ -65,7 +65,7 @@ namespace ShadowForge.UI
             {
                 int idx = i;
                 int leftCnt = i == 2 ? -1 : left[i];
-                bool canRun = leftCnt < 0 || leftCnt > 0;
+                bool canRun = _session.CanEnterOrSweepDungeon(idx, out bool useTicket);
                 float y = -18f - i * 286f;
 
                 // 宽幅场景横幅卡（1004×264，内含完整手绘 dg_banner_0..3 插画！）
@@ -76,11 +76,14 @@ namespace ShadowForge.UI
                 var shade = UiTokens.MakeRect("RightShade", card, new Vector2(0.46f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
                 UiTokens.AddImage(shade, ArtLib.WhiteRect, new Color(0.08f, 0.06f, 0.05f, 0.62f));
 
-                // 左上次数/门票墨玉徽牌
-                var ticketTag = UiTokens.MakeRect("TickTag", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -16f), new Vector2(246f, 44f));
+                // 左上次数/门票墨玉徽牌（免费次数用尽且持有秘境令时清晰显示可消耗秘境令！）
+                var ticketTag = UiTokens.MakeRect("TickTag", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -16f), new Vector2(268f, 44f));
                 UiTokens.AddImage(ticketTag, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.07f, 0.05f, 0.90f));
-                UiTokens.AddText(ticketTag, leftCnt < 0 ? "★ 不限次数" : $"今日余 {leftCnt} 次", 23,
-                    canRun ? ArtLib.Hex("8AFFA6") : ArtLib.Hex("FF968A"), TextAnchor.MiddleCenter, true, true);
+                string tagText = leftCnt < 0 ? "★ 不限次数"
+                    : (leftCnt > 0 ? $"今日余 {leftCnt} 次"
+                    : (useTicket ? $"秘境令入场 (余{_session.GetCurrency(CurrencyType.DungeonTicket)})" : "今日余 0 次"));
+                UiTokens.AddText(ticketTag, tagText, 22,
+                    canRun ? (useTicket ? ArtLib.Hex("FFE98A") : ArtLib.Hex("8AFFA6")) : ArtLib.Hex("FF968A"), TextAnchor.MiddleCenter, true, true);
 
                 // 右上标题与副标题（28px 大题 + 23px 精简一句通收益！）
                 var tRt = UiTokens.MakeRect("Title", card, new Vector2(0.48f, 1f), new Vector2(1f, 1f), new Vector2(12f, -16f), new Vector2(-24f, 102f));
@@ -100,7 +103,7 @@ namespace ShadowForge.UI
 
                 // 右下双漫画大钮：进本挑战 + 一键扫荡
                 UiTokens.MakeComicButton(card, "EnterBtn", new Vector2(1f, 0f), new Vector2(allowSweep[i] ? -194f : -20f, 18f), new Vector2(174f, 76f),
-                    "进本挑战", canRun ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
+                    useTicket ? "秘境令进" : "进本挑战", canRun ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
                     {
                         if (_session.TryEnterDungeon(idx))
                         {
@@ -113,7 +116,7 @@ namespace ShadowForge.UI
                 if (allowSweep[i])
                 {
                     UiTokens.MakeComicButton(card, "SweepBtn", new Vector2(1f, 0f), new Vector2(-16f, 18f), new Vector2(166f, 76f),
-                        "一键扫荡", canRun ? UiBtnStyle.Jade : UiBtnStyle.Stone, 24, () =>
+                        useTicket ? "秘境令扫" : "一键扫荡", canRun ? UiBtnStyle.Jade : UiBtnStyle.Stone, 24, () =>
                         {
                             if (_session.TrySweepDungeon(idx))
                             {

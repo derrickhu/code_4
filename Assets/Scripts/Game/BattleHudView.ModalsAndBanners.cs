@@ -626,5 +626,125 @@ namespace ShadowForge
             img.fillAmount = 1f;
             return img;
         }
+
+        // ==================== 6. 首领惜败「破壁指津」弹窗（宗师护佑 + Top-2 提战诊断） ====================
+
+        void BuildBossRescueModal(RectTransform root)
+        {
+            var dim = UiTokens.MakeStretch("BossRescueModal", root);
+            UiTokens.AddImage(dim, ArtLib.WhiteRect, new Color(0.05f, 0.03f, 0.02f, 0.72f), true);
+            _bossRescueModal = dim.gameObject;
+
+            var card = UiTokens.MakeRect("Card", dim, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(886f, 756f));
+            UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_panel"), Color.white, true);
+
+            var hdr = UiTokens.MakeRect("WoodHeader", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -6f), new Vector2(-16f, 82f));
+            hdr.pivot = new Vector2(0.5f, 1f);
+            UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_wood_header"), Color.white);
+            UiTokens.AddText(hdr, "惜败妖王 · 破壁指津", 30, ArtLib.Hex("FFF4CF"), TextAnchor.MiddleCenter, true, true);
+
+            UiTokens.MakeCloseSeal(card, new Vector2(1f, 1f), new Vector2(-44f, -46f), 64f, () =>
+            {
+                ProceduralSfx.I?.Play("click", 0.5f);
+                _bossRescueModal.SetActive(false);
+            });
+
+            _txtBossRescueSub = UiTokens.AddText(
+                UiTokens.MakeRect("Sub", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(36f, -100f), new Vector2(-72f, 58f)),
+                "仅差一线即可斩王！优先补强以下两条捷径，或借宗师护佑立刻再战：", 22, ArtLib.Hex("4A3624"), TextAnchor.MiddleCenter, false, true);
+            _txtBossRescueSub.rectTransform.pivot = new Vector2(0f, 1f);
+            _txtBossRescueSub.lineSpacing = 1.2f;
+
+            _bossRescueBody = UiTokens.MakeRect("Body", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(30f, -166f), new Vector2(-60f, 558f));
+            _bossRescueBody.pivot = new Vector2(0f, 1f);
+
+            _bossRescueModal.SetActive(false);
+        }
+
+        void ShowBossRescueModal(bool timedOut)
+        {
+            if (_bossRescueModal == null || _bossRescueBody == null || _session == null) return;
+            for (int i = _bossRescueBody.childCount - 1; i >= 0; i--)
+                Destroy(_bossRescueBody.GetChild(i).gameObject);
+
+            if (_txtBossRescueSub != null)
+            {
+                _txtBossRescueSub.text = timedOut
+                    ? "激战超时仅差临门一脚！补强战力或请【宗师护佑 +25% 攻血】即刻斩王："
+                    : "妖王攻势猛烈！优先强化以下两条捷径，或请【宗师护佑 +25% 攻血】破壁再战：";
+            }
+
+            var recs = _session.GetStrengthenRecommendations(2);
+            float y = -6f;
+            for (int i = 0; i < recs.Count; i++)
+            {
+                var r = recs[i];
+                var row = UiTokens.MakeRect($"Rec_{i}", _bossRescueBody, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, y), new Vector2(0f, 122f));
+                row.pivot = new Vector2(0.5f, 1f);
+                UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), new Color(0.95f, 0.90f, 0.80f, 0.97f));
+
+                var tRt = UiTokens.MakeRect("T", row, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -16f), new Vector2(-212f, 40f));
+                tRt.pivot = new Vector2(0f, 1f);
+                UiTokens.AddText(tRt, $"捷径 {i + 1} · {r.Title}", 25, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+
+                var dRt = UiTokens.MakeRect("D", row, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(22f, 18f), new Vector2(-212f, 42f));
+                dRt.pivot = new Vector2(0f, 0f);
+                UiTokens.AddText(dRt, r.Reason, 22, UiTokens.TextSub, TextAnchor.MiddleLeft, false, false);
+
+                UiTokens.MakeComicButton(row, "Go", new Vector2(1f, 0.5f), new Vector2(-102f, 0f), new Vector2(168f, 68f),
+                    "前 往", UiBtnStyle.Jade, 24, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.55f);
+                        _bossRescueModal.SetActive(false);
+                        var dk = (DrawerKind)r.DrawerId;
+                        _drawerHost?.PrepareExactTabForDrawer(dk, r.SubTab);
+                        _router?.OpenDrawer(dk);
+                    });
+
+                y -= 136f;
+            }
+
+            // 宗师护佑专属激励卡（零强制，高性价比破壁锚点！）
+            var blessCard = UiTokens.MakeRect("BlessCard", _bossRescueBody, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, y - 6f), new Vector2(0f, 174f));
+            blessCard.pivot = new Vector2(0.5f, 1f);
+            UiTokens.AddImage(blessCard, UiTokens.UiSprite("ui_parchment_card"), new Color(0.99f, 0.94f, 0.82f, 0.98f));
+
+            long leftSec = _session.GetBossBlessingLeftSec();
+            bool hasBless = leftSec > 0;
+            var bTitle = UiTokens.MakeRect("BT", blessCard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -14f), new Vector2(-44f, 40f));
+            bTitle.pivot = new Vector2(0f, 1f);
+            UiTokens.AddText(bTitle, hasBless ? $"★ 宗师护佑生效中（余 {Mathf.CeilToInt(leftSec / 60f)} 分钟）" : "★ 宗师护佑 · 破壁秘法（免费激励）",
+                25, ArtLib.Hex("8A2018"), TextAnchor.MiddleCenter, false, true);
+
+            var bDesc = UiTokens.MakeRect("BD", blessCard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -56f), new Vector2(-44f, 34f));
+            bDesc.pivot = new Vector2(0f, 1f);
+            UiTokens.AddText(bDesc, "10 分钟内全攻击 +25%、全气血 +25%，并立即满血再战当前妖王！", 22, UiTokens.TextDark, TextAnchor.MiddleCenter, false, false);
+
+            UiTokens.MakeComicButton(blessCard, "BlessRvBtn", new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(650f, 70f),
+                hasBless ? "▶ 观影续时 +10分 · 立刻再战妖王" : "▶ 观影激活 · 宗师护佑（10分 攻血+25% 再战）", UiBtnStyle.Gold, 24, () =>
+                {
+                    ProceduralSfx.I?.Play("click", 0.55f);
+                    RewardGate.RequestReward("boss_blessing", () =>
+                    {
+                        _session.ActivateBossBlessingByAd();
+                        _bossRescueModal.SetActive(false);
+                        ProceduralSfx.I?.Play("levelup", 0.88f);
+                        TriggerForgeFeed("★ 宗师护佑已降临：10 分钟全攻血 +25%，剑指妖王！");
+                        if (_session.CanChallengeCurrentStageBoss(out _))
+                            _sim.TriggerBossFight();
+                        RefreshAll(true);
+                    });
+                });
+
+            UiTokens.MakeComicButton(_bossRescueBody, "LaterBtn", new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(340f, 68f),
+                "先挂机刷装 · 稍后再战", UiBtnStyle.Stone, 23, () =>
+                {
+                    ProceduralSfx.I?.Play("click", 0.45f);
+                    _bossRescueModal.SetActive(false);
+                });
+
+            _bossRescueModal.transform.SetAsLastSibling();
+            _bossRescueModal.SetActive(true);
+        }
     }
 }

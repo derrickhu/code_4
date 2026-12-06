@@ -280,32 +280,46 @@ namespace ShadowForge.Sim
         }
     }
 
-    internal sealed class CavernCrystalStatContributor : IStatContributor
+    public sealed class CavernCrystalStatContributor : IStatContributor
     {
         public string Id => "cavern_crystal";
         public string DisplayName => "灵脉灵晶共鸣";
 
-        public void Apply(ref StatBuildContext ctx)
+        /// <summary>5 座共鸣灵阵属性唯一计算真源（StatAggregator 与灵脉洞穴 UI 100% 共用，零口径偏差）。</summary>
+        public static void CalcCavernTotals(
+            SaveData profile,
+            out int atk, out int hp, out int def, out float critRate, out float skillBonus, out float sharedPct)
         {
-            var profile = ctx.Profile;
-            var stats = ctx.Stats;
+            atk = 0; hp = 0; def = 0; critRate = 0f; skillBonus = 0f; sharedPct = 0f;
+            if (profile == null || profile.ResonatedCrystalPower == null) return;
 
             int totalCrystalPwr = 0;
-            for (int c = 0; c < 5; c++)
+            for (int c = 0; c < 5 && c < profile.ResonatedCrystalPower.Length; c++)
             {
                 int pwr = Math.Max(0, profile.ResonatedCrystalPower[c]);
                 if (pwr <= 0) continue;
                 totalCrystalPwr += pwr;
                 switch (c)
                 {
-                    case 0: stats.Attack += (int)Math.Round(pwr * 1.4f); break;
-                    case 1: stats.MaxHp += pwr * 12; break;
-                    case 2: stats.Defense += Math.Max(2, (int)Math.Round(pwr * 0.7f)); break;
-                    case 3: stats.CritRate += Math.Min(0.16f, pwr * 0.0005f); stats.Attack += pwr / 2; break;
-                    case 4: stats.SkillDamageBonus += Math.Min(0.42f, pwr * 0.0012f); stats.MaxHp += pwr * 5; break;
+                    case 0: atk += (int)Math.Round(pwr * 1.4f); break;
+                    case 1: hp += pwr * 12; break;
+                    case 2: def += Math.Max(2, (int)Math.Round(pwr * 0.7f)); break;
+                    case 3: critRate += Math.Min(0.16f, pwr * 0.0005f); atk += pwr / 2; break;
+                    case 4: skillBonus += Math.Min(0.42f, pwr * 0.0012f); hp += pwr * 5; break;
                 }
             }
-            ctx.AddSharedAllPct(Math.Min(0.22f, (totalCrystalPwr / 5f) * 0.0006f));
+            sharedPct = Math.Min(0.22f, (totalCrystalPwr / 5f) * 0.0006f);
+        }
+
+        public void Apply(ref StatBuildContext ctx)
+        {
+            CalcCavernTotals(ctx.Profile, out int atk, out int hp, out int def, out float crit, out float sk, out float shared);
+            ctx.Stats.Attack += atk;
+            ctx.Stats.MaxHp += hp;
+            ctx.Stats.Defense += def;
+            ctx.Stats.CritRate += crit;
+            ctx.Stats.SkillDamageBonus += sk;
+            ctx.AddSharedAllPct(shared);
         }
     }
 
@@ -347,6 +361,21 @@ namespace ShadowForge.Sim
         {
             int realmIdx = Math.Clamp(ctx.Profile.RealmLevel, 0, MetaConfig.Realms.Length - 1);
             ctx.RealmMultiplier *= MetaConfig.Realms[realmIdx].StatMultiplier;
+        }
+    }
+
+    internal sealed class BossBlessingStatContributor : IStatContributor
+    {
+        public string Id => "boss_blessing";
+        public string DisplayName => "宗师护佑增益";
+
+        public void Apply(ref StatBuildContext ctx)
+        {
+            if (ctx.Profile != null && ctx.Profile.BossBlessingActive)
+            {
+                ctx.AtkPct += 0.25f;
+                ctx.HpPct += 0.25f;
+            }
         }
     }
 }

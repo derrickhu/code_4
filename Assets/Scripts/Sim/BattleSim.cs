@@ -2037,8 +2037,8 @@ namespace ShadowForge.Sim
                 else
                 {
                     // 对标《无尽宝藏》《英雄没有闪》核心战斗爆装法则：
-                    // 装备 100% 由打怪现场爆出；若储有魂晶，自动消耗魂晶催化 1~3 重择优爆装（余装静默化红晶喂世界之树）！
-                    int wantRolls = Math.Clamp(SoulDropMultiplier, 1, 3);
+                    // 装备 100% 由打怪现场爆出；若储有魂晶，自动消耗魂晶催化 1~10 重择优爆装（余装静默化红晶喂世界之树）！
+                    int wantRolls = Math.Clamp(SoulDropMultiplier, 1, 10);
                     int soulUsed = ConsumeSoulForBattleDropHook != null ? ConsumeSoulForBattleDropHook(wantRolls) : 0;
                     int rolls = Math.Max(1, soulUsed);
                     int boost = e.IsBoss ? 1 : 0;

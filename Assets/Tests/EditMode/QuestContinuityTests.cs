@@ -68,7 +68,7 @@ namespace ShadowForge.Tests
             CollectionAssert.Contains(stageTargets, 4, "必须包含【通关第 4 关】任务");
             Assert.GreaterOrEqual(prevStage, 35, "前 200 条任务应无缝递进至第 35 关以上");
             CollectionAssert.Contains(realmTargets, 2, "必须包含【突破至第 2 境】任务");
-            Assert.AreEqual(MetaConfig.Realms.Length - 1, prevRealm, "前 200 条任务应完整覆盖全部 23 阶境界突破");
+            Assert.AreEqual(MetaConfig.Realms.Length - 1, prevRealm, "前 200 条任务应完整覆盖全部 35 阶境界突破");
         }
 
         [Test]

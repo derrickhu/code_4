@@ -229,25 +229,44 @@ namespace ShadowForge.Sim
             new SpiritDef { Id = 7, Name = "太古剑魂", Rarity = Rarity.Mythic,    Role = SpiritRole.Burst,  ColorHex = "FFD954", SkillName = "诛仙剑意", SkillDesc = "3.0秒 · 420% 太古神剑", Cooldown = 3.0f, PowerMult = 4.20f, BaseAtk = 230, BaseHp = 1600 },
         };
 
+        /// <summary>16 项阶梯式长线成就（贯通 D1~D30 成长全周期，杜绝首日 10 分钟清空）。</summary>
         public static readonly AchievementDef[] Achievements =
         {
-            new AchievementDef { Id = 0, Title = "初试锋芒：累计斩妖 30 只",  Metric = "kills",    Target = 30,    RewardJade = 80 },
-            new AchievementDef { Id = 1, Title = "百妖斩：累计斩妖 150 只",   Metric = "kills",    Target = 150,   RewardJade = 180 },
-            new AchievementDef { Id = 2, Title = "魂晶召装：魂晶召唤 10 次",  Metric = "crafts",   Target = 10,    RewardJade = 100 },
-            new AchievementDef { Id = 3, Title = "断舍离：分解装备 25 件",    Metric = "salvages", Target = 25,    RewardJade = 120 },
-            new AchievementDef { Id = 4, Title = "破境先锋：通关第 3 关",     Metric = "stage",    Target = 3,     RewardJade = 200 },
-            new AchievementDef { Id = 5, Title = "名震江湖：战力达到 15,000", Metric = "power",    Target = 15000, RewardJade = 260 },
+            new AchievementDef { Id = 0,  Title = "初试锋芒：累计斩妖 30 只",      Metric = "kills",    Target = 30,        RewardJade = 80 },
+            new AchievementDef { Id = 1,  Title = "百妖斩：累计斩妖 300 只",       Metric = "kills",    Target = 300,       RewardJade = 180 },
+            new AchievementDef { Id = 2,  Title = "千魔伏诛：累计斩妖 2,000 只",   Metric = "kills",    Target = 2000,      RewardJade = 360 },
+            new AchievementDef { Id = 3,  Title = "魂晶召装：魂晶召唤 20 次",      Metric = "crafts",   Target = 20,        RewardJade = 100 },
+            new AchievementDef { Id = 4,  Title = "断舍离：分解装备 80 件",        Metric = "salvages", Target = 80,        RewardJade = 140 },
+            new AchievementDef { Id = 5,  Title = "破境先锋：通关第 3 关",         Metric = "stage",    Target = 3,         RewardJade = 160 },
+            new AchievementDef { Id = 6,  Title = "十关宗师：通关第 10 关",        Metric = "stage",    Target = 10,        RewardJade = 260 },
+            new AchievementDef { Id = 7,  Title = "廿关剑圣：通关第 20 关",        Metric = "stage",    Target = 20,        RewardJade = 420 },
+            new AchievementDef { Id = 8,  Title = "卅关无双：通关第 32 关",        Metric = "stage",    Target = 32,        RewardJade = 680 },
+            new AchievementDef { Id = 9,  Title = "古树参天：世界之树达到 6 级",   Metric = "forge",    Target = 6,         RewardJade = 220 },
+            new AchievementDef { Id = 10, Title = "神木通天：世界之树达到 14 级",  Metric = "forge",    Target = 14,        RewardJade = 520 },
+            new AchievementDef { Id = 11, Title = "名震江湖：战力达到 50 万",      Metric = "power",    Target = 500000,    RewardJade = 240 },
+            new AchievementDef { Id = 12, Title = "武林至尊：战力达到 1,000 万",   Metric = "power",    Target = 10000000,  RewardJade = 450 },
+            new AchievementDef { Id = 13, Title = "万古剑帝：战力达到 1 亿",       Metric = "power",    Target = 100000000, RewardJade = 800 },
+            new AchievementDef { Id = 14, Title = "群灵共鸣：拥有 5 只水墨剑灵",   Metric = "spirit",   Target = 5,         RewardJade = 360 },
+            new AchievementDef { Id = 15, Title = "万妖图录：解锁 18 席妖魔图鉴",  Metric = "bestiary", Target = 18,        RewardJade = 500 },
         };
 
+        /// <summary>真 7 日侠客行（14 项每日 2 目标，严格对齐真实 D1~D7 成长曲线，建立强劲 7 日回流拉力）。</summary>
         public static readonly SevenDayTaskDef[] SevenDayTasks =
         {
-            new SevenDayTaskDef { Day = 1, Id = 0, Title = "第1日 · 击杀 15 只妖魔",    Metric = "kills",  Target = 15,    RewardCur = CurrencyType.SoulStone,    RewardAmt = 15 },
-            new SevenDayTaskDef { Day = 1, Id = 1, Title = "第1日 · 世界之树达到 2 级", Metric = "forge",  Target = 2,     RewardCur = CurrencyType.Jade,         RewardAmt = 120 },
-            new SevenDayTaskDef { Day = 2, Id = 2, Title = "第2日 · 强化装备槽 5 次",   Metric = "enh",    Target = 5,     RewardCur = CurrencyType.EnhanceStone, RewardAmt = 18 },
-            new SevenDayTaskDef { Day = 2, Id = 3, Title = "第2日 · 通关第 2 关",       Metric = "stage",  Target = 2,     RewardCur = CurrencyType.Jade,         RewardAmt = 180 },
-            new SevenDayTaskDef { Day = 3, Id = 4, Title = "第3日 · 境界达到炼气初阶",  Metric = "realm",  Target = 1,     RewardCur = CurrencyType.TalentScroll, RewardAmt = 25 },
-            new SevenDayTaskDef { Day = 4, Id = 5, Title = "第4日 · 拥有 2 只水墨剑灵", Metric = "spirit", Target = 2,     RewardCur = CurrencyType.Jade,         RewardAmt = 260 },
-            new SevenDayTaskDef { Day = 7, Id = 6, Title = "第7日 · 战力突破 20,000",   Metric = "power",  Target = 20000, RewardCur = CurrencyType.Jade,         RewardAmt = 500 },
+            new SevenDayTaskDef { Day = 1, Id = 0,  Title = "第1日 · 击杀 20 只妖魔",       Metric = "kills",  Target = 20,       RewardCur = CurrencyType.SoulStone,     RewardAmt = 15 },
+            new SevenDayTaskDef { Day = 1, Id = 1,  Title = "第1日 · 世界之树达到 2 级",    Metric = "forge",  Target = 2,        RewardCur = CurrencyType.Jade,          RewardAmt = 120 },
+            new SevenDayTaskDef { Day = 2, Id = 2,  Title = "第2日 · 通关第 4 关",          Metric = "stage",  Target = 4,        RewardCur = CurrencyType.SummonTicket,  RewardAmt = 3 },
+            new SevenDayTaskDef { Day = 2, Id = 3,  Title = "第2日 · 强化装备槽 12 次",     Metric = "enh",    Target = 12,       RewardCur = CurrencyType.EnhanceStone,  RewardAmt = 18 },
+            new SevenDayTaskDef { Day = 3, Id = 4,  Title = "第3日 · 世界之树达到 4 级",    Metric = "forge",  Target = 4,        RewardCur = CurrencyType.SpeedupTicket, RewardAmt = 4 },
+            new SevenDayTaskDef { Day = 3, Id = 5,  Title = "第3日 · 拥有 3 只水墨剑灵",    Metric = "spirit", Target = 3,        RewardCur = CurrencyType.Jade,          RewardAmt = 240 },
+            new SevenDayTaskDef { Day = 4, Id = 6,  Title = "第4日 · 通关第 10 关",         Metric = "stage",  Target = 10,       RewardCur = CurrencyType.TalentScroll,  RewardAmt = 35 },
+            new SevenDayTaskDef { Day = 4, Id = 7,  Title = "第4日 · 境界达到筑基圆满",     Metric = "realm",  Target = 8,        RewardCur = CurrencyType.Jade,          RewardAmt = 300 },
+            new SevenDayTaskDef { Day = 5, Id = 8,  Title = "第5日 · 世界之树达到 7 级",    Metric = "forge",  Target = 7,        RewardCur = CurrencyType.DungeonTicket, RewardAmt = 3 },
+            new SevenDayTaskDef { Day = 5, Id = 9,  Title = "第5日 · 强化装备槽 36 次",     Metric = "enh",    Target = 36,       RewardCur = CurrencyType.EnhanceStone,  RewardAmt = 30 },
+            new SevenDayTaskDef { Day = 6, Id = 10, Title = "第6日 · 通关第 16 关",         Metric = "stage",  Target = 16,       RewardCur = CurrencyType.SummonTicket,  RewardAmt = 5 },
+            new SevenDayTaskDef { Day = 6, Id = 11, Title = "第6日 · 战力突破 500 万",      Metric = "power",  Target = 5000000,  RewardCur = CurrencyType.Jade,          RewardAmt = 450 },
+            new SevenDayTaskDef { Day = 7, Id = 12, Title = "第7日 · 通关第 22 关",         Metric = "stage",  Target = 22,       RewardCur = CurrencyType.SummonTicket,  RewardAmt = 8 },
+            new SevenDayTaskDef { Day = 7, Id = 13, Title = "第7日 · 战力突破 2,000 万",    Metric = "power",  Target = 20000000, RewardCur = CurrencyType.Jade,          RewardAmt = 800 },
         };
 
         public static readonly ShopOfferDef[] DailyShopOffers =

@@ -291,6 +291,7 @@ namespace ShadowForge.Sim
 
             Profile.SlotEnhanceLevels[idx] = lv + 1;
             Profile.TotalEnhances++;
+            RecordDailyActivityAction("daily_act_enhances", 1);
             AdvanceQuestByDelta(QuestGoalType.EnhanceAnySlot, 1);
             EmitMeta(MetaEventType.SlotEnhanced, idx, lv + 1);
             CommitMutation(MutationPresets.CombatGrowth);

@@ -13,6 +13,16 @@ namespace ShadowForge.Sim
         public bool SummonFromSoulCrystal(out EquipItem bestItem, out int usedCount)
             => SummonFromSoulCrystal(out bestItem, out usedCount, out _, out _, false);
 
+        /// <summary>随世界之树阶数逐步开放高倍魂晶连爆（树1~7级:3× / 树8~11级:5× / 树12~15级:8× / 树16+级:10×），彻底消化中后期魂晶囤积并拉满出红装爽感！</summary>
+        public int GetMaxSoulCrystalMultiplier()
+        {
+            int flv = Profile.ForgeLevel;
+            if (flv >= 16) return 10;
+            if (flv >= 12) return 8;
+            if (flv >= 8) return 5;
+            return 3;
+        }
+
         public bool SummonFromSoulCrystal(
             out EquipItem bestItem, out int usedCount,
             out bool wasEquipped, out int dustGained,
@@ -26,7 +36,7 @@ namespace ShadowForge.Sim
             int avail = GetCurrency(CurrencyType.SoulStone);
             if (avail <= 0) return false;
 
-            int mult = Math.Clamp(Profile.AutoSettings.SoulCrystalMultiplier, 1, 3);
+            int mult = Math.Clamp(Profile.AutoSettings.SoulCrystalMultiplier, 1, GetMaxSoulCrystalMultiplier());
             usedCount = Math.Min(avail, mult);
             if (!SpendCurrency(CurrencyType.SoulStone, usedCount)) return false;
 

@@ -314,7 +314,8 @@ namespace ShadowForge.Tests
             session.Tick(0.05f);
             Assert.IsTrue(session.RedDots.SectHall, "Unclaimed daily sign-in should raise SectHall red dot once SectHall unlocks");
             Assert.IsTrue(session.TryClaimDailySignIn());
-            Assert.IsFalse(session.RedDots.SectHall, "SectHall red dot should clear once signed in with no offline reward");
+            Assert.IsTrue(session.TryClaimDailyActivityTask(0), "签到后应同步达成宗门每日活跃签到任务");
+            Assert.IsFalse(session.RedDots.SectHall, "SectHall red dot should clear once signed in and daily task claimed with no offline reward");
         }
 
         [Test]

@@ -69,9 +69,14 @@ namespace ShadowForge.Sim
 
         public static readonly MilestonePackDef[] MilestonePacks =
         {
-            new MilestonePackDef { Id = 0, Title = "初入江湖礼", Tag = "通关赠礼", ReqStage = 1, JadeCost = 0,   Reward1 = CurrencyType.SoulStone, Amount1 = 20, Reward2 = CurrencyType.SummonTicket, Amount2 = 3 },
-            new MilestonePackDef { Id = 1, Title = "伏妖进阶礼", Tag = "灵玉特惠", ReqStage = 2, JadeCost = 120, Reward1 = CurrencyType.TalentScroll, Amount1 = 35, Reward2 = CurrencyType.EnhanceStone, Amount2 = 15 },
-            new MilestonePackDef { Id = 2, Title = "宗师破境礼", Tag = "灵玉特惠", ReqStage = 4, JadeCost = 220, Reward1 = CurrencyType.SummonTicket, Amount1 = 10, Reward2 = CurrencyType.ArcaneDust, Amount2 = 800 },
+            new MilestonePackDef { Id = 0, Title = "初入江湖礼", Tag = "通关赠礼", ReqStage = 1,  JadeCost = 0,   Reward1 = CurrencyType.SoulStone,     Amount1 = 20,  Reward2 = CurrencyType.SummonTicket,  Amount2 = 3 },
+            new MilestonePackDef { Id = 1, Title = "伏妖进阶礼", Tag = "灵玉特惠", ReqStage = 2,  JadeCost = 120, Reward1 = CurrencyType.TalentScroll,  Amount1 = 35,  Reward2 = CurrencyType.EnhanceStone,  Amount2 = 15 },
+            new MilestonePackDef { Id = 2, Title = "宗师破境礼", Tag = "灵玉特惠", ReqStage = 4,  JadeCost = 220, Reward1 = CurrencyType.SummonTicket,  Amount1 = 10,  Reward2 = CurrencyType.ArcaneDust,    Amount2 = 800 },
+            new MilestonePackDef { Id = 3, Title = "七关凌云礼", Tag = "灵玉特惠", ReqStage = 7,  JadeCost = 320, Reward1 = CurrencyType.DungeonTicket, Amount1 = 4,   Reward2 = CurrencyType.EnhanceStone,  Amount2 = 30 },
+            new MilestonePackDef { Id = 4, Title = "十关剑尊礼", Tag = "灵玉特惠", ReqStage = 10, JadeCost = 420, Reward1 = CurrencyType.SummonTicket,  Amount1 = 12,  Reward2 = CurrencyType.ArcaneDust,    Amount2 = 2400 },
+            new MilestonePackDef { Id = 5, Title = "十五关化神礼",Tag = "灵玉特惠", ReqStage = 15, JadeCost = 520, Reward1 = CurrencyType.TalentScroll,  Amount1 = 80,  Reward2 = CurrencyType.SpeedupTicket, Amount2 = 8 },
+            new MilestonePackDef { Id = 6, Title = "廿二关大乘礼",Tag = "灵玉特惠", ReqStage = 22, JadeCost = 660, Reward1 = CurrencyType.SummonTicket,  Amount1 = 18,  Reward2 = CurrencyType.EnhanceStone,  Amount2 = 60 },
+            new MilestonePackDef { Id = 7, Title = "卅关太初礼", Tag = "灵玉特惠", ReqStage = 30, JadeCost = 880, Reward1 = CurrencyType.SummonTicket,  Amount1 = 25,  Reward2 = CurrencyType.SoulStone,     Amount2 = 120 },
         };
 
         public static readonly DailyFreeGiftDef[] DailyFreeGifts =
@@ -122,6 +127,7 @@ namespace ShadowForge.Sim
             SpendCurrency(CurrencyType.Gold, goldCost);
             SpendCurrency(CurrencyType.ArcaneDust, dustCost);
             Profile.OwnedSpiritLevels[idx] = lv + 1;
+            RecordDailyActivityAction("daily_act_spirits", 1);
             CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
@@ -424,6 +430,7 @@ namespace ShadowForge.Sim
             if (foundCount == 0) return false;
             Profile.TotalCavernExplores += foundCount;
             AddCurrency(CurrencyType.ArcaneDust, totalDustGained);
+            RecordDailyActivityAction("daily_act_caverns", foundCount);
             CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
@@ -514,11 +521,9 @@ namespace ShadowForge.Sim
 
         public void GetCavernResonanceSummary(out int atk, out int hp, out int def, out float critPct, out float skillPct)
         {
-            atk = Profile.ResonatedCrystalPower[0] + Profile.ResonatedCrystalPower[3] / 2;
-            hp = Profile.ResonatedCrystalPower[1] * 9 + Profile.ResonatedCrystalPower[4] * 4;
-            def = Profile.ResonatedCrystalPower[2] > 0 ? Math.Max(2, Profile.ResonatedCrystalPower[2] / 2) : 0;
-            critPct = Math.Min(18f, Profile.ResonatedCrystalPower[3] * 0.05f);
-            skillPct = Math.Min(45f, Profile.ResonatedCrystalPower[4] * 0.12f);
+            CavernCrystalStatContributor.CalcCavernTotals(Profile, out atk, out hp, out def, out float critRate, out float skillBonus, out _);
+            critPct = critRate * 100f;
+            skillPct = skillBonus * 100f;
         }
 
         // ==================== 5. 江湖坊市里程碑与每日免费福利（严格 100% IAA） ====================
@@ -549,6 +554,13 @@ namespace ShadowForge.Sim
 
         public bool IsDailyFreeGiftClaimed(int idx) => (Profile.DailyFreeShopClaimedMask & (1 << idx)) != 0;
 
+        public int GetScaledDailyFreeGiftAmount(int idx)
+        {
+            if (idx < 0 || idx >= DailyFreeGifts.Length) return 0;
+            var def = DailyFreeGifts[idx];
+            return ScaleDailyCurrencyIfNeeded(def.Reward, def.Amount);
+        }
+
         public bool TryClaimDailyFreeGift(int idx)
         {
             if (idx < 0 || idx >= DailyFreeGifts.Length) return false;
@@ -556,8 +568,9 @@ namespace ShadowForge.Sim
             var def = DailyFreeGifts[idx];
             Profile.DailyFreeShopClaimedMask |= (1 << idx);
             Profile.TotalShopClaims++;
+            RecordDailyActivityAction("daily_act_shop_arena", 1);
             if (def.RequireAd) RecordAdWatched("shop_daily_gift_" + idx);
-            AddCurrency(def.Reward, def.Amount);
+            AddCurrency(def.Reward, GetScaledDailyFreeGiftAmount(idx));
             CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
@@ -622,7 +635,7 @@ namespace ShadowForge.Sim
         // ==================== 7. 仙盟（公会 Guild）完整养成与交互系统 ====================
 
         public static readonly string[] GuildTechNames = { "盟威 · 斩锋", "盟佑 · 护体", "盟锋 · 破绽", "盟运 · 炉火" };
-        public static readonly string[] GuildTechDescs = { "每级全员攻击 +3.5%", "每级全员气血 +3.5%", "每级暴击率 +1.2%", "每级炼炉高品运 +3%" };
+        public static readonly string[] GuildTechDescs = { "每级全员攻击 +3.5%", "每级全员气血 +3.5%", "每级暴击率 +1.0%", "每级炼炉高品运 +3%" };
 
         public static readonly (string Name, CurrencyType Cur, int Amt, int Cost, int Limit)[] GuildShopOffers =
         {
@@ -669,6 +682,7 @@ namespace ShadowForge.Sim
                 PushLog($"【{Profile.GuildName}】晋升至 Lv.{Profile.GuildLevel}，仙盟气运大涨！");
             }
             PushLog($"仙盟捐献成功，获仙盟贡献 +{contribGain}！");
+            RecordDailyActivityAction("daily_act_donates", 1);
             CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
@@ -822,6 +836,7 @@ namespace ShadowForge.Sim
                 Profile.ArenaHonor += honorGain;
                 PushLog($"演武场惜败【{r.Name}】，获励志演武荣誉 +20");
             }
+            RecordDailyActivityAction("daily_act_shop_arena", 1);
             CommitMutation(MutationPresets.MetaProgress);
             return true;
         }

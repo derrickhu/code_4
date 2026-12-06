@@ -215,6 +215,9 @@ namespace ShadowForge.Sim
                 CompleteForgeUpgrade();
             }
 
+            // 2.2 宗师护佑（10分钟 +25% 攻血）到期自动退场重算
+            SyncBossBlessingState();
+
             // 2.5 限时 2.0× 特权到期自动回落至 1.0×，确保内外层速度状态 100% 同步无漂移
             if (Profile.AutoSettings.SpeedScale > 1.5f && !HasSpeed2xPrivilege)
             {
@@ -222,9 +225,9 @@ namespace ShadowForge.Sim
                 Battle.SpeedScale = 1.0f;
             }
 
-            // 3. 同步战斗魂晶多倍催化参数（严格受渐进自动模块 AutoSoulBoost 解锁门控）
+            // 3. 同步战斗魂晶多倍催化参数（随世界之树阶数自动解放 3×/5×/8×/10× 批量爆装）
             Battle.SoulDropMultiplier = (IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out _) && Profile.AutoSettings.AutoCraftFurnace)
-                ? Math.Clamp(Profile.AutoSettings.SoulCrystalMultiplier, 1, 3)
+                ? Math.Clamp(Profile.AutoSettings.SoulCrystalMultiplier, 1, GetMaxSoulCrystalMultiplier())
                 : 1;
 
             // 4. 驱动局内战斗一帧
@@ -252,6 +255,7 @@ namespace ShadowForge.Sim
                 {
                     case BattleEventType.EnemyDied:
                         Profile.TotalKills++;
+                        RecordDailyActivityAction("daily_act_kills", 1);
                         RegisterBestiaryKill((EnemyArchetype)ev.IntParam2);
                         // 魂晶为稀缺多倍爆装资源：战斗中仅由精英妖魔(+1)与关底妖王(+5)明确掉落
                         if (ev.BoolParam)
@@ -349,7 +353,7 @@ namespace ShadowForge.Sim
         {
             int avail = GetCurrency(CurrencyType.SoulStone);
             if (avail <= 0) return 0;
-            int use = Math.Min(avail, Math.Clamp(wantRolls, 1, 3));
+            int use = Math.Min(avail, Math.Clamp(wantRolls, 1, GetMaxSoulCrystalMultiplier()));
             if (!SpendCurrency(CurrencyType.SoulStone, use)) return 0;
             Profile.TotalCrafts += use;
             return use;

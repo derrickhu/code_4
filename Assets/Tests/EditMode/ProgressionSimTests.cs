@@ -665,27 +665,32 @@ namespace ShadowForge.Tests
             Assert.AreEqual(1.0f, session.Battle.SpeedScale, 0.001f);
             Assert.AreEqual(1.0f, session.Profile.AutoSettings.SpeedScale, 0.001f);
 
-            // 观看 1 次激励广告获得 30 分钟 2x：内外同步切 2.0x / 1.0x，到期自动回落！
+            // 观看 1 次倍速激励获得 20 分钟 2x：内外同步切 2.0x / 1.0x，到期自动回落！
             session.RecordAdWatched("auto_privilege");
             Assert.IsTrue(session.HasSpeed2xPrivilege);
-            Assert.Greater(session.GetSpeed2xPrivilegeLeftSec(), 1700L);
+            Assert.Greater(session.GetSpeed2xPrivilegeLeftSec(), 1100L);
             Assert.IsTrue(session.TryToggleBattleSpeed2x(out needsPriv));
             Assert.IsFalse(needsPriv);
             Assert.AreEqual(2.0f, session.Battle.SpeedScale, 0.001f);
             Assert.AreEqual(2.0f, session.Profile.AutoSettings.SpeedScale, 0.001f);
 
-            // 30 分钟后限时特权到期，Tick 必须自动将内外同步回落至 1.0x
-            clock.AdvanceSeconds(1805);
+            // 20 分钟后限时特权到期，Tick 必须自动将内外同步回落至 1.0x
+            clock.AdvanceSeconds(1205);
             session.Tick(0.05f);
             Assert.IsFalse(session.HasSpeed2xPrivilege);
             Assert.AreEqual(1.0f, session.Battle.SpeedScale, 0.001f);
             Assert.AreEqual(1.0f, session.Profile.AutoSettings.SpeedScale, 0.001f);
 
-            // 累计观影 3 次永久解锁 2.0x
-            session.RecordAdWatched("shop_free");
-            session.RecordAdWatched("worldtree_speedup");
+            // 当日第 2 次倍速观影：升级为「今日全天极速（-1）」，杜绝纯 IAA 核心变现锚点永久免费漏水！
+            session.RecordAdWatched("auto_privilege");
             Assert.IsTrue(session.HasSpeed2xPrivilege);
-            Assert.AreEqual(-1L, session.GetSpeed2xPrivilegeLeftSec(), "累计 3 次观影后应永久解锁 2.0x（-1）");
+            Assert.AreEqual(-1L, session.GetSpeed2xPrivilegeLeftSec(), "今日第 2 次倍速观影后应升级为今日全天极速（-1）");
+
+            // 跨日零点重置后，倍速权限自动归零待次日续看
+            clock.AdvanceSeconds(86400);
+            session.Tick(0.05f);
+            Assert.IsFalse(session.HasSpeed2xPrivilege, "跨日重置后每日倍速必须重新激活");
+            Assert.AreEqual(1.0f, session.Battle.SpeedScale, 0.001f);
 
             // 2. 五阶渐进自动托管解锁梯次（开局 1/5 → 通关2关 2/5 → 通关3关 3/5 → 通关4关/树5级 4/5 自动换装 → 通关5关/树6级 5/5）
             Assert.AreEqual(1, session.GetUnlockedAutoModuleCount(), "开局仅应解锁低战自动分解 1 项，保留前期手动换装爽感");

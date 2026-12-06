@@ -261,31 +261,57 @@ namespace ShadowForge.Sim
             }
         }
 
-        /// <summary>24 级东方武侠境界渡劫表（8 大境界 × 初/中/圆满）。</summary>
+        /// <summary>
+        /// 全系统阶段动态经济缩放系数（单一真源：副本矿脉/妖王悬赏/每日签到/坊市铜钱红晶礼包共用）：
+        /// 根治“静态常数奖励在 D3 后贬值 98% 沦为废系统”的结构缺陷，确保 D1~D30 全部 10 大系统始终具备真实经济价值！
+        /// Stage 1 = 1.0× | Stage 10 = 3.52× | Stage 20 = 6.32× | Stage 35+ = 10.52×（封顶 13.0×）。
+        /// </summary>
+        public static float GetStageEconomyScale(int stageIndex)
+        {
+            int st = Math.Max(1, stageIndex);
+            return 1.0f + Math.Min(12.0f, (st - 1) * 0.28f);
+        }
+
+        /// <summary>36 级东方武侠长线境界渡劫表（12 大境界 × 初/中/圆满，无断层支撑 D1~D30+ 成长跑道且杜绝 D7 满境）。</summary>
         public static readonly RealmDef[] Realms = BuildRealms();
 
         static RealmDef[] BuildRealms()
         {
-            string[] tiers = { "凡胎", "炼气", "筑基", "金丹", "元婴", "化神", "大乘", "剑仙" };
+            string[] tiers = { "凡胎", "炼气", "筑基", "金丹", "元婴", "化神", "大乘", "剑仙", "渡劫", "大罗", "鸿蒙", "太初" };
             string[] subs = { "初阶", "中期", "圆满" };
-            var arr = new RealmDef[24];
-            for (int i = 0; i < 24; i++)
+            var arr = new RealmDef[36];
+            for (int i = 0; i < 36; i++)
             {
                 int major = i / 3;
                 int minor = i % 3;
                 string hint = "";
-                if (i == 3) hint = "解锁武学心法流派槽";
-                else if (i == 6) hint = "解锁第 2 剑灵助战槽";
-                else if (i == 9) hint = "解锁高阶太古剑翼共鸣";
-                else if (i == 15) hint = "解锁 3 倍速战斗特权";
+                if (i == 3) hint = "破境持续赠 +5 经脉赐福点";
+                else if (i == 6) hint = "离线聚灵产率永久 +15%";
+                else if (i == 12) hint = "秘境与坊市阶段产率持续跃升";
+                else if (i == 18) hint = "特权期间解锁 2.5× 极速档位";
+                else if (i == 24) hint = "迈入渡劫飞升 · 长线终极修为";
+
+                // 校准 30 日节奏：前 6 阶保 D1 顺滑破境，7 阶起渐进抬升（D7≈R14~18、D14≈R20~24、D30≈R28~34，绝不 D7 满级！）
+                int reqStage = i == 0 ? 0
+                    : (i <= 3 ? i
+                    : (int)Math.Round(3 + (i - 3) * 1.38));
+
+                double reqPow = i == 0 ? 0
+                    : (i <= 6 ? 5500.0 * Math.Pow(1.78, i - 1)
+                    : 5500.0 * Math.Pow(1.78, 5) * Math.Pow(1.32, i - 6));
+
+                // 乘区倍率：前 12 阶 1.12^i，13 阶起 1.092^(i-12)，35 阶约 29.5×（严防 D30 战力突破 int32 上限）
+                double mult = i <= 12
+                    ? Math.Pow(1.12, i)
+                    : Math.Pow(1.12, 12) * Math.Pow(1.092, i - 12);
 
                 arr[i] = new RealmDef
                 {
                     Level = i,
                     Name = $"{tiers[major]}·{subs[minor]}",
-                    ReqStage = i == 0 ? 0 : (i == 1 ? 1 : (int)Math.Round(1 + (i - 1) * 1.15)),
-                    ReqPower = i == 0 ? 0 : (int)Math.Round(5500 * Math.Pow(1.52, i - 1)),
-                    StatMultiplier = (float)Math.Round(Math.Pow(1.12, i), 3),
+                    ReqStage = reqStage,
+                    ReqPower = (int)Math.Min(1500000000.0, Math.Round(reqPow)),
+                    StatMultiplier = (float)Math.Round(mult, 3),
                     UnlockHint = hint
                 };
             }
@@ -367,13 +393,22 @@ namespace ShadowForge.Sim
             (CurrencyType.Jade,          360, "灵玉 ×360")
         };
 
-        /// <summary>全 IAA 侠客特权累计看广告里程碑（无逼氪月卡，越看越爽）。</summary>
+        /// <summary>纯 IAA 每日观影阶梯宝箱（每日 UTC+8 零点重置，破除 60% 零广告多数并稳步拉升 ARPDAU）。</summary>
+        public static readonly (int ReqTodayAds, string Title, CurrencyType Cur1, int Amt1, CurrencyType Cur2, int Amt2)[] DailyAdMilestones =
+        {
+            (1, "首观破冰礼", CurrencyType.SummonTicket, 1, CurrencyType.SoulStone,    12),
+            (3, "三观聚宝礼", CurrencyType.DungeonTicket,1, CurrencyType.Jade,         90),
+            (6, "六观宗师礼", CurrencyType.SummonTicket, 2, CurrencyType.EnhanceStone, 14),
+            (9, "九观圆满礼", CurrencyType.SummonTicket, 3, CurrencyType.Jade,        240)
+        };
+
+        /// <summary>纯 IAA 累计观影终身荣誉（100% 实装生效、零空壳承诺，且不牺牲每日 2× 战斗倍速黄金变现位）。</summary>
         public static readonly (int ReqAds, string Title)[] AdPrivilegeTiers =
         {
-            (3,  "永久解锁 2× 战斗倍速"),
-            (8,  "永久解锁 自动挑战妖王"),
-            (15, "永久解锁 智能低战自动分解"),
-            (30, "每日免费领取 3 张免广告券")
+            (3,  "离线聚灵上限提升至 12 小时"),
+            (8,  "每日免费词缀洗炼次数 +1（2→3次）"),
+            (15, "每日免费符文刻印次数 +1（2→3次）"),
+            (30, "离线聚灵与秘境基础产出永久 +20%")
         };
     }
 }

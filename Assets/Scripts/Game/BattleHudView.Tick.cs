@@ -84,6 +84,22 @@ namespace ShadowForge
                 _txtPower.text = _displayedPower.ToString();
             }
 
+            // 首领战败 / 超时后自动弹出「破壁指津」诊断（仅正式游玩态弹出，不影响无存档自动化截图验收）
+            if (_prevHudBattlePhase == BattlePhase.BossFight && _sim.Mode == BattleMode.MainCampaign)
+            {
+                bool bossLost = _sim.Phase == BattlePhase.Defeated;
+                bool bossTimeout = _sim.Phase == BattlePhase.Running && _sim.BossTimerLeft <= 0.1f;
+                if ((bossLost || bossTimeout)
+                    && _session != null
+                    && ShadowForge.Platform.SaveManager.Enabled
+                    && !ShadowForge.Platform.SaveManager.Volatile
+                    && (_router == null || _router.CurrentDrawer == DrawerKind.None))
+                {
+                    ShowBossRescueModal(bossTimeout);
+                }
+            }
+            _prevHudBattlePhase = _sim.Phase;
+
             // 关卡推进自动触发「战斗胜利」庆贺横幅（奖励口径与 SimBalance.GetStageClearRewards 100% 统一）
             if (_sim.StageIndex > _lastStageIndex)
             {
@@ -519,6 +535,8 @@ namespace ShadowForge
             if (_txtBossMech != null && _bossMechBg != null)
             {
                 string burnSuffix = boss.BurnStacks > 0 ? $" · 墨焰×{boss.BurnStacks}" : "";
+                string blessSuffix = _session != null && _session.HasActiveBossBlessing ? " · 护佑+25%" : "";
+                burnSuffix += blessSuffix;
                 if (boss.ShieldBreakWeakTimer > 0f)
                 {
                     _bossMechBg.color = new Color(0.12f, 0.44f, 0.22f, 0.94f);
@@ -610,7 +628,9 @@ namespace ShadowForge
 
             bool has2xPriv = _session == null || _session.HasSpeed2xPrivilege;
             bool is2x = has2xPriv && _sim.SpeedScale > 1.5f;
-            _txtSpeedBtn.text = is2x ? "×2 速" : (has2xPriv ? "×1 速" : "▶ ×2 速");
+            float maxSpd = _session != null ? _session.MaxUnlockedBattleSpeed : 2.0f;
+            string fastLbl = maxSpd >= 2.3f ? "×2.5 速" : "×2 速";
+            _txtSpeedBtn.text = is2x ? fastLbl : (has2xPriv ? "×1 速" : $"▶ {fastLbl}");
             _imgSpeedBg.sprite = UiTokens.UiSprite(is2x ? "ui_btn_gold" : "ui_btn_jade");
             _txtSpeedBtn.color = is2x ? UiTokens.TextDark : Color.white;
             var spdOut = _txtSpeedBtn.GetComponent<Outline>();

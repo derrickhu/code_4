@@ -40,6 +40,11 @@ namespace ShadowForge
         Text _txtLiveOpsTitle, _txtLiveOpsBody, _txtLiveOpsBtn;
         Button _btnLiveOpsClaim;
         Image _imgLiveOpsBtn;
+        // 首领惜败破壁指津弹窗（宗师护佑 10 分钟 +25% 攻血 RV 触发 + Top-2 动态变强诊断一键直达）
+        GameObject _bossRescueModal;
+        RectTransform _bossRescueBody;
+        Text _txtBossRescueSub;
+        BattlePhase _prevHudBattlePhase = BattlePhase.Running;
         Image[] _waveDots;
         Image _waveBossRing;
         Image _bossPctBg;
@@ -350,6 +355,7 @@ namespace ShadowForge
             _displayedPower = sim.Stats.TotalPower;
             _lastTrackedPower = _displayedPower;
             _lastStageIndex = sim.StageIndex;
+            _prevHudBattlePhase = sim.Phase;
 
             BuildTopHud(uiRoot);
             BuildBossBar(uiRoot);
@@ -373,6 +379,7 @@ namespace ShadowForge
 
             BuildLootModal(uiRoot);
             BuildLiveOpsEventModal(uiRoot);
+            BuildBossRescueModal(uiRoot);
             BuildAnimatedBanners(uiRoot);
             BuildFtueGuideOverlay(uiRoot);
             _lastSeenUnlockMask = _session != null ? _session.Profile.UnlockedFeatureMask : 0;

@@ -145,6 +145,8 @@ namespace ShadowForge.Sim
         public AutoBattleSettings AutoSettings = new AutoBattleSettings();
         public int TotalAdWatches = 0;
         public long SpeedPrivilegeUntilUtcSec = 0;
+        public long BossBlessingUntilUtcSec = 0; // 首领惜败观影激活【宗师护佑】（10分钟 全攻血+25%）
+        public bool BossBlessingActive = false;  // 由 GameSession 实时同步供纯函数 StatAggregator 读取
         public int TotalReforges = 0;
         public int DailyFreeReforgeLeft = 2;
         public int RedeemedCodeMask = 0;
@@ -290,7 +292,7 @@ namespace ShadowForge.Sim
             if (ArenaRank <= 0) ArenaRank = 188;
             if (ArenaScore <= 0) ArenaScore = 1000;
             if (AutoSettings == null) AutoSettings = new AutoBattleSettings();
-            if (AutoSettings.SoulCrystalMultiplier < 1 || AutoSettings.SoulCrystalMultiplier > 3)
+            if (AutoSettings.SoulCrystalMultiplier < 1 || AutoSettings.SoulCrystalMultiplier > 10)
                 AutoSettings.SoulCrystalMultiplier = 1;
             if (ClaimedLiveOpsEventIds == null) ClaimedLiveOpsEventIds = new List<string>();
             if (ExtensionInts == null) ExtensionInts = new List<SaveIntEntry>();
@@ -357,6 +359,8 @@ namespace ShadowForge.Sim
             winner.RedeemedCodeMask |= other.RedeemedCodeMask;
             winner.TotalAdWatches = Math.Max(winner.TotalAdWatches, other.TotalAdWatches);
             winner.SpeedPrivilegeUntilUtcSec = Math.Max(winner.SpeedPrivilegeUntilUtcSec, other.SpeedPrivilegeUntilUtcSec);
+            winner.BossBlessingUntilUtcSec = Math.Max(winner.BossBlessingUntilUtcSec, other.BossBlessingUntilUtcSec);
+            winner.BossBlessingActive = winner.BossBlessingActive || other.BossBlessingActive;
             winner.GuildBossBestDamage = Math.Max(winner.GuildBossBestDamage, other.GuildBossBestDamage);
             winner.TotalShopClaims = Math.Max(winner.TotalShopClaims, other.TotalShopClaims);
             winner.TotalDungeonRuns = Math.Max(winner.TotalDungeonRuns, other.TotalDungeonRuns);

@@ -82,8 +82,8 @@ namespace ShadowForge.Tests
         [Test]
         public void StatAggregator_ModularContributors_LiveCustomSystemExtension_And_PowerBreakdown()
         {
-            // 1. 内置 10 大贡献器 ID 唯一且完备
-            Assert.AreEqual(10, StatAggregator.BuiltIns.Count);
+            // 1. 内置 11 大贡献器 ID 唯一且完备（含首领破壁宗师护佑）
+            Assert.AreEqual(11, StatAggregator.BuiltIns.Count);
             var ids = new HashSet<string>();
             foreach (var c in StatAggregator.BuiltIns)
                 Assert.IsTrue(ids.Add(c.Id), $"重复贡献器 ID: {c.Id}");
@@ -97,7 +97,7 @@ namespace ShadowForge.Tests
 
             int basePower = session.Battle.Stats.TotalPower;
             var baseBreakdown = session.GetPowerBreakdown();
-            Assert.GreaterOrEqual(baseBreakdown.Count, 11); // equip_base + 10 built-ins
+            Assert.GreaterOrEqual(baseBreakdown.Count, 12); // equip_base + 11 built-ins
 
             // 2. 仅 1 行注册自定义第 11 套系统（法宝扩展），零改动任何核心类即可自动接入战力/预览/事件/拆解审计！
             int powerEventCalls = 0;

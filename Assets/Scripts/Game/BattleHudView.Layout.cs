@@ -360,9 +360,13 @@ namespace ShadowForge
                     RewardGate.RequestReward("auto_privilege", () =>
                     {
                         _session.RecordAdWatched("auto_privilege");
-                        _session.ApplyAutoSettings(s => s.SpeedScale = 2.0f);
+                        float targetSpd = _session.MaxUnlockedBattleSpeed;
+                        _session.ApplyAutoSettings(s => s.SpeedScale = targetSpd);
                         ProceduralSfx.I?.Play("levelup", 0.72f);
-                        TriggerForgeFeed("已解锁 30 分钟 2.0× 战斗倍速！（累计观影 3 次永久解锁）");
+                        bool allDay = _session.GetSpeed2xPrivilegeLeftSec() < 0;
+                        TriggerForgeFeed(allDay
+                            ? $"今日已解锁全天 {targetSpd:0.#}× 极速挂机！"
+                            : $"已激活 20 分钟 {targetSpd:0.#}× 战斗倍速！（今日再看 1 次升今日全天）");
                         RefreshAll(false);
                     });
                 }

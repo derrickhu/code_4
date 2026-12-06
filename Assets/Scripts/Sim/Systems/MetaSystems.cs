@@ -26,7 +26,9 @@ namespace ShadowForge.Sim
             double mins = clamped / 60.0;
             int stage = Math.Max(1, profile.StageIndex);
             int realm = Math.Max(0, profile.RealmLevel);
-            double mult = (1.0 + (stage - 1) * 0.32) * (1.0 + realm * 0.12);
+            double realmBonus = realm >= 6 ? 1.15 : 1.0;
+            double honorBonus = profile.TotalAdWatches >= 30 ? 1.20 : 1.0;
+            double mult = (1.0 + (stage - 1) * 0.32) * (1.0 + realm * 0.12) * realmBonus * honorBonus;
 
             res.Gold = Math.Max(10, (int)Math.Round(mins * 6.5 * mult));
             res.ArcaneDust = Math.Max(5, (int)Math.Round(mins * 2.6 * mult));
@@ -82,8 +84,21 @@ namespace ShadowForge.Sim
         static void ResetCoreDaily(SaveData p)
         {
             p.SignedInToday = false;
-            p.DailyFreeEngravingLeft = 2;
+            p.DailyFreeEngravingLeft = p.TotalAdWatches >= 15 ? 3 : 2;
             p.DailyCavernRefillLeft = 3;
+            // 重置纯 IAA 每日观影计数、当日倍速封顶与每日活跃任务/宝箱（通过 SaveData v4 扩展包持久化）
+            p.SetExtInt("daily_ad_watches", 0, monotonicMax: false);
+            p.SetExtInt("daily_speed_ads", 0, monotonicMax: false);
+            p.SetExtInt("daily_ad_ms_mask", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_claimed_mask", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_chest_mask", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_kills", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_enhances", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_dungeons", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_caverns", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_spirits", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_donates", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_shop_arena", 0, monotonicMax: false);
         }
 
         static void ResetDungeonAndArenaDaily(SaveData p)
@@ -104,7 +119,7 @@ namespace ShadowForge.Sim
             p.DailyShopRefreshLeft = 2;
             p.DailyShopBought = new int[6];
             p.DailyFreeShopClaimedMask = 0;
-            p.DailyFreeReforgeLeft = 2;
+            p.DailyFreeReforgeLeft = p.TotalAdWatches >= 8 ? 3 : 2;
         }
     }
 
