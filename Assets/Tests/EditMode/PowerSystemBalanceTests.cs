@@ -277,9 +277,12 @@ namespace ShadowForge.Tests
         [Test]
         public void GlobalPowerSurgeBanner_StaticGuard_NeverBlockedByDrawersAndRollsSmoothly()
         {
-            string hudPath = Path.Combine(UnityEngine.Application.dataPath, "Scripts/Game/BattleHudView.cs");
-            Assert.IsTrue(File.Exists(hudPath));
-            string src = File.ReadAllText(hudPath);
+            string gameDir = Path.Combine(UnityEngine.Application.dataPath, "Scripts/Game");
+            var hudFiles = Directory.GetFiles(gameDir, "BattleHudView*.cs");
+            Assert.GreaterOrEqual(hudFiles.Length, 1);
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < hudFiles.Length; i++) sb.AppendLine(File.ReadAllText(hudFiles[i]));
+            string src = sb.ToString();
 
             Assert.IsFalse(src.Contains("bool blockedByOverlay = (_router != null && _router.CurrentDrawer != DrawerKind.None)"),
                 "PowerSurgeBanner 严禁被 CurrentDrawer 遮蔽隐藏，必须全殿堂置顶强感知！");

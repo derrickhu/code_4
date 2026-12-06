@@ -70,6 +70,7 @@ namespace ShadowForge.Sim
         public LiveOpsTuning tuning = new LiveOpsTuning();
         public LiveOpsAdUnits ads = new LiveOpsAdUnits();
         public LiveOpsEventDef[] events = Array.Empty<LiveOpsEventDef>();
+        public string[] disabledFeatures = Array.Empty<string>(); // 远程 1 分钟热熔断指定功能键（如 "arena"/"guild"）
 
         public static LiveOpsConfigPayload CreateSafeDefault()
         {
@@ -83,7 +84,8 @@ namespace ShadowForge.Sim
                 source = "builtin",
                 tuning = new LiveOpsTuning(),
                 ads = new LiveOpsAdUnits(),
-                events = Array.Empty<LiveOpsEventDef>()
+                events = Array.Empty<LiveOpsEventDef>(),
+                disabledFeatures = Array.Empty<string>()
             };
         }
     }
@@ -99,6 +101,18 @@ namespace ShadowForge.Sim
             "weekend_sprint",
             "festival_gift"
         };
+
+        public static bool IsFeatureDisabledRemotely(LiveOpsConfigPayload cfg, string featureKey)
+        {
+            if (cfg == null || cfg.killSwitch || cfg.disabledFeatures == null || string.IsNullOrEmpty(featureKey))
+                return false;
+            for (int i = 0; i < cfg.disabledFeatures.Length; i++)
+            {
+                if (string.Equals(cfg.disabledFeatures[i], featureKey, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
 
         public static float ClampBossHpMult(LiveOpsConfigPayload cfg)
         {

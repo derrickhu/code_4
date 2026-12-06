@@ -3,14 +3,31 @@ using System.Collections.Generic;
 
 namespace ShadowForge.Sim
 {
+    /// <summary>JsonUtility 友好的可扩展整数扩展槽（供未来新系统/赛季/限时活动持久化而无需频繁破坏主存档结构）。</summary>
+    [Serializable]
+    public struct SaveIntEntry
+    {
+        public string Key;
+        public int Value;
+        public bool MonotonicMax; // true 表示云端冲突合档时严格取两者最大值（如累计进度/等级/最高分）
+    }
+
+    /// <summary>JsonUtility 友好的可扩展字符串扩展槽。</summary>
+    [Serializable]
+    public struct SaveStringEntry
+    {
+        public string Key;
+        public string Value;
+    }
+
     /// <summary>
     /// 版本化根存档数据（严格遵守 Unity JsonUtility 序列化规则：仅使用 public 字段、定长数组与 List，零 Dictionary）。
-    /// 支持本地原子存盘、版本号迁移以及后续 CloudBase 云存档双向冲突合并。
+    /// 支持本地原子存盘、SaveMigrator 幂等版本号迁移、可扩展模块包以及 CloudBase 云存档双向冲突合并。
     /// </summary>
     [Serializable]
     public sealed class SaveData
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         public int Version = CurrentVersion;
         public long CreatedUtcSec;
@@ -134,6 +151,65 @@ namespace ShadowForge.Sim
         public bool AudioMuted = false;
         public List<string> ClaimedLiveOpsEventIds = new List<string>();
 
+        // 11. 长线扩展模块键值包（100% JsonUtility 友好，支持未来新增赛季/法宝/坐骑/限时活动零侵入持久化与自动合档）
+        public List<SaveIntEntry> ExtensionInts = new List<SaveIntEntry>();
+        public List<SaveStringEntry> ExtensionStrings = new List<SaveStringEntry>();
+
+        public int GetExtInt(string key, int defaultValue = 0)
+        {
+            if (string.IsNullOrEmpty(key) || ExtensionInts == null) return defaultValue;
+            for (int i = 0; i < ExtensionInts.Count; i++)
+                if (string.Equals(ExtensionInts[i].Key, key, StringComparison.Ordinal))
+                    return ExtensionInts[i].Value;
+            return defaultValue;
+        }
+
+        public void SetExtInt(string key, int value, bool monotonicMax = true)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            if (ExtensionInts == null) ExtensionInts = new List<SaveIntEntry>();
+            for (int i = 0; i < ExtensionInts.Count; i++)
+            {
+                if (string.Equals(ExtensionInts[i].Key, key, StringComparison.Ordinal))
+                {
+                    ExtensionInts[i] = new SaveIntEntry { Key = key, Value = value, MonotonicMax = monotonicMax };
+                    return;
+                }
+            }
+            ExtensionInts.Add(new SaveIntEntry { Key = key, Value = value, MonotonicMax = monotonicMax });
+        }
+
+        public int AddExtInt(string key, int delta, bool monotonicMax = true)
+        {
+            int next = GetExtInt(key, 0) + delta;
+            SetExtInt(key, next, monotonicMax);
+            return next;
+        }
+
+        public string GetExtString(string key, string defaultValue = "")
+        {
+            if (string.IsNullOrEmpty(key) || ExtensionStrings == null) return defaultValue;
+            for (int i = 0; i < ExtensionStrings.Count; i++)
+                if (string.Equals(ExtensionStrings[i].Key, key, StringComparison.Ordinal))
+                    return ExtensionStrings[i].Value ?? defaultValue;
+            return defaultValue;
+        }
+
+        public void SetExtString(string key, string value)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            if (ExtensionStrings == null) ExtensionStrings = new List<SaveStringEntry>();
+            for (int i = 0; i < ExtensionStrings.Count; i++)
+            {
+                if (string.Equals(ExtensionStrings[i].Key, key, StringComparison.Ordinal))
+                {
+                    ExtensionStrings[i] = new SaveStringEntry { Key = key, Value = value ?? "" };
+                    return;
+                }
+            }
+            ExtensionStrings.Add(new SaveStringEntry { Key = key, Value = value ?? "" });
+        }
+
         public static SaveData CreateFresh(long nowUtcSec, int dayKey)
         {
             var s = new SaveData
@@ -217,6 +293,8 @@ namespace ShadowForge.Sim
             if (AutoSettings.SoulCrystalMultiplier < 1 || AutoSettings.SoulCrystalMultiplier > 3)
                 AutoSettings.SoulCrystalMultiplier = 1;
             if (ClaimedLiveOpsEventIds == null) ClaimedLiveOpsEventIds = new List<string>();
+            if (ExtensionInts == null) ExtensionInts = new List<SaveIntEntry>();
+            if (ExtensionStrings == null) ExtensionStrings = new List<SaveStringEntry>();
         }
 
         /// <summary>
@@ -294,6 +372,42 @@ namespace ShadowForge.Sim
                     int bid = other.UnlockedBestiaryIds[i];
                     if (!winner.UnlockedBestiaryIds.Contains(bid))
                         winner.UnlockedBestiaryIds.Add(bid);
+                }
+            }
+            if (winner.ExtensionInts == null) winner.ExtensionInts = new List<SaveIntEntry>();
+            if (other.ExtensionInts != null)
+            {
+                for (int i = 0; i < other.ExtensionInts.Count; i++)
+                {
+                    var oe = other.ExtensionInts[i];
+                    if (string.IsNullOrEmpty(oe.Key)) continue;
+                    int found = -1;
+                    for (int j = 0; j < winner.ExtensionInts.Count; j++)
+                        if (string.Equals(winner.ExtensionInts[j].Key, oe.Key, StringComparison.Ordinal)) { found = j; break; }
+                    if (found < 0)
+                    {
+                        winner.ExtensionInts.Add(oe);
+                    }
+                    else if (winner.ExtensionInts[found].MonotonicMax || oe.MonotonicMax)
+                    {
+                        var we = winner.ExtensionInts[found];
+                        we.Value = Math.Max(we.Value, oe.Value);
+                        we.MonotonicMax = true;
+                        winner.ExtensionInts[found] = we;
+                    }
+                }
+            }
+            if (winner.ExtensionStrings == null) winner.ExtensionStrings = new List<SaveStringEntry>();
+            if (other.ExtensionStrings != null)
+            {
+                for (int i = 0; i < other.ExtensionStrings.Count; i++)
+                {
+                    var os = other.ExtensionStrings[i];
+                    if (string.IsNullOrEmpty(os.Key)) continue;
+                    bool exists = false;
+                    for (int j = 0; j < winner.ExtensionStrings.Count; j++)
+                        if (string.Equals(winner.ExtensionStrings[j].Key, os.Key, StringComparison.Ordinal)) { exists = true; break; }
+                    if (!exists) winner.ExtensionStrings.Add(os);
                 }
             }
             return winner;

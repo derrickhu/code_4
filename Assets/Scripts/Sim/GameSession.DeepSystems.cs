@@ -122,12 +122,7 @@ namespace ShadowForge.Sim
             SpendCurrency(CurrencyType.Gold, goldCost);
             SpendCurrency(CurrencyType.ArcaneDust, dustCost);
             Profile.OwnedSpiritLevels[idx] = lv + 1;
-
-            Battle.RecalcStats(false);
-            CheckPowerChange();
-            RefreshCumulativeQuestProgress();
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
 
@@ -261,11 +256,7 @@ namespace ShadowForge.Sim
             }
 
             Profile.RuneLevels[idx] = lv + 1;
-            Battle.RecalcStats(false);
-            CheckPowerChange();
-            RefreshCumulativeQuestProgress();
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
 
@@ -332,10 +323,7 @@ namespace ShadowForge.Sim
                 });
             }
 
-            Battle.RecalcStats(false);
-            CheckPowerChange();
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
 
@@ -372,11 +360,7 @@ namespace ShadowForge.Sim
             for (int i = 0; i < 8; i++)
                 Profile.BlessingPoints[i] += deltas[i];
 
-            Battle.RecalcStats(false);
-            CheckPowerChange();
-            RefreshCumulativeQuestProgress();
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
 
@@ -384,10 +368,7 @@ namespace ShadowForge.Sim
         {
             if (GetSpentBlessingPoints() <= 0) return false;
             for (int i = 0; i < 8; i++) Profile.BlessingPoints[i] = 0;
-            Battle.RecalcStats(false);
-            CheckPowerChange();
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Stats | MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -443,9 +424,7 @@ namespace ShadowForge.Sim
             if (foundCount == 0) return false;
             Profile.TotalCavernExplores += foundCount;
             AddCurrency(CurrencyType.ArcaneDust, totalDustGained);
-            RefreshCumulativeQuestProgress();
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
 
@@ -508,12 +487,11 @@ namespace ShadowForge.Sim
 
                 Profile.CrystalQueueRarity[slotIdx] = 0;
                 Profile.CrystalQueueProgress[slotIdx] = 0;
-                Battle.RecalcStats(false);
-                CheckPowerChange();
+                CommitMutation(MutationPresets.CombatGrowth);
+                return true;
             }
 
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -530,8 +508,7 @@ namespace ShadowForge.Sim
                 if (!SpendCurrency(CurrencyType.Jade, 30)) return false;
             }
             Profile.CavernStamina = Math.Min(60, Profile.CavernStamina + 20);
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -566,8 +543,7 @@ namespace ShadowForge.Sim
             Profile.ClaimedMilestonePackMask |= (1 << idx);
             AddCurrency(def.Reward1, def.Amount1);
             AddCurrency(def.Reward2, def.Amount2);
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -582,9 +558,7 @@ namespace ShadowForge.Sim
             Profile.TotalShopClaims++;
             if (def.RequireAd) RecordAdWatched("shop_daily_gift_" + idx);
             AddCurrency(def.Reward, def.Amount);
-            RefreshCumulativeQuestProgress();
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
 
@@ -640,10 +614,8 @@ namespace ShadowForge.Sim
             var def = EnemyCatalog.Get(type);
             if (def.BestiaryJade > 0)
                 AddCurrency(CurrencyType.Jade, def.BestiaryJade);
-            Battle.RecalcStats(false);
-            CheckPowerChange();
             PushLog($"收录妖魔图鉴【{def.Name}】！全属性+1% · 灵玉+{def.BestiaryJade}");
-            SaveDirty = true;
+            CommitMutation(MutationFlags.Stats | MutationFlags.Save);
             return true;
         }
 
@@ -696,10 +668,8 @@ namespace ShadowForge.Sim
                 Profile.GuildLevel++;
                 PushLog($"【{Profile.GuildName}】晋升至 Lv.{Profile.GuildLevel}，仙盟气运大涨！");
             }
-            RefreshCumulativeQuestProgress();
             PushLog($"仙盟捐献成功，获仙盟贡献 +{contribGain}！");
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
 
@@ -714,12 +684,8 @@ namespace ShadowForge.Sim
             Profile.GuildContrib -= cost;
             Profile.GuildTechLevels[techIdx] = lv + 1;
             Battle.ForgeLuckBoost = Math.Clamp(Profile.GuildTechLevels[3], 0, 20) * 0.03f;
-            Battle.RecalcStats(false);
-            CheckPowerChange();
-            RefreshCumulativeQuestProgress();
             PushLog($"仙盟科技【{GuildTechNames[techIdx]}】升至 Lv.{lv + 1}！");
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
 
@@ -737,10 +703,9 @@ namespace ShadowForge.Sim
                 return false;
             }
             Profile.DailyGuildBossLeft--;
-            SaveDirty = true;
             Battle.EnterDungeon(BattleMode.DungeonGuildBoss, Math.Max(1, Profile.GuildLevel));
             PushLog($"踏入仙盟镇魔坛，30 秒实机讨伐【九幽焚天魔尊】！");
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -762,8 +727,7 @@ namespace ShadowForge.Sim
             AddCurrency(CurrencyType.SoulStone, soulGain);
             AddCurrency(CurrencyType.ArcaneDust, dustGain);
             PushLog($"讨伐仙盟魔尊造成 {dmgDealt:N0} 伤害！获魂晶+{soulGain} 盟贡+{contribGain}");
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -777,8 +741,7 @@ namespace ShadowForge.Sim
             Profile.GuildContrib -= of.Cost;
             Profile.DailyGuildShopBought[idx]++;
             AddCurrency(of.Cur, of.Amt);
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -859,9 +822,7 @@ namespace ShadowForge.Sim
                 Profile.ArenaHonor += honorGain;
                 PushLog($"演武场惜败【{r.Name}】，获励志演武荣誉 +20");
             }
-            RefreshCumulativeQuestProgress();
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
 
@@ -875,8 +836,7 @@ namespace ShadowForge.Sim
             Profile.ArenaHonor -= of.HonorCost;
             Profile.DailyArenaShopBought[idx]++;
             AddCurrency(of.Cur, of.Amt);
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -952,8 +912,7 @@ namespace ShadowForge.Sim
             int delta = Battle.Stats.TotalPower - pBefore;
             summary = delta >= 0 ? $"洗炼成功！战力 +{delta}" : $"洗炼完成（战力 {delta}）";
             PushLog($"【{item.Name}】词缀洗炼完成，{summary}");
-            SaveDirty = true;
-            RedDots = RedDotCalculator.Evaluate(this);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }
 
@@ -1019,8 +978,7 @@ namespace ShadowForge.Sim
                 AddCurrency(def.Cur2, def.Amt2);
                 summary = $"兑换【{def.Title}】成功！";
                 PushLog($"江湖密令 {norm} 生效：{summary}");
-                SaveDirty = true;
-                RedDots = RedDotCalculator.Evaluate(this);
+                CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
                 return true;
             }
             summary = $"无效密令：{norm}";

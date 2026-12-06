@@ -64,6 +64,7 @@ namespace ShadowForge
 
             var loaded = isAutomatedCapture ? null : SaveManager.Load();
             _session = new GameSession(loaded, new SystemSimClock(), 202612);
+            _session.Events.MetaEventEmitted += HandleSessionMetaEventForTelemetry;
             _sim = _session.Battle;
             if (!isAutomatedCapture)
                 SaveManager.LiveSnapshotProvider = () => _session != null ? _session.ExportSave() : null;
@@ -200,6 +201,7 @@ namespace ShadowForge
 
         void OnDestroy()
         {
+            if (_session != null) _session.Events.MetaEventEmitted -= HandleSessionMetaEventForTelemetry;
             SaveManager.LiveSnapshotProvider = null;
             CloudSync.Imported -= OnCloudSaveImported;
             CloudSync.WipedRemotely -= OnCloudWipedRemotely;
@@ -313,18 +315,22 @@ namespace ShadowForge
                     Analytics.GuideStep("first_equip_changed", _sim.StageIndex, _session.Profile.HighestStageCleared);
                 }
             }
-            for (int i = 0; i < _session.MetaEvents.Count; i++)
-            {
-                var me = _session.MetaEvents[i];
-                if (me.Type == MetaEventType.QuestClaimed)
-                    Analytics.GuideStep($"quest_{me.IntA}", _sim.StageIndex, _session.Profile.HighestStageCleared);
-                else if (me.Type == MetaEventType.RealmPromoted)
-                    Analytics.ProgressionEvent("realm_promote", _sim.StageIndex, _sim.Stats.TotalPower, me.IntA, me.Text);
-                else if (me.Type == MetaEventType.DungeonCleared)
-                    Analytics.ProgressionEvent("dungeon_clear", _sim.StageIndex, _sim.Stats.TotalPower, me.IntA, me.Text);
-                else if (me.Type == MetaEventType.OfflineClaimed)
-                    Analytics.EconomyEvent("offline_claimed", "gold_dust", me.IntA, _session.GetCurrency(CurrencyType.Gold));
-            }
+        }
+
+        /// <summary>通过 GameSession.Events 事件总线实时解耦订阅局外领域埋点（彻底告别脆弱的帧末轮询与事件漏报）。</summary>
+        void HandleSessionMetaEventForTelemetry(MetaEvent me)
+        {
+            if (SaveManager.Volatile || _session == null || _sim == null) return;
+            if (me.Type == MetaEventType.QuestClaimed)
+                Analytics.GuideStep($"quest_{me.IntA}", _sim.StageIndex, _session.Profile.HighestStageCleared);
+            else if (me.Type == MetaEventType.RealmPromoted)
+                Analytics.ProgressionEvent("realm_promote", _sim.StageIndex, _sim.Stats.TotalPower, me.IntA, me.Text);
+            else if (me.Type == MetaEventType.DungeonCleared)
+                Analytics.ProgressionEvent("dungeon_clear", _sim.StageIndex, _sim.Stats.TotalPower, me.IntA, me.Text);
+            else if (me.Type == MetaEventType.OfflineClaimed)
+                Analytics.EconomyEvent("offline_claimed", "gold_dust", me.IntA, _session.GetCurrency(CurrencyType.Gold));
+            else if (me.Type == MetaEventType.FeatureUnlocked)
+                Analytics.GuideStep($"unlock_{(FeatureId)me.IntA}", _sim.StageIndex, _session.Profile.HighestStageCleared);
         }
 
         void OnApplicationPause(bool paused)

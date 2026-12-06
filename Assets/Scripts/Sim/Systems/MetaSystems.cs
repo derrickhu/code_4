@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace ShadowForge.Sim
 {
@@ -37,7 +38,31 @@ namespace ShadowForge.Sim
 
     public static class DailyResetService
     {
-        /// <summary>检查是否跨越北京时间自然日，若跨天则重置每日副本、坊市刷新、签到与免广告特权。</summary>
+        struct ResetEntry
+        {
+            public string Id;
+            public Action<SaveData> Handler;
+        }
+
+        static readonly List<ResetEntry> CustomHandlers = new List<ResetEntry>();
+
+        /// <summary>注册可扩展的每日跨天重置钩子（供未来新系统/赛季/限时活动无侵入接入 UTC+8 零点刷新）。</summary>
+        public static void RegisterCustomResetHandler(string id, Action<SaveData> handler)
+        {
+            if (string.IsNullOrEmpty(id) || handler == null) return;
+            UnregisterCustomResetHandler(id);
+            CustomHandlers.Add(new ResetEntry { Id = id, Handler = handler });
+        }
+
+        public static void UnregisterCustomResetHandler(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            for (int i = CustomHandlers.Count - 1; i >= 0; i--)
+                if (string.Equals(CustomHandlers[i].Id, id, StringComparison.Ordinal))
+                    CustomHandlers.RemoveAt(i);
+        }
+
+        /// <summary>检查是否跨越北京时间自然日，若跨天则按模块化重置器刷新全部局外每日次数与扩展模块。</summary>
         public static bool ApplyIfNeeded(SaveData profile, ISimClock clock)
         {
             if (profile == null || clock == null) return false;
@@ -45,102 +70,64 @@ namespace ShadowForge.Sim
             if (profile.LastDailyResetDay == today) return false;
 
             profile.LastDailyResetDay = today;
-            profile.SignedInToday = false;
-            profile.DailyShopRefreshLeft = 2;
-            profile.DailyDungeonLeft = new int[] { 2, 2, 0, 5 };
-            profile.DailyShopBought = new int[6];
-            profile.DailyFreeEngravingLeft = 2;
-            profile.DailyCavernRefillLeft = 3;
-            profile.DailyFreeShopClaimedMask = 0;
-            profile.DailyGuildDonateLeft = 3;
-            profile.DailyGuildBossLeft = 2;
-            profile.DailyGuildShopBought = new int[4];
-            profile.DailyArenaShopBought = new int[4];
-            profile.DailyFreeReforgeLeft = 2;
+            ResetCoreDaily(profile);
+            ResetDungeonAndArenaDaily(profile);
+            ResetGuildDaily(profile);
+            ResetShopAndCraftDaily(profile);
+            for (int i = 0; i < CustomHandlers.Count; i++)
+                CustomHandlers[i].Handler?.Invoke(profile);
             return true;
+        }
+
+        static void ResetCoreDaily(SaveData p)
+        {
+            p.SignedInToday = false;
+            p.DailyFreeEngravingLeft = 2;
+            p.DailyCavernRefillLeft = 3;
+        }
+
+        static void ResetDungeonAndArenaDaily(SaveData p)
+        {
+            p.DailyDungeonLeft = new int[] { 2, 2, 0, 5 };
+            p.DailyArenaShopBought = new int[4];
+        }
+
+        static void ResetGuildDaily(SaveData p)
+        {
+            p.DailyGuildDonateLeft = 3;
+            p.DailyGuildBossLeft = 2;
+            p.DailyGuildShopBought = new int[4];
+        }
+
+        static void ResetShopAndCraftDaily(SaveData p)
+        {
+            p.DailyShopRefreshLeft = 2;
+            p.DailyShopBought = new int[6];
+            p.DailyFreeShopClaimedMask = 0;
+            p.DailyFreeReforgeLeft = 2;
         }
     }
 
+    /// <summary>全界面红点统一计算器：全部 10 大系统直接委托 FeatureRegistry 单一真源求值，零重复代码。</summary>
     public static class RedDotCalculator
     {
         public static RedDotSnapshot Evaluate(GameSession session)
         {
-            var p = session.Profile;
-            var rd = new RedDotSnapshot();
-
-            // 1. 主线任务可领奖
-            rd.MainQuest = session.CanClaimCurrentQuest();
-
-            // 2. 世界之树可升级或倒计时已完工（独立于底部中央魂晶召唤，未解锁不亮红点！）
-            if (session.IsFeatureUnlocked(FeatureId.Furnace))
+            var rd = new RedDotSnapshot
             {
-                bool forgeDone = p.ForgeUpgradeFinishUtcSec > 0 && session.Clock.UtcNowSeconds >= p.ForgeUpgradeFinishUtcSec;
-                int forgeCost = MetaConfig.GetForgeUpgradeCost(p.ForgeLevel);
-                bool forgeCanUpgrade = p.ForgeUpgradeFinishUtcSec == 0 && forgeCost > 0 && session.GetCurrency(CurrencyType.ArcaneDust) >= forgeCost;
-                rd.WorldTree = forgeDone || forgeCanUpgrade;
-                rd.Furnace = rd.WorldTree;
-            }
-
-            // 2.5 仙盟与演武场红点（业界顶级克制降噪：仅免费捐献未做/盟贡够研习、荣誉够兑高价值宝阁才亮，杜绝常驻满屏红点焦虑！）
-            rd.Guild = session.IsFeatureUnlocked(FeatureId.Guild)
-                    && (p.DailyGuildDonateLeft >= 3 || p.GuildContrib >= session.GetGuildTechCost(0));
-            rd.Arena = session.IsFeatureUnlocked(FeatureId.Arena)
-                    && p.ArenaHonor >= 120;
-
-            // 3. 境界可渡劫晋升
-            rd.Realm = session.IsFeatureUnlocked(FeatureId.Realm) && session.CanRealmBreakthrough();
-
-            // 4. 武学殿：与内部 5 页签严格共用同一真源 GetMartialTabRedDots()，杜绝外部亮红点内部空白！
-            if (session.IsFeatureUnlocked(FeatureId.MartialHall))
-            {
-                bool[] mTabs = session.GetMartialTabRedDots();
-                rd.MartialHall = mTabs[0] || mTabs[1] || mTabs[2] || mTabs[3] || mTabs[4];
-            }
-
-            // 5. 宗门：仅解锁后亮红点（今日尚未签到 / 离线收益待领 / 成就或7日目标可领）
-            if (session.IsFeatureUnlocked(FeatureId.SectHall))
-            {
-                rd.SectHall = !p.SignedInToday || (session.PendingOfflineReward != null && session.PendingOfflineReward.HasReward);
-                if (!rd.SectHall)
-                {
-                    for (int a = 0; a < SkillAndTalentConfig.Achievements.Length; a++)
-                        if (session.CanClaimAchievement(a)) { rd.SectHall = true; break; }
-                }
-                if (!rd.SectHall)
-                {
-                    for (int g = 0; g < SkillAndTalentConfig.SevenDayTasks.Length; g++)
-                        if (session.CanClaimSevenDay(g)) { rd.SectHall = true; break; }
-                }
-            }
-
-            // 6. 妖窟秘境：仅核心资源扫荡本有免费次数时亮红点（不为 5 点探矿体力常亮骚扰）
-            if (session.IsFeatureUnlocked(FeatureId.Dungeon))
-                rd.Dungeon = p.DailyDungeonLeft[0] > 0 || p.DailyDungeonLeft[1] > 0;
-
-            // 7. 剑灵阁：仅拥有唤灵符或任意剑灵可升星时提示红点（绝不因玩家屯灵玉而常亮强催抽卡！）
-            if (session.IsFeatureUnlocked(FeatureId.SpiritCabinet))
-            {
-                rd.SpiritCabinet = session.GetCurrency(CurrencyType.SummonTicket) >= 1;
-                if (!rd.SpiritCabinet)
-                {
-                    for (int i = 0; i < p.OwnedSpiritIds.Count; i++)
-                    {
-                        int st = p.OwnedSpiritStars[i];
-                        if (st < 5 && p.OwnedSpiritShards[i] >= session.GetSpiritStarUpNeed(st))
-                        {
-                            rd.SpiritCabinet = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            // 8. 坊市：仅每日 100% 免费灵玉礼未领时亮红点（去掉广告刷新常亮红点）
-            rd.Shop = session.IsFeatureUnlocked(FeatureId.Shop) && (p.DailyFreeShopClaimedMask & 1) == 0;
-
-            // 9. 自动战斗减负中心：存在已解锁但尚未开启的减负模块时温和亮红点提示玩家减负升级
-            rd.AutoBattle = session.HasAnyUnenabledUnlockedAutoModule();
-
+                MainQuest = session.CanClaimCurrentQuest(),
+                WorldTree = FeatureRegistry.EvaluateRedDot(session, FeatureId.Furnace),
+                Guild = FeatureRegistry.EvaluateRedDot(session, FeatureId.Guild),
+                Arena = FeatureRegistry.EvaluateRedDot(session, FeatureId.Arena),
+                Realm = FeatureRegistry.EvaluateRedDot(session, FeatureId.Realm),
+                MartialHall = FeatureRegistry.EvaluateRedDot(session, FeatureId.MartialHall),
+                SectHall = FeatureRegistry.EvaluateRedDot(session, FeatureId.SectHall),
+                Dungeon = FeatureRegistry.EvaluateRedDot(session, FeatureId.Dungeon),
+                SpiritCabinet = FeatureRegistry.EvaluateRedDot(session, FeatureId.SpiritCabinet),
+                Shop = FeatureRegistry.EvaluateRedDot(session, FeatureId.Shop),
+                AutoBattle = FeatureRegistry.EvaluateRedDot(session, FeatureId.AutoBattle)
+            };
+            rd.Furnace = rd.WorldTree;
             return rd;
         }
     }

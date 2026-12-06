@@ -1,0 +1,843 @@
+using System;
+using ShadowForge.Sim;
+using ShadowForge.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ShadowForge
+{
+    public sealed partial class BattleHudView
+    {
+        // ==================== 6. 每帧刷新与丝滑动画 ====================
+
+        public void TickHud(float dt)
+        {
+            float hpRatio = _sim.Stats.MaxHp > 0 ? Mathf.Clamp01((float)_sim.HeroHp / _sim.Stats.MaxHp) : 0f;
+            _hpDelayRatio = Mathf.MoveTowards(_hpDelayRatio, hpRatio, dt * (hpRatio < _hpDelayRatio ? 0.55f : 2.5f));
+            _heroHpFill.fillAmount = hpRatio;
+            _heroHpDelayFill.fillAmount = _hpDelayRatio;
+            if (_heroShieldFill != null)
+                _heroShieldFill.fillAmount = _sim.Stats.MaxHp > 0 ? Mathf.Clamp01((float)_sim.HeroShield / _sim.Stats.MaxHp) : 0f;
+            _heroRageFill.fillAmount = Mathf.Clamp01(_sim.HeroRage / 100f);
+
+            // 更新左上限时活服活动徽牌（非 Boss/秘境且非 0s 新手首屏时展示，零遮挡！）
+            if (_liveOpsPill != null && _session != null)
+            {
+                var ev = _session.ActiveLiveOpsEvent;
+                bool inSpecialBattle = _sim.Mode != BattleMode.MainCampaign || _sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.BossIntro;
+                bool unlockedUi = _session.IsFeatureUnlocked(FeatureId.Furnace);
+                bool showEvent = ev != null && !inSpecialBattle && unlockedUi;
+                _liveOpsPill.SetActive(showEvent);
+                if (showEvent)
+                {
+                    string tag = string.IsNullOrEmpty(ev.badge) ? "限时活动" : ev.badge;
+                    _txtLiveOpsPill.text = $"★ {tag} ×{_session.LiveOpsSoulGainMult:0.#}";
+                    if (_liveOpsPillDot != null)
+                        _liveOpsPillDot.gameObject.SetActive(_session.CanClaimActiveLiveOpsGift());
+                }
+            }
+
+            // 更新左上流派实时触发链微章（新手前 2 任务隐藏保首屏极简）
+            if (_specStatusPill != null)
+            {
+                bool showSpec = _session == null || _session.IsFeatureUnlocked(FeatureId.MartialHall) || _sim.Phase == BattlePhase.BossFight;
+                _specStatusPill.SetActive(showSpec);
+                if (showSpec)
+                {
+                    int si = _sim.ActiveSpecIndex;
+                    if (si == 0)
+                    {
+                        _specStatusBg.color = new Color(0.42f, 0.16f, 0.08f, 0.90f);
+                        _txtSpecStatus.text = $"狂刃 · 炽印 {_sim.BlazingMarkStacks}/4";
+                        _txtSpecStatus.color = _sim.BlazingMarkStacks >= 3 ? ArtLib.Hex("FFD84A") : ArtLib.Hex("FFE7B8");
+                    }
+                    else if (si == 1)
+                    {
+                        int maxBurn = 0;
+                        for (int k = 0; k < _sim.Enemies.Count; k++)
+                            if (!_sim.Enemies[k].Dead && _sim.Enemies[k].BurnStacks > maxBurn) maxBurn = _sim.Enemies[k].BurnStacks;
+                        _specStatusBg.color = new Color(0.08f, 0.28f, 0.34f, 0.90f);
+                        _txtSpecStatus.text = maxBurn > 0 ? $"墨风 · 墨焰 ×{maxBurn}/8" : "墨风 · 墨焰蚀骨";
+                        _txtSpecStatus.color = ArtLib.Hex("88F8FF");
+                    }
+                    else
+                    {
+                        int shPct = _sim.Stats.MaxHp > 0 ? Mathf.RoundToInt(100f * _sim.HeroShield / _sim.Stats.MaxHp) : 0;
+                        _specStatusBg.color = new Color(0.32f, 0.25f, 0.09f, 0.90f);
+                        _txtSpecStatus.text = shPct > 0 ? $"霸体 · 玄甲盾 {shPct}%" : "霸体 · 反震就绪";
+                        _txtSpecStatus.color = ArtLib.Hex("FFE688");
+                    }
+                }
+            }
+
+            int curPower = _sim.Stats.TotalPower;
+            if (curPower > _lastTrackedPower && _lastTrackedPower > 0)
+                TriggerPowerSurgeBanner(curPower, curPower - _lastTrackedPower);
+            _lastTrackedPower = curPower;
+
+            if (_displayedPower != curPower)
+            {
+                int diff = curPower - _displayedPower;
+                int step = Mathf.Abs(diff) < 12 ? diff : (int)(diff * Mathf.Clamp01(dt * 12f));
+                if (step == 0) step = Math.Sign(diff);
+                _displayedPower += step;
+                _txtPower.text = _displayedPower.ToString();
+            }
+
+            // 关卡推进自动触发「战斗胜利」庆贺横幅（奖励口径与 SimBalance.GetStageClearRewards 100% 统一）
+            if (_sim.StageIndex > _lastStageIndex)
+            {
+                int clearedSt = Math.Max(1, _sim.StageIndex - 1);
+                _lastStageIndex = _sim.StageIndex;
+                SimBalance.GetStageClearRewards(clearedSt, out int rwSoul, out int rwJade);
+                TriggerVictoryBanner($"第 {clearedSt} 关妖王伏诛 · 迈入第 {_lastStageIndex} 关",
+                    CurrencyType.SoulStone, rwSoul, CurrencyType.Jade, rwJade);
+            }
+
+            // 5 技能独立冷却、秒数读数、渐进解锁态与就绪金晕呼吸（绝无怒气饿死！）
+            for (int i = 0; i < _skillCdOverlays.Length && i < _sim.Skills.Count; i++)
+            {
+                var sk = _sim.Skills[i];
+                bool unlocked = sk.Unlocked;
+                if (_skillLocks != null && i < _skillLocks.Length && _skillLocks[i] != null)
+                    _skillLocks[i].SetActive(!unlocked);
+                if (_skillIcons != null && i < _skillIcons.Length && _skillIcons[i] != null)
+                    _skillIcons[i].color = unlocked ? Color.white : new Color(0.50f, 0.46f, 0.42f, 0.85f);
+                _skillCdOverlays[i].fillAmount = unlocked && sk.Cooldown > 0f ? Mathf.Clamp01(sk.CooldownLeft / sk.Cooldown) : 0f;
+                if (_skillCdTexts != null && i < _skillCdTexts.Length && _skillCdTexts[i] != null)
+                {
+                    bool onCd = unlocked && sk.CooldownLeft > 0.1f;
+                    _skillCdTexts[i].enabled = onCd;
+                    if (onCd) _skillCdTexts[i].text = Mathf.CeilToInt(sk.CooldownLeft).ToString();
+                }
+                bool ready = unlocked && sk.CooldownLeft <= 0f;
+                float pulse = ready ? (0.48f + 0.34f * Mathf.Sin(Time.time * 8f + i)) : 0f;
+                _skillGlowRings[i].color = new Color(1f, 0.84f, 0.24f, pulse);
+            }
+
+            // 右端【自动战斗】持续双轨旋转光圈 + 彗星光点 + 内轮转动（暂停时定格、手动技能时切青蓝清晰提示！）
+            bool isPaused = _sim.IsPaused;
+            bool autoSkillsOn = _sim.AutoCastSkills;
+            bool combatRunning = !isPaused && _sim.Phase != BattlePhase.Defeated;
+            int activeAutoCnt = _session != null ? _session.GetEnabledAutoModuleCount() : 1;
+            bool fullHangup = autoSkillsOn && activeAutoCnt >= 2;
+            float orbitSpd = fullHangup ? -215f : (autoSkillsOn ? -165f : -72f);
+            float counterSpd = fullHangup ? 145f : (autoSkillsOn ? 112f : 48f);
+            float autoPulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 5.2f);
+            if (combatRunning)
+            {
+                if (_autoOrbitRingARt != null) _autoOrbitRingARt.Rotate(0f, 0f, orbitSpd * dt);
+                if (_autoOrbitSparkRt != null) _autoOrbitSparkRt.Rotate(0f, 0f, orbitSpd * dt);
+                if (_autoOrbitRingBRt != null) _autoOrbitRingBRt.Rotate(0f, 0f, counterSpd * dt);
+                if (_autoWheelRt != null) _autoWheelRt.Rotate(0f, 0f, (fullHangup ? -88f : -56f) * dt);
+            }
+            if (_autoOrbitRingA != null)
+            {
+                Color ringCol = isPaused ? ArtLib.Hex("FFB84D") : (!autoSkillsOn ? ArtLib.Hex("68D4FF") : (fullHangup ? ArtLib.Hex("FFD84A") : ArtLib.Hex("5EFFA8")));
+                ringCol.a = combatRunning ? (0.80f + 0.20f * autoPulse) : 0.34f;
+                _autoOrbitRingA.color = ringCol;
+            }
+            if (_autoOrbitRingB != null)
+            {
+                Color subCol = fullHangup ? new Color(1f, 0.96f, 0.72f, 0.92f) : new Color(0.84f, 1f, 0.90f, 0.86f);
+                subCol.a = combatRunning ? (0.68f + 0.26f * autoPulse) : 0.18f;
+                _autoOrbitRingB.color = subCol;
+            }
+            if (_autoOrbitSpark != null)
+            {
+                _autoOrbitSpark.enabled = combatRunning;
+                _autoOrbitSpark.color = fullHangup ? ArtLib.Hex("FFF9C4") : Color.white;
+            }
+            if (_autoWheelGlow != null)
+            {
+                Color gCol = isPaused
+                    ? new Color(1f, 0.68f, 0.22f, 0.24f)
+                    : (fullHangup ? new Color(1f, 0.84f, 0.24f, 0.42f + 0.24f * autoPulse) : new Color(0.32f, 0.98f, 0.58f, 0.30f + 0.20f * autoPulse));
+                if (!combatRunning && !isPaused) gCol.a = 0.08f;
+                _autoWheelGlow.color = gCol;
+            }
+            if (_txtAutoWheel != null)
+            {
+                _txtAutoWheel.text = isPaused ? "已暂停" : (!autoSkillsOn ? "手动技" : (activeAutoCnt >= 4 ? "全自动" : "自动中"));
+                _txtAutoWheel.color = isPaused ? ArtLib.Hex("FFC266") : (!autoSkillsOn ? ArtLib.Hex("8CE4FF") : (fullHangup ? ArtLib.Hex("FFE66D") : ArtLib.Hex("7CFFB2")));
+            }
+            if (_pauseOverlayBanner != null)
+            {
+                bool showPauseBanner = isPaused && (_router == null || _router.CurrentDrawer == DrawerKind.None);
+                if (_pauseOverlayBanner.activeSelf != showPauseBanner)
+                    _pauseOverlayBanner.SetActive(showPauseBanner);
+            }
+
+            // 中央【魂晶】漩涡球慢速旋转 + 呼吸脉动 + 点击召唤弹性震动反馈
+            int soulCnt = _session != null ? _session.GetCurrency(CurrencyType.SoulStone) : 0;
+            if (_soulOrbSpinRt != null)
+                _soulOrbSpinRt.Rotate(0f, 0f, -34f * dt);
+            if (_soulOrbRt != null)
+            {
+                float punch = 0f;
+                if (_soulOrbPunchTimer > 0f)
+                {
+                    _soulOrbPunchTimer = Mathf.Max(0f, _soulOrbPunchTimer - dt);
+                    punch = Mathf.Sin((_soulOrbPunchTimer / 0.26f) * Mathf.PI) * 0.16f;
+                }
+                float breath = soulCnt > 0 ? (0.025f * Mathf.Sin(Time.time * 4.5f)) : 0f;
+                _soulOrbRt.localScale = Vector3.one * (1f + breath + punch);
+            }
+            if (_soulGlowImg != null)
+            {
+                _soulGlowImg.color = soulCnt > 0
+                    ? new Color(0.45f, 0.58f, 1f, 0.46f + 0.26f * Mathf.Sin(Time.time * 4.5f))
+                    : new Color(0.35f, 0.45f, 0.70f, 0.16f);
+            }
+
+            // 右下角【世界之树】可升级金光呼吸脉冲
+            int treeCost = _session != null ? MetaConfig.GetForgeUpgradeCost(_sim.ForgeLevel) : SimBalance.ForgeUpgradeCost(_sim.ForgeLevel);
+            bool canTreeUp = treeCost > 0 && _sim.ArcaneDust >= treeCost;
+            if (_treeBadgeGlow != null)
+            {
+                _treeBadgeGlow.color = canTreeUp
+                    ? new Color(1f, 0.84f, 0.26f, 0.48f + 0.34f * Mathf.Sin(Time.time * 6.5f))
+                    : new Color(1f, 0.84f, 0.26f, 0f);
+            }
+
+            // 首领就绪（严格受主线任务 + 波次双重门控！）与主线可领轻呼吸脉动
+            bool bossChallengeReady = _session != null ? _session.CanChallengeCurrentStageBoss(out _) : _sim.BossReady;
+            if (_bossDotRt != null)
+            {
+                float bScale = bossChallengeReady ? (1.03f + 0.045f * Mathf.Sin(Time.time * 6.0f)) : 1f;
+                _bossDotRt.localScale = Vector3.one * bScale;
+            }
+            if (_questBtnRt != null && _session != null)
+            {
+                bool qReady = _session.CanClaimCurrentQuest();
+                float qScale = qReady ? (1.01f + 0.02f * Mathf.Sin(Time.time * 5.2f)) : 1f;
+                _questBtnRt.localScale = Vector3.one * qScale;
+            }
+
+            TickBanners(dt);
+            TickFtueGuide(dt);
+            RefreshBossBar(dt);
+
+            // 监听增量新功能解锁事件，触发庆祝仪式（批量全解不刷屏）
+            if (_session != null && _session.Profile.UnlockedFeatureMask != _lastSeenUnlockMask)
+            {
+                int added = _session.Profile.UnlockedFeatureMask & ~_lastSeenUnlockMask;
+                _lastSeenUnlockMask = _session.Profile.UnlockedFeatureMask;
+                int bitCount = 0;
+                int firstBit = -1;
+                for (int b = 0; b <= (int)FeatureId.Arena; b++)
+                {
+                    if ((added & (1 << b)) != 0) { bitCount++; if (firstBit < 0) firstBit = b; }
+                }
+                if (bitCount > 0 && bitCount <= 2 && firstBit >= 0)
+                    TriggerFeatureUnlockBanner((FeatureId)firstBit);
+            }
+
+            if (_sim.ActiveModalLoot != _lastModalItem)
+                RefreshLootModal();
+
+            for (int i = 0; i < 12; i++)
+            {
+                if (_slotPulseTimers[i] <= 0f) continue;
+                _slotPulseTimers[i] = Mathf.Max(0f, _slotPulseTimers[i] - dt);
+                float u = 1f - _slotPulseTimers[i] / 0.34f;
+                float sc = 1f + Mathf.Sin(u * Mathf.PI) * 0.10f;
+                if (_slotRts[i] != null)
+                    _slotRts[i].localScale = _slotPulseTimers[i] <= 0f ? Vector3.one : Vector3.one * sc;
+            }
+
+            _drawerHost?.TickDrawer(dt);
+            RefreshAll(false);
+        }
+
+        void TickBanners(float dt)
+        {
+            if (_powerBannerTimer > 0f && _powerBannerRt != null)
+            {
+                _powerBannerTimer -= dt;
+                _powerBannerRollElapsed += dt;
+
+                // 仅在全屏胜利结算或五幕抽卡演出期间避让；任意殿堂/弹窗内升级均 100% 置顶可见强感知！
+                bool blockedByOverlay = (_victoryOverlayRt != null && _victoryOverlayRt.gameObject.activeSelf)
+                    || (_drawerHost != null && _drawerHost.IsCeremonyActive);
+                bool inDrawer = _router != null && _router.CurrentDrawer != DrawerKind.None;
+                bool hasTopBar = !inDrawer && ((_bossBarPanel != null && _bossBarPanel.activeSelf)
+                    || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf));
+
+                float topBarY = -Mathf.Max(84f, PortraitViewport.TopSafeDesignPx + 12f);
+                float targetY = inDrawer
+                    ? (topBarY - 276f)
+                    : (hasTopBar ? (_powerBannerBaseY - 94f) : _powerBannerBaseY);
+
+                // 丝滑里程表滚字（EaseOutCubic 0.42s 滚到最新总战力）
+                float rollT = Mathf.Clamp01(_powerBannerRollElapsed / 0.42f);
+                float eased = 1f - (1f - rollT) * (1f - rollT) * (1f - rollT);
+                _powerBannerDisplayPower = Mathf.Lerp(_powerBannerRollStart, _powerBannerTargetPower, eased);
+                if (_txtBannerPower != null)
+                    _txtBannerPower.text = Mathf.RoundToInt(_powerBannerDisplayPower).ToString("N0");
+
+                _powerBannerRt.anchoredPosition = new Vector2(0f, targetY);
+                _powerBannerRt.localScale = Vector3.Lerp(_powerBannerRt.localScale, Vector3.one, Mathf.Clamp01(dt * 14f));
+                if (!blockedByOverlay)
+                    _powerBannerRt.SetAsLastSibling();
+                float fade = _powerBannerTimer < 0.38f ? Mathf.Clamp01(_powerBannerTimer / 0.38f) : 1f;
+                _powerBannerCg.alpha = blockedByOverlay ? 0f : fade;
+                if (_powerBannerTimer <= 0f)
+                {
+                    _powerBannerAccDelta = 0;
+                    _powerBannerRt.gameObject.SetActive(false);
+                }
+            }
+
+            if (_victoryTimer > 0f && _victoryOverlayRt != null)
+            {
+                _victoryTimer -= dt;
+                if (_victoryRaysRt != null) _victoryRaysRt.Rotate(0f, 0f, 22f * dt);
+                if (_victoryTimer < 0.4f)
+                    _victoryCg.alpha = Mathf.Clamp01(_victoryTimer / 0.4f);
+                if (_victoryTimer <= 0f)
+                    _victoryOverlayRt.gameObject.SetActive(false);
+            }
+
+            if (_rewardToastTimer > 0f && _rewardToastRt != null)
+            {
+                _rewardToastTimer -= dt;
+                if (_rewardRaysRt != null) _rewardRaysRt.Rotate(0f, 0f, 28f * dt);
+                _rewardToastRt.localScale = Vector3.Lerp(_rewardToastRt.localScale, Vector3.one, Mathf.Clamp01(dt * 12f));
+                if (_rewardToastTimer < 0.35f)
+                    _rewardToastCg.alpha = Mathf.Clamp01(_rewardToastTimer / 0.35f);
+                if (_rewardToastTimer <= 0f)
+                    _rewardToastRt.gameObject.SetActive(false);
+            }
+
+            if (_unlockBannerTimer > 0f && _unlockBannerRt != null)
+            {
+                bool occluded = _router != null && _router.CurrentDrawer != DrawerKind.None;
+                if (occluded)
+                {
+                    _unlockBannerTimer = 0f;
+                    _unlockBannerRt.gameObject.SetActive(false);
+                }
+                else
+                {
+                    _unlockBannerTimer -= dt;
+                    if (_unlockRaysRt != null) _unlockRaysRt.Rotate(0f, 0f, 24f * dt);
+                    _unlockBannerRt.localScale = Vector3.Lerp(_unlockBannerRt.localScale, Vector3.one, Mathf.Clamp01(dt * 12f));
+                    if (_unlockBannerTimer < 0.45f)
+                        _unlockBannerCg.alpha = Mathf.Clamp01(_unlockBannerTimer / 0.45f);
+                    if (_unlockBannerTimer <= 0f)
+                    {
+                        _unlockBannerRt.gameObject.SetActive(false);
+                        RefreshLootModal();
+                    }
+                }
+            }
+
+            if (_unlockBannerTimer <= 0f && _pendingUnlockQueue.Count > 0
+                && (_router == null || _router.CurrentDrawer == DrawerKind.None)
+                && (_sim == null || _sim.ActiveModalLoot == null)
+                && (_lootModalRoot == null || !_lootModalRoot.activeSelf))
+            {
+                ShowFeatureUnlockBannerNow(_pendingUnlockQueue.Dequeue());
+            }
+
+            if (_forgeFeedTimer > 0f && _forgeFeedRt != null)
+            {
+                _forgeFeedTimer -= dt;
+                if (_forgeFeedTimer < 0.45f)
+                    _forgeFeedCg.alpha = Mathf.Clamp01(_forgeFeedTimer / 0.45f);
+                if (_forgeFeedTimer <= 0f)
+                    _forgeFeedRt.gameObject.SetActive(false);
+            }
+        }
+
+        void TickFtueGuide(float dt)
+        {
+            if (_ftueGuideRoot == null) return;
+            bool baseAllow = _session != null
+                && _session.Profile.CurrentQuestIndex < 8
+                && _sim.ActiveModalLoot == null
+                && (_victoryOverlayRt == null || !_victoryOverlayRt.gameObject.activeSelf)
+                && (_unlockBannerRt == null || !_unlockBannerRt.gameObject.activeSelf);
+
+            if (!baseAllow)
+            {
+                if (_ftueGuideRoot.gameObject.activeSelf) _ftueGuideRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            RectTransform target = null;
+            string tip = "";
+            bool inDrawer = _router != null && _router.CurrentDrawer != DrawerKind.None;
+
+            if (inDrawer)
+            {
+                // 系统殿堂/弹窗内部延续引导（如武学殿->强化页签->高亮第一个可点强化按钮）
+                if (_drawerHost == null || !_drawerHost.TryResolveInDrawerGuideTarget(_router.CurrentDrawer, out target, out tip))
+                {
+                    if (_ftueGuideRoot.gameObject.activeSelf) _ftueGuideRoot.gameObject.SetActive(false);
+                    return;
+                }
+            }
+            else
+            {
+                var q = _session.CurrentQuest;
+                if (_session.CanClaimCurrentQuest())
+                {
+                    target = _questBtnRt;
+                    tip = "点击领取主线豪礼！";
+                }
+                else if (q != null && q.GoalType == QuestGoalType.UpgradeForgeLevel && _session.IsFeatureUnlocked(FeatureId.Furnace))
+                {
+                    target = _worldTreeBadgeRt;
+                    tip = "点击【世界之树】升级提爆率！";
+                }
+                else if (q != null && q.GoalType == QuestGoalType.ClearStage && _session.CanChallengeCurrentStageBoss(out _))
+                {
+                    target = _bossDotRt;
+                    string bNm = EnemyCatalog.Get(EnemyCatalog.GetStageBossArchetype(_sim.StageIndex)).Name;
+                    tip = $"点击挑战关底{bNm}！";
+                }
+                else if (q != null && q.GoalType == QuestGoalType.EnhanceAnySlot && _session.IsFeatureUnlocked(FeatureId.MartialHall))
+                {
+                    target = _martialNavRt;
+                    tip = "前往【武学】强化装备槽！";
+                }
+            }
+
+            if (target == null || !target.gameObject.activeInHierarchy)
+            {
+                if (_ftueGuideRoot.gameObject.activeSelf) _ftueGuideRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            if (!_ftueGuideRoot.gameObject.activeSelf) _ftueGuideRoot.gameObject.SetActive(true);
+            _ftueGuideRoot.SetAsLastSibling();
+
+            // 用真实视觉中心与完整外廓包裹目标按钮（宽按钮如主线任务/强化钮外缘留 10px 净空，永不压盖内部文字！）
+            Vector3 worldCenter = target.TransformPoint(target.rect.center);
+            Vector2 localCenter = _ftueGuideRoot.InverseTransformPoint(worldCenter);
+            float pad = 10f + 4f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f));
+            float frameW = Mathf.Clamp(target.rect.width + pad * 2f, 80f, 440f);
+            float frameH = Mathf.Clamp(target.rect.height + pad * 2f, 64f, 220f);
+            _ftueRingRt.sizeDelta = new Vector2(frameW, frameH);
+            _ftueRingRt.anchoredPosition = localCenter;
+            _ftueRingRt.localScale = Vector3.one;
+
+            // 隐藏容易与邻近按钮/文字互撞的散落箭头，仅保留指环聚焦 + 停泊在 100% 净空安全带的醒目引导横牌！
+            _ftueArrowRt.gameObject.SetActive(false);
+
+            float botSafe = PortraitViewport.BottomSafeDesignPx;
+            float pillY = inDrawer ? (268f + botSafe) : (856f + botSafe);
+            _ftuePillRt.anchoredPosition = new Vector2(0f, pillY);
+            if (_ftueGuideTxt.text != tip) _ftueGuideTxt.text = tip;
+        }
+
+        void RefreshBossBar(float dt)
+        {
+            bool inDungeon = _sim.Mode != BattleMode.MainCampaign;
+            if (_dungeonBarPanel != null)
+            {
+                _dungeonBarPanel.SetActive(inDungeon);
+                if (inDungeon && _txtDungeonInfo != null)
+                {
+                    string dName = _sim.Mode switch
+                    {
+                        BattleMode.DungeonDustMine => "灵尘矿脉",
+                        BattleMode.DungeonBossBounty => "妖王悬赏",
+                        BattleMode.DungeonEndlessTower => $"无尽剑塔·{_sim.DungeonFloor}层",
+                        BattleMode.DungeonGuildBoss => "仙盟魔尊·九幽焚天",
+                        _ => "侠客演武场"
+                    };
+                    _txtDungeonInfo.text = $"{dName}  |  余 {Mathf.CeilToInt(_sim.DungeonTimerLeft)}s  |  伤害 {_sim.DungeonDamageDealt}";
+                }
+            }
+
+            bool inBoss = !inDungeon && (_sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.BossIntro);
+            ProceduralSfx.I?.SetBossIntensity(inBoss);
+            _bossBarPanel.SetActive(inBoss);
+            if (!inBoss || _sim.Enemies.Count == 0)
+            {
+                _bossVisualBossId = -1;
+                if (_bossShieldTrackGo != null) _bossShieldTrackGo.SetActive(false);
+                return;
+            }
+
+            var boss = _sim.Enemies[0];
+            _txtBossName.text = boss.Name;
+            _txtBossTimer.text = $"{Mathf.CeilToInt(_sim.BossTimerLeft)}";
+
+            // 10 管清晰逐管退血（一条一条从右往左顺滑扣完再切换下一管色，配同管暖白尾迹 + 独立下方金盾条，零叠色串色！）
+            const int totalBars = 10;
+            float actualRatio = boss.MaxHp > 0 ? Mathf.Clamp01((float)boss.Hp / boss.MaxHp) : 0f;
+            if (boss.Id != _bossVisualBossId || actualRatio > _bossVisualRatio + 0.001f)
+            {
+                _bossVisualBossId = boss.Id;
+                _bossVisualRatio = actualRatio;
+                _bossTrailRatio = actualRatio;
+            }
+            else
+            {
+                float drainSpd = actualRatio <= 0.001f ? 1.85f : 0.45f;
+                _bossVisualRatio = Mathf.MoveTowards(_bossVisualRatio, actualRatio, dt * drainSpd);
+                _bossTrailRatio = Mathf.MoveTowards(_bossTrailRatio, _bossVisualRatio, dt * 0.22f);
+            }
+
+            float scaled = _bossVisualRatio * totalBars;
+            int fullBars = Mathf.FloorToInt(scaled);
+            float curFill = scaled - fullBars;
+            if (_bossVisualRatio > 0f && curFill <= 0.001f && fullBars > 0)
+            {
+                curFill = 1f;
+                fullBars--;
+            }
+
+            int dispBars = _bossVisualRatio <= 0f ? 0 : fullBars + 1;
+            _txtBossBars.text = $"×{dispBars}";
+            Color activeCol = BossBarPalette[fullBars % BossBarPalette.Length];
+            Color darkTrough = ArtLib.Hex("1D1412");
+            _bossHpFront.color = activeCol;
+            _bossHpFront.fillAmount = _bossVisualRatio <= 0f ? 0f : curFill;
+            // 尾迹严格限制在当前单管内，绝不跨管串色
+            if (_bossHpTrail != null)
+            {
+                float trailInCurBar = Mathf.Clamp(_bossTrailRatio * totalBars - fullBars, _bossHpFront.fillAmount, 1f);
+                _bossHpTrail.fillAmount = _bossVisualRatio <= 0f ? 0f : trailInCurBar;
+            }
+            // 底槽：深墨暗槽微透下一管暗色（压暗 62%），视觉焦距 100% 锁定当前单条主血条
+            _bossHpBack.color = fullBars > 0
+                ? Color.Lerp(BossBarPalette[(fullBars - 1) % BossBarPalette.Length], darkTrough, 0.62f)
+                : darkTrough;
+
+            // 独立底部 Boss 护盾金条（仅护盾存在时显现，与上方血条彻底分离零叠色！）
+            bool hasBossShield = boss.Shield > 0 && boss.ShieldMax > 0;
+            if (_bossShieldTrackGo != null)
+                _bossShieldTrackGo.SetActive(hasBossShield);
+            if (_bossShieldFill != null)
+                _bossShieldFill.fillAmount = hasBossShield ? Mathf.Clamp01((float)boss.Shield / boss.ShieldMax) : 0f;
+
+            if (_txtBossMech != null && _bossMechBg != null)
+            {
+                string burnSuffix = boss.BurnStacks > 0 ? $" · 墨焰×{boss.BurnStacks}" : "";
+                if (boss.ShieldBreakWeakTimer > 0f)
+                {
+                    _bossMechBg.color = new Color(0.12f, 0.44f, 0.22f, 0.94f);
+                    _txtBossMech.color = ArtLib.Hex("C4FFD2");
+                    _txtBossMech.text = $"★ 破盾虚弱 +55% ({boss.ShieldBreakWeakTimer:0.0}s){burnSuffix}";
+                }
+                else if (boss.Shield > 0 && boss.ShieldMax > 0)
+                {
+                    int spct = Mathf.CeilToInt(100f * boss.Shield / boss.ShieldMax);
+                    _bossMechBg.color = new Color(0.58f, 0.22f, 0.08f, 0.95f);
+                    _txtBossMech.color = ArtLib.Hex("FFE696");
+                    _txtBossMech.text = $"炎魔护盾 {spct}% · 减伤50%{burnSuffix}";
+                }
+                else if (boss.IronArmorTimer > 0f)
+                {
+                    _bossMechBg.color = new Color(0.16f, 0.30f, 0.48f, 0.95f);
+                    _txtBossMech.color = ArtLib.Hex("B8E6FF");
+                    _txtBossMech.text = $"玄铁金身 {boss.IronArmorTimer:0.0}s · 直伤-64%{burnSuffix}";
+                }
+                else if (boss.FrenzyHitsLeft > 0)
+                {
+                    _bossMechBg.color = new Color(0.56f, 0.10f, 0.18f, 0.95f);
+                    _txtBossMech.color = ArtLib.Hex("FFD0D6");
+                    _txtBossMech.text = $"嗜血四连袭 · 余{boss.FrenzyHitsLeft}击!{burnSuffix}";
+                }
+                else if (boss.ThornsTimer > 0f)
+                {
+                    _bossMechBg.color = new Color(0.10f, 0.34f, 0.46f, 0.95f);
+                    _txtBossMech.color = ArtLib.Hex("B8F4FF");
+                    _txtBossMech.text = $"寒霜荆棘 {boss.ThornsTimer:0.0}s · 反伤压制{burnSuffix}";
+                }
+                else if (boss.Phase2Triggered)
+                {
+                    _bossMechBg.color = new Color(0.58f, 0.16f, 0.08f, 0.95f);
+                    _txtBossMech.color = ArtLib.Hex("FFE288");
+                    _txtBossMech.text = $"★ 焚天二阶段 · 攻速狂暴{burnSuffix}";
+                }
+                else
+                {
+                    BattleSim.GetBossArchetypeInfo(_sim.StageIndex, out _, out _, out string mTag, out _, out int cSpec);
+                    _bossMechBg.color = new Color(0.18f, 0.13f, 0.10f, 0.90f);
+                    _txtBossMech.color = ArtLib.Hex("FFE7B5");
+                    _txtBossMech.text = $"{mTag} · 推荐{SkillAndTalentConfig.SpecNames[cSpec]}{burnSuffix}";
+                }
+            }
+        }
+
+        public void RefreshAll(bool force)
+        {
+            _txtHeroLv.text = $"Lv.{_sim.HeroLevel}";
+            _txtExpLv.text = _sim.HeroLevel.ToString();
+            _expFill.fillAmount = _sim.HeroExpNeed > 0 ? Mathf.Clamp01((float)_sim.HeroExp / _sim.HeroExpNeed) : 0f;
+            _txtExpVal.text = $"{_sim.HeroExp}/{_sim.HeroExpNeed}";
+            _txtGold.text = FormatHudNum(_sim.Gold);
+            _txtDust.text = FormatHudNum(_sim.ArcaneDust);
+            int topSoul = _session != null ? _session.GetCurrency(CurrencyType.SoulStone) : 0;
+            if (_txtTopSoul != null) _txtTopSoul.text = FormatHudNum(topSoul);
+
+            if (_session != null && _txtHeroTitle != null)
+                _txtHeroTitle.text = _session.CurrentRealm.Name.Replace("·", "");
+
+            _txtStageName.text = EnemyCatalog.FormatStageBadge(_sim.StageIndex);
+
+            for (int i = 0; i < _waveDots.Length; i++)
+                _waveDots[i].color = i < _sim.WaveInStage ? ArtLib.Hex("FFAA24") : ArtLib.Hex("594E43");
+            bool canBossNow = _session != null ? _session.CanChallengeCurrentStageBoss(out _) : _sim.BossReady;
+            _waveBossRing.color = canBossNow ? ArtLib.Hex("FF3B30") : ArtLib.Hex("965848");
+            int pct = Mathf.Min(100, Mathf.RoundToInt((float)_sim.WaveInStage / BattleSim.WavesPerStage * 100f));
+            if (_bossPctBg != null)
+            {
+                _bossPctBg.sprite = UiTokens.UiSprite(canBossNow ? "ui_btn_crimson" : "ui_bar_frame");
+                _bossPctBg.color = canBossNow ? Color.white : new Color(0.18f, 0.12f, 0.09f, 0.94f);
+            }
+            if (_txtBossPct != null)
+            {
+                _txtBossPct.text = canBossNow ? "挑战妖王" : (_sim.BossReady ? "待完主线" : $"{pct}%");
+                _txtBossPct.color = canBossNow ? ArtLib.Hex("FFE97A") : ArtLib.Hex("FFE69C");
+            }
+
+            if (_txtPauseBtn != null && _imgPauseBg != null)
+            {
+                bool paused = _sim.IsPaused;
+                _txtPauseBtn.text = paused ? "继 续" : "暂 停";
+                _imgPauseBg.sprite = UiTokens.UiSprite(paused ? "ui_btn_gold" : "ui_btn_stone");
+                _txtPauseBtn.color = paused ? UiTokens.TextDark : Color.white;
+                var pOut = _txtPauseBtn.GetComponent<Outline>();
+                if (pOut != null) pOut.enabled = !paused;
+            }
+
+            bool has2xPriv = _session == null || _session.HasSpeed2xPrivilege;
+            bool is2x = has2xPriv && _sim.SpeedScale > 1.5f;
+            _txtSpeedBtn.text = is2x ? "×2 速" : (has2xPriv ? "×1 速" : "▶ ×2 速");
+            _imgSpeedBg.sprite = UiTokens.UiSprite(is2x ? "ui_btn_gold" : "ui_btn_jade");
+            _txtSpeedBtn.color = is2x ? UiTokens.TextDark : Color.white;
+            var spdOut = _txtSpeedBtn.GetComponent<Outline>();
+            if (spdOut != null) spdOut.enabled = !is2x;
+
+            if (_txtPresetBtn != null && _session != null)
+            {
+                int si = Mathf.Clamp(_session.Profile.ActiveSpecIndex, 0, 2);
+                _txtPresetBtn.text = $"{SkillAndTalentConfig.SpecNames[si]}流派";
+                if (_imgPresetBg != null)
+                {
+                    _imgPresetBg.sprite = UiTokens.UiSprite(si == 0 ? "ui_btn_crimson" : (si == 1 ? "ui_btn_jade" : "ui_btn_gold"));
+                    _imgPresetBg.color = Color.white;
+                }
+                _txtPresetBtn.color = si == 2 ? UiTokens.TextDark : ArtLib.Hex("FFF6DC");
+                var preOut = _txtPresetBtn.GetComponent<Outline>();
+                if (preOut != null) preOut.enabled = si != 2;
+            }
+
+            // 刷新 12 格宣纸装备面板（空槽露剪影 / 已装显水彩品阶晕光 + 焦墨外框 + 净角等级字）
+            for (int i = 0; i < 12; i++)
+            {
+                var eq = _sim.Equipped[i];
+                if (eq == null)
+                {
+                    _slotEmptyBgs[i].enabled = true;
+                    _slotSils[i].enabled = true;
+                    _slotEquipBgs[i].enabled = false;
+                    _slotFrames[i].enabled = false;
+                    _slotIcons[i].enabled = false;
+                    _slotLvs[i].text = "";
+                    _slotEnhs[i].text = "";
+                }
+                else
+                {
+                    int rIdx = Mathf.Clamp((int)eq.Rarity, 0, UiTokens.RaritySlotColors.Length - 1);
+                    _slotEmptyBgs[i].enabled = false;
+                    _slotSils[i].enabled = false;
+                    _slotEquipBgs[i].enabled = true;
+                    _slotEquipBgs[i].raycastTarget = true;
+                    _slotEquipBgs[i].color = UiTokens.RaritySlotColors[rIdx];
+                    _slotFrames[i].enabled = true;
+
+                    var sp = ArtLib.Load(eq.ArtKey);
+                    _slotIcons[i].sprite = sp;
+                    _slotIcons[i].enabled = sp != null;
+                    _slotLvs[i].text = $"{eq.Level}级";
+                    int enh = _session != null ? _session.Profile.SlotEnhanceLevels[i] : 0;
+                    _slotEnhs[i].text = enh > 0 ? $"+{enh}" : "";
+                }
+            }
+
+            // 中央【魂晶】能量核心储量铭牌（纯被动战斗燃料指示器，绝不诱导点击抽装）& 右下角【世界之树】清晰标识「树 Lv.X」
+            int soul = _session != null ? _session.GetCurrency(CurrencyType.SoulStone) : 0;
+            if (_txtSoulCount != null)
+            {
+                _txtSoulCount.text = $"魂晶 {FormatHudNum(soul)}";
+                _txtSoulCount.color = soul > 0 ? ArtLib.Hex("FFE99A") : ArtLib.Hex("D8CEB8");
+            }
+            if (_soulPillBg != null)
+                _soulPillBg.color = soul > 0 ? new Color(0.28f, 0.20f, 0.13f, 0.96f) : new Color(0.18f, 0.14f, 0.11f, 0.92f);
+            if (_soulCountOutline != null)
+                _soulCountOutline.enabled = true;
+            if (_txtTreeLvBadge != null) _txtTreeLvBadge.text = $"树 Lv.{_sim.ForgeLevel}";
+
+            if (_session != null)
+            {
+                var q = _session.CurrentQuest;
+                if (q != null)
+                {
+                    int prog = _session.GetCurrentQuestProgress();
+                    bool ready = _session.CanClaimCurrentQuest();
+                    _txtQuestTitle.text = q.Title;
+                    if (ready)
+                    {
+                        _txtQuestProg.text = "★ 已达成 · 点击领奖";
+                        _txtQuestProg.color = ArtLib.Hex("12682F");
+                    }
+                    else
+                    {
+                        string suffix = "";
+                        if (q.GoalType == QuestGoalType.ClearStage && _session.CanChallengeCurrentStageBoss(out _))
+                            suffix = " · 挑妖王";
+                        else if (GameSession.GetQuestTargetRoute(q, out int reqF, out _, out _)
+                            && (reqF < 0 || _session.IsFeatureUnlocked((FeatureId)reqF)))
+                            suffix = " · 前往";
+                        _txtQuestProg.text = $"({prog}/{q.TargetValue}){suffix}";
+                        _txtQuestProg.color = ArtLib.Hex("A82B24");
+                    }
+                    _questRewardIcon.sprite = UiTokens.UiSprite(UiTokens.CurrencyIconKey(q.RewardCurrency));
+                    _txtQuestRewardAmt.text = q.RewardAmount.ToString();
+                    _questBarBg.sprite = UiTokens.UiSprite(ready ? "ui_quest_ribbon_ready" : "ui_quest_ribbon");
+                    if (_questFocusRim != null)
+                        _questFocusRim.color = ready ? ArtLib.Hex("FFD84A") : new Color(0.58f, 0.44f, 0.24f, 0.72f);
+                    if (_questRedDot != null) _questRedDot.gameObject.SetActive(ready);
+                }
+                else
+                {
+                    _txtQuestTitle.text = "主线阶段圆满 · 冲击高阶妖王";
+                    _txtQuestProg.text = "已全部完成";
+                    _txtQuestProg.color = ArtLib.Hex("5B4B39");
+                    _txtQuestRewardAmt.text = "✓";
+                    _questBarBg.sprite = UiTokens.UiSprite("ui_quest_ribbon");
+                    if (_questFocusRim != null) _questFocusRim.color = new Color(0.58f, 0.44f, 0.24f, 0.72f);
+                    if (_questRedDot != null) _questRedDot.gameObject.SetActive(false);
+                }
+
+                if (_txtRealmBadge != null)
+                {
+                    string rn = _session.CurrentRealm.Name;
+                    int dot = rn.IndexOf('·');
+                    _txtRealmBadge.text = dot > 0 ? rn.Substring(0, dot) : rn;
+                }
+
+                var rd = _session.RedDots;
+                bool uArena = _session.IsFeatureUnlocked(FeatureId.Arena);
+                bool uRealm = _session.IsFeatureUnlocked(FeatureId.Realm);
+                bool uTree = _session.IsFeatureUnlocked(FeatureId.Furnace);
+                bool uAuto = _session.IsFeatureUnlocked(FeatureId.AutoBattle);
+                Color lockTint = new Color(0.62f, 0.58f, 0.52f, 0.86f);
+
+                if (_arenaCrest != null) _arenaCrest.color = uArena ? Color.white : lockTint;
+                if (_realmCrest != null) _realmCrest.color = uRealm ? Color.white : lockTint;
+                if (_treeCrest != null) _treeCrest.color = uTree ? Color.white : lockTint;
+                if (_autoWheelIcon != null) _autoWheelIcon.color = Color.white;
+                if (_arenaLock != null) _arenaLock.SetActive(!uArena);
+                if (_realmLock != null) _realmLock.SetActive(!uRealm);
+                if (_treeLock != null) _treeLock.SetActive(!uTree);
+                if (_autoLock != null) _autoLock.SetActive(false);
+
+                // 右侧 3 枚纹章采用单焦点红点克制（优先级：世界之树 > 境界渡劫 > 演武场），杜绝三红点齐亮分散视线！
+                bool treeReady = uTree && rd.WorldTree;
+                bool realmReady = uRealm && rd.Realm;
+                bool arenaReady = uArena && rd.Arena;
+                if (_treeBadgeDot != null) _treeBadgeDot.gameObject.SetActive(treeReady);
+                if (_realmBadgeDot != null) _realmBadgeDot.gameObject.SetActive(!treeReady && realmReady);
+                if (_arenaBadgeDot != null) _arenaBadgeDot.gameObject.SetActive(!treeReady && !realmReady && arenaReady);
+
+                if (_soulNavDot != null) _soulNavDot.gameObject.SetActive(false);
+                if (_autoWheelDot != null) _autoWheelDot.gameObject.SetActive(rd.AutoBattle);
+
+                DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Guild, DrawerKind.Shop };
+                FeatureId[] navFeats = { FeatureId.SectHall, FeatureId.SpiritCabinet, FeatureId.MartialHall, FeatureId.Dungeon, FeatureId.Guild, FeatureId.Shop };
+                bool[] navFlags = { rd.SectHall, rd.SpiritCabinet, rd.MartialHall, rd.Dungeon, rd.Guild, rd.Shop };
+                bool anyDrawerOpen = _router != null && _router.CurrentDrawer != DrawerKind.None;
+
+                // 底部 6 导航采用 Top-2 焦点红点配额（优先突出战力提升核心：武学 > 剑灵 > 秘境 > 坊市 > 宗门 > 仙盟），彻底消灭满屏红点噪声！
+                int[] priorityOrder = { 2, 1, 3, 5, 0, 4 };
+                bool[] showDot = new bool[6];
+                int dotBudget = anyDrawerOpen ? 0 : 2;
+                for (int p = 0; p < priorityOrder.Length && dotBudget > 0; p++)
+                {
+                    int idx = priorityOrder[p];
+                    if (_session.IsFeatureUnlocked(navFeats[idx]) && navFlags[idx])
+                    {
+                        showDot[idx] = true;
+                        dotBudget--;
+                    }
+                }
+
+                for (int i = 0; i < 6; i++)
+                {
+                    bool unlocked = _session.IsFeatureUnlocked(navFeats[i]);
+                    if (_navLocks[i] != null) _navLocks[i].SetActive(!unlocked);
+                    if (_navIcons[i] != null) _navIcons[i].color = unlocked ? Color.white : lockTint;
+                    if (_navTileBgs[i] != null)
+                        _navTileBgs[i].color = unlocked ? new Color(0.30f, 0.22f, 0.15f, 0.84f) : new Color(0.18f, 0.14f, 0.10f, 0.56f);
+                    if (_navDots[i] != null) _navDots[i].gameObject.SetActive(showDot[i]);
+                }
+            }
+
+            RefreshGmQuickButton();
+            if (force) RefreshLootModal();
+        }
+
+        static string FormatHudNum(int n)
+        {
+            if (n >= 100000) return $"{n / 10000f:0.0}万";
+            return n.ToString();
+        }
+
+        static string CurrencyShortName(CurrencyType c)
+        {
+            switch (c)
+            {
+                case CurrencyType.Gold: return "铜钱";
+                case CurrencyType.ArcaneDust: return "红晶";
+                case CurrencyType.SoulStone: return "魂晶";
+                case CurrencyType.Jade: return "灵玉";
+                case CurrencyType.TalentScroll: return "心法残卷";
+                case CurrencyType.EnhanceStone: return "强化石";
+                case CurrencyType.SpeedupTicket: return "加速符";
+                default: return "秘境令";
+            }
+        }
+
+        static string FormatAffixLine(EquipItem it)
+        {
+            if (it == null) return "";
+            string s = "";
+            if (it.CritRate > 0.001f) s += $"暴击+{(it.CritRate * 100f):0.#}%  ";
+            if (it.Lifesteal > 0.001f) s += $"吸血+{(it.Lifesteal * 100f):0.#}%  ";
+            if (it.AttackSpeed > 0.001f) s += $"攻速+{(it.AttackSpeed * 100f):0.#}%  ";
+            if (it.Affixes != null && it.Affixes.Count > 0)
+            {
+                for (int i = 0; i < it.Affixes.Count && i < 2; i++)
+                {
+                    var af = it.Affixes[i];
+                    string an = af.Type switch
+                    {
+                        AffixType.CritRate => "暴击",
+                        AffixType.CritDamage => "暴伤",
+                        AffixType.Lifesteal => "吸血",
+                        AffixType.AttackSpeed => "攻速",
+                        AffixType.SkillDamage => "技伤",
+                        _ => "妖王伤"
+                    };
+                    s += $"{an}+{(af.Value * 100f):0.#}% ";
+                }
+            }
+            if (it.SetId != EquipSetId.None)
+            {
+                string setName = it.SetId == EquipSetId.CanglanWind ? "沧澜风套" : (it.SetId == EquipSetId.ChiyanBurst ? "赤焰爆套" : "玄甲反套");
+                s += $"\n套装：[{setName}]";
+            }
+            return s.Trim();
+        }
+
+    }
+}

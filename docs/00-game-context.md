@@ -5,8 +5,8 @@
 ## 1. Identity（项目身份）
 
 - **正式名称**：《刷宝大侠》（英文/工程目录：`code_4`，全线唯一标识 `gameKey = mohuo`）
-- **当前阶段**：🟢 **品质绿灯已点亮** · 全系统商业化上线达标版（`v1.0.21` 完成循序渐进零跳步主线与无尽递进任务链 + 全 10 大系统联动重构：① **严格 `+1` 零跳步主线与无尽递进生成器**：将原 20 条跳级跳关主线重构为 44 条 8 章启蒙主线 + `MetaConfig.GetQuestDef(questIndex)` 确定性 5 步循环无尽任务链，彻底根治世界之树跳 5 级（严格 `2→3→4→5→6→…→20`）、关底首领跳第 4/6/7 关（严格 `1→2→3→4→5→6→7→8→9→…`）与境界跳第 2 境（严格 `1→2→3→…→23`）三大断层，永不断档；② **全 10 大系统「解锁→实操→一键直达」闭环**：新增 12 种系统联动目标与 6 项单调合档累计计数器（含老存档无损兜底），10 大系统四处解锁口径 100% 唯一真源对齐（世界之树/武学殿/境界/自动/坊市/秘境/剑灵阁/宗门/演武场/仙盟），统一由 `GameSession.GetQuestTargetRoute` 驱动主线任务条「一键前往」与各殿堂精准子页签落位，且第 3 关起解除倒计时强锁首领避免卡关；③ 同步沉淀至 `game-skills` v2.1.60）
-- **发布绿灯状态（Release Greenlight）**：🟢 **已绿灯（`docs/release-greenlight.json`，`approvedVersion = 1.0.21`，112/112 EditMode 单测全绿 / 5/5 主数值消融门禁 GREEN / 98 屏 v2.5 双分审美均分 100.0 最低 100.0 0 P0 0 P1 / 11/11 统一底座严审全绿）——后续每次 Feature/数值/美术/音效/Bugfix 迭代默认自动走 `release_wx.mjs` 导出微信 + CDN + 上传体验版 + 自动同步推送 Git 远端工作流**
+- **当前阶段**：🟢 **品质绿灯已点亮** · 全系统商业化上线达标版（`v1.0.22` 完成全工程系统解耦、原子级跨系统联动与 180 天长线可扩展框架升级，详见 `docs/11-系统解耦与长线可扩展架构规范.md`：① **声明式单一真源注册表**：落地 `FeatureRegistry`（全 10 大系统解锁条件/首开钩子/红点/HUD 短锁标/远程热熔断唯一真源，HUD 硬编码锁标归零）与 `QuestGoalRegistry`（22 种任务进度与一键直达路由单一注册表）；② **零 GC 可插拔属性管线**：将 `StatAggregator` 重构为 10 个独立 `IStatContributor` + `RegisterCustomContributor` 零侵入扩展口 + `EvaluatePowerBreakdown` 实时战力构成消融表；③ **原子级跨系统联动与事件总线**：新增 `CommitMutation(MutationFlags)` 重入提交管道（散落 `RedDots` 重算降 90%、`RecalcStats` 降 71%）与 `SessionEventBus`（`GameApp` 埋点改为实时订阅零漏报）；④ **长线存档与热点大类解耦**：落地 `SaveData v4` + `SaveMigrator` + `JsonUtility` 友好扩展包（自动云端单调合档）+ 模块化 `DailyResetService` + `LiveOps` 远程功能熔断，并将 `GameSession`（2,157→395 行，7 个 partial）与 `BattleHudView`（2,801→436 行，4 个 partial）按域拆分；同步沉淀至 `game-skills` v2.1.62）
+- **发布绿灯状态（Release Greenlight）**：🟢 **已绿灯（`docs/release-greenlight.json`，`approvedVersion = 1.0.22`，117/117 EditMode 单测全绿 / 5/5 主数值消融门禁 GREEN / 98 屏 v2.5 双分审美均分 100.0 最低 100.0 0 P0 0 P1 / 11/11 统一底座严审全绿）——后续每次 Feature/数值/美术/音效/Bugfix 迭代默认自动走 `release_wx.mjs` 导出微信 + CDN + 上传体验版 + 自动同步推送 Git 远端工作流**
 - **引擎栈**：团结引擎 `2022.3.62t16`（纯 C# `Sim` 仿真层 + `Game` 渲染与 UI 层 + `Platform` 发行/云同步/活服热更层）
 - **目标平台**：微信小游戏首发（同步预留抖音小游戏 & TapTap Android 适配）
 - **云端基础设施**：
@@ -50,6 +50,6 @@
 
 ## 5. Active Priorities（当前研运发唯一最高优先级）
 
-- **研发侧**：已完成 `v1.0.21` 循序渐进零跳步主线与无尽递进任务链及全 10 大系统联动升级（详见 `QuestContinuityTests` 200 步不变量校验），并通过 **112/112 EditMode 单测** + **98/98 双分辨率 TDD 审美门禁（100.0/100 · 0 P0 / 0 P1 / 0 P2 / 0 consoleErr）** + **11/11 统一底座严审**，同步自动完成 `v1.0.21` 微信导出、CDN 增量同步与体验版上传。
+- **研发侧**：已完成 `v1.0.22` 全系统解耦与长线可扩展架构升级（详见 `docs/11-系统解耦与长线可扩展架构规范.md` 与 `ArchitectureFrameworkTests` 5 项架构防火墙），并通过 **117/117 EditMode 单测** + **98/98 双分辨率 TDD 审美门禁（100.0/100 · 0 P0 / 0 P1 / 0 P2 / 0 consoleErr）** + **11/11 统一底座严审**，同步自动完成 `v1.0.22` 微信导出、CDN 增量同步与体验版上传。
 - **运营侧**：已在 `mohuo-api/liveops/config` 上线首周「双倍魂晶」限时活动与 1 分钟回滚快照；待体验版进量后在 `game-analysis` 跟踪 5 大软测漏斗与 D1/D7 留存。
 - **发行侧**：推进 `wx4a84339b407db603` 小游戏前置备案与提审；备案过审拿到正式激励视频 `adunit-*` 后，通过 `mohuo_liveopsConfig` 免发包远程启用广告位并启动买量素材制作。

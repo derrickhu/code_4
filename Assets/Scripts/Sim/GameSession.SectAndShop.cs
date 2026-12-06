@@ -1,0 +1,405 @@
+using System;
+
+namespace ShadowForge.Sim
+{
+    /// <summary>
+    /// 宗门签到、离线聚灵、激励特权/自动减负、首次迎新引导、成就/7日与每日坊市领域（GameSession.SectAndShop）。
+    /// </summary>
+    public sealed partial class GameSession
+    {
+        // ==================== 宗门签到与离线聚灵 ====================
+
+        public bool TryClaimDailySignIn()
+        {
+            if (Profile.SignedInToday) return false;
+            int idx = Profile.SignInDaysClaimed % MetaConfig.SignInRewards.Length;
+            var r = MetaConfig.SignInRewards[idx];
+            AddCurrency(r.Cur, r.Amount);
+            Profile.SignedInToday = true;
+            Profile.SignInDaysClaimed++;
+            EmitMeta(MetaEventType.SignInClaimed, Profile.SignInDaysClaimed, r.Amount, r.Label);
+            CommitMutation(MutationPresets.MetaProgress);
+            return true;
+        }
+
+        public bool ClaimOfflineReward(bool doubleByAd)
+        {
+            if (PendingOfflineReward == null || !PendingOfflineReward.HasReward) return false;
+            float mult = (doubleByAd ? 2f : 1f) * Math.Clamp(LiveOpsOfflineMult, 0.5f, 3.0f);
+            int gold = Math.Max(1, (int)Math.Round(PendingOfflineReward.Gold * mult));
+            int dust = Math.Max(1, (int)Math.Round(PendingOfflineReward.ArcaneDust * mult));
+            int soul = Math.Max(1, (int)Math.Round(PendingOfflineReward.SoulStone * mult));
+            int exp = Math.Max(1, (int)Math.Round(PendingOfflineReward.HeroExp * mult));
+            AddCurrency(CurrencyType.Gold, gold);
+            AddCurrency(CurrencyType.ArcaneDust, dust);
+            AddCurrency(CurrencyType.SoulStone, soul);
+            Battle.GrantBonusExp(exp);
+
+            EmitMeta(MetaEventType.OfflineClaimed, gold, dust);
+            PendingOfflineReward = null;
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
+            return true;
+        }
+
+        // ==================== 全 IAA 特权、战斗倍速与自动挂机减负 ====================
+
+        public void RecordAdWatched(string sceneId)
+        {
+            Profile.TotalAdWatches++;
+            if (sceneId == "auto_privilege")
+                Profile.SpeedPrivilegeUntilUtcSec = Math.Max(Clock.UtcNowSeconds, Profile.SpeedPrivilegeUntilUtcSec) + 1800;
+            EmitMeta(MetaEventType.AdPrivilegeGained, Profile.TotalAdWatches, 0, sceneId);
+            SaveDirty = true;
+        }
+
+        public bool HasSpeed2xPrivilege => Profile.TotalAdWatches >= 3 || Clock.UtcNowSeconds < Profile.SpeedPrivilegeUntilUtcSec;
+
+        public long GetSpeed2xPrivilegeLeftSec()
+        {
+            if (Profile.TotalAdWatches >= 3) return -1;
+            return Math.Max(0, Profile.SpeedPrivilegeUntilUtcSec - Clock.UtcNowSeconds);
+        }
+
+        public bool TryToggleBattleSpeed2x(out bool needsPrivilege)
+        {
+            needsPrivilege = false;
+            if (Profile.AutoSettings.SpeedScale >= 1.5f)
+            {
+                ApplyAutoSettings(s => s.SpeedScale = 1.0f);
+                return true;
+            }
+            if (!HasSpeed2xPrivilege)
+            {
+                needsPrivilege = true;
+                return false;
+            }
+            ApplyAutoSettings(s => s.SpeedScale = 2.0f);
+            return true;
+        }
+
+        public bool IsAutoModuleUnlocked(AutoModuleId id, out string unlockHint)
+        {
+            bool inspectAll = _allSkillsUnlockedForInspect;
+            switch (id)
+            {
+                case AutoModuleId.AutoSalvageWorse:
+                    unlockHint = "开局已解锁";
+                    return true;
+                case AutoModuleId.AutoClaimQuest:
+                    unlockHint = "通关第 2 关解锁";
+                    return inspectAll || Profile.HighestStageCleared >= 2;
+                case AutoModuleId.AutoSoulBoost:
+                    unlockHint = "3关 / 树4级解锁";
+                    return inspectAll || Profile.HighestStageCleared >= 3 || Profile.ForgeLevel >= 4;
+                case AutoModuleId.AutoEquipBetter:
+                    unlockHint = "4关 / 树5级解锁";
+                    return inspectAll || Profile.HighestStageCleared >= 4 || Profile.ForgeLevel >= 5;
+                case AutoModuleId.AutoChallengeBoss:
+                    unlockHint = "5关 / 树6级解锁";
+                    return inspectAll || Profile.HighestStageCleared >= 5 || Profile.ForgeLevel >= 6;
+                default:
+                    unlockHint = "";
+                    return false;
+            }
+        }
+
+        public int GetUnlockedAutoModuleCount()
+        {
+            int c = 0;
+            for (int i = 0; i <= (int)AutoModuleId.AutoChallengeBoss; i++)
+                if (IsAutoModuleUnlocked((AutoModuleId)i, out _)) c++;
+            return c;
+        }
+
+        public int GetEnabledAutoModuleCount()
+        {
+            var a = Profile.AutoSettings;
+            int c = 0;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoSalvageWorse, out _) && a.AutoSalvageWorse) c++;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoEquipBetter, out _) && a.AutoEquipBetter) c++;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoClaimQuest, out _) && a.AutoClaimQuest) c++;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out _) && a.AutoCraftFurnace) c++;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoChallengeBoss, out _) && a.AutoChallengeBoss) c++;
+            return c;
+        }
+
+        public bool HasAnyUnenabledUnlockedAutoModule()
+        {
+            int unlocked = GetUnlockedAutoModuleCount();
+            if (unlocked <= _lastVisitedAutoUnlockCount) return false;
+            var a = Profile.AutoSettings;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoEquipBetter, out _) && !a.AutoEquipBetter) return true;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoClaimQuest, out _) && !a.AutoClaimQuest) return true;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out _) && !a.AutoCraftFurnace) return true;
+            if (IsAutoModuleUnlocked(AutoModuleId.AutoChallengeBoss, out _) && !a.AutoChallengeBoss) return true;
+            return false;
+        }
+
+        public void MarkAutoSettingsVisited()
+        {
+            _lastVisitedAutoUnlockCount = Math.Max(_lastVisitedAutoUnlockCount, GetUnlockedAutoModuleCount());
+            CommitMutation(MutationFlags.RedDots);
+        }
+
+        public void EnableAllUnlockedAutoModules()
+        {
+            ApplyAutoSettings(s =>
+            {
+                s.AutoCastSkills = true;
+                if (IsAutoModuleUnlocked(AutoModuleId.AutoSalvageWorse, out _)) s.AutoSalvageWorse = true;
+                if (IsAutoModuleUnlocked(AutoModuleId.AutoEquipBetter, out _)) s.AutoEquipBetter = true;
+                if (IsAutoModuleUnlocked(AutoModuleId.AutoClaimQuest, out _)) s.AutoClaimQuest = true;
+                if (IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out _))
+                {
+                    s.AutoCraftFurnace = true;
+                    if (s.SoulCrystalMultiplier < 2) s.SoulCrystalMultiplier = 2;
+                }
+                if (IsAutoModuleUnlocked(AutoModuleId.AutoChallengeBoss, out _)) s.AutoChallengeBoss = true;
+            });
+            MarkAutoSettingsVisited();
+        }
+
+        public bool IsBattlePaused => Battle.IsPaused;
+
+        public void SetBattlePaused(bool paused) => Battle.IsPaused = paused;
+
+        public bool ToggleBattlePaused()
+        {
+            Battle.IsPaused = !Battle.IsPaused;
+            return Battle.IsPaused;
+        }
+
+        public void ApplyAutoSettings(Action<AutoBattleSettings> mutate)
+        {
+            bool prevSoulBoost = Profile.AutoSettings.AutoCraftFurnace;
+            mutate?.Invoke(Profile.AutoSettings);
+            if (!prevSoulBoost && Profile.AutoSettings.AutoCraftFurnace && Profile.AutoSettings.SoulCrystalMultiplier < 2)
+                Profile.AutoSettings.SoulCrystalMultiplier = 2;
+            CommitMutation(MutationFlags.AutoSettings | MutationFlags.Save | MutationFlags.RedDots);
+        }
+
+        void ApplyAutoSettingsToBattle()
+        {
+            var a = Profile.AutoSettings;
+            float clampedSpd = HasSpeed2xPrivilege ? Math.Clamp(a.SpeedScale, 1f, 3f) : 1.0f;
+            a.SpeedScale = clampedSpd;
+            Battle.SpeedScale = clampedSpd;
+            Battle.AutoCastSkills = a.AutoCastSkills;
+            a.AutoChallengeBoss = IsAutoModuleUnlocked(AutoModuleId.AutoChallengeBoss, out _) && a.AutoChallengeBoss;
+            a.AutoEquipBetter = IsAutoModuleUnlocked(AutoModuleId.AutoEquipBetter, out _) && a.AutoEquipBetter;
+            a.AutoSalvageWorse = IsAutoModuleUnlocked(AutoModuleId.AutoSalvageWorse, out _) && a.AutoSalvageWorse;
+            a.AutoClaimQuest = IsAutoModuleUnlocked(AutoModuleId.AutoClaimQuest, out _) && a.AutoClaimQuest;
+            a.AutoCraftFurnace = IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out _) && a.AutoCraftFurnace;
+            Battle.AutoChallengeBoss = a.AutoChallengeBoss;
+            Battle.AutoEquipBetter = a.AutoEquipBetter;
+            Battle.AutoSalvageWorse = a.AutoSalvageWorse;
+            Battle.MinKeepRarity = Math.Clamp(a.MinKeepRarity, 0, 6);
+            Battle.SoulDropMultiplier = a.AutoCraftFurnace ? Math.Clamp(a.SoulCrystalMultiplier, 1, 5) : 1;
+        }
+
+        // ==================== 首次进入自然迎新气泡与按需详情 ====================
+
+        public bool HasSeenGuide(GuideTopic topic)
+            => (Profile.SeenGuidesMask & (1 << (int)topic)) != 0;
+
+        public void MarkGuideSeen(GuideTopic topic)
+        {
+            int bit = 1 << (int)topic;
+            if ((Profile.SeenGuidesMask & bit) != 0) return;
+            Profile.SeenGuidesMask |= bit;
+            SaveDirty = true;
+        }
+
+        public static void GetGuideOnboardingInfo(
+            GuideTopic topic, out string headline, out string pitch, out string actionTip, out string exploreDetail)
+        {
+            switch (topic)
+            {
+                case GuideTopic.WorldTree:
+                    headline = "世界之树";
+                    pitch = "消耗红晶升阶，直接抬升神装爆率。";
+                    actionTip = "点【开始升阶】提升掉率";
+                    exploreDetail = "· 红晶来源：分解多余装备、灵尘矿脉。\n· 升阶耗时：可用加速符（-15分）或视频（-30分）缩短。\n· 保底：2 级起 10 抽必紫，4 级起 28 抽必橙。";
+                    break;
+                case GuideTopic.AutoSettings:
+                    headline = "自动战斗";
+                    pitch = "随推关逐步解锁自动托管与 2× 倍速。";
+                    actionTip = "按需开关自动技能与挂机选项";
+                    exploreDetail = "· 已解锁技能均按各自冷却自动轮放。\n· 关闭自动放技后可手动把握破盾时机。\n· 累计观影 3 次永久激活 2.0× 倍速。";
+                    break;
+                case GuideTopic.MartialTalent:
+                    headline = "武学心法";
+                    pitch = "三系心法随时切换，克制不同妖王。";
+                    actionTip = "点亮节点加属性，按首领切流派";
+                    exploreDetail = "· 狂刃：暴击叠印记，专破护盾。\n· 墨风：墨焰真伤，穿透玄铁金身。\n· 霸体：自动护盾反震，克四连妖王。";
+                    break;
+                case GuideTopic.MartialRunes:
+                    headline = "技能符文";
+                    pitch = "每技 3 枚符文随换，改变冷却与特效。";
+                    actionTip = "点符文即切换，点右侧升阶";
+                    exploreDetail = "· 5 大主动技随等级与关卡逐步解锁。\n· 残卷升技能等级，碎片升符文等级。\n· 符文切换无消耗，随时调整。";
+                    break;
+                case GuideTopic.MartialEngraving:
+                    headline = "符文刻印";
+                    pitch = "抽取符文结晶，永久加攻血技伤。";
+                    actionTip = "每日享 2 次免费刻印";
+                    exploreDetail = "· 每日重置 2 次免费刻印。\n· 每 10 抽必出传奇结晶，碎片用于升符文。";
+                    break;
+                case GuideTopic.MartialBlessing:
+                    headline = "经脉赐福";
+                    pitch = "自由分配升级与渡劫所获属性点。";
+                    actionTip = "点【一键加点】或手动微调";
+                    exploreDetail = "· 每次升级 +3 点，每次渡劫 +5 点。\n· 支持随时全额重置，按流派自由配点。";
+                    break;
+                case GuideTopic.MartialEnhance:
+                    headline = "槽位强化";
+                    pitch = "强化装备槽位，换新装 100% 继承。";
+                    actionTip = "点【一键强化】均衡升级";
+                    exploreDetail = "· 强化绑定槽位，换装无损继承。\n· 10 级起需精铁（妖王悬赏产出）。\n· 12 槽每齐升 10 级触发全身共鸣。";
+                    break;
+                case GuideTopic.Spirit:
+                    headline = "剑灵阁";
+                    pitch = "双剑灵随行助战，图鉴常驻 30% 属性。";
+                    actionTip = "安排主战与护法双灵出战";
+                    exploreDetail = "· 最多上阵 1 主战 + 1 护法，战斗自动助战。\n· 重复获得化为 10 枚升星碎片。";
+                    break;
+                case GuideTopic.Dungeon:
+                    headline = "妖窟秘境";
+                    pitch = "矿脉刷铜钱红晶，悬赏刷精铁，剑塔刷残卷。";
+                    actionTip = "优先扫荡有剩余次数的秘境";
+                    exploreDetail = "· 灵尘矿脉：24 秒测伤，产红晶与铜钱。\n· 妖王悬赏：必掉高阶强化精铁。\n· 无尽剑塔：不限次数，破层领残卷灵玉。";
+                    break;
+                case GuideTopic.Cavern:
+                    headline = "灵脉洞穴";
+                    pitch = "掘原晶、磨满 40 点，入阵永久加战。";
+                    actionTip = "先探矿掘晶，再打磨入阵";
+                    exploreDetail = "· 探矿与打磨等级越高，灵晶品阶越高。\n· 5 座灵阵自动取最高灵晶共鸣。";
+                    break;
+                case GuideTopic.Sect:
+                    headline = "宗门山门";
+                    pitch = "五座仙殿汇集签到、成就、七日礼与图鉴。";
+                    actionTip = "聚灵宝殿每日签到领俸禄";
+                    exploreDetail = "· 神兵图鉴：首次穿新阶装备自动点亮 +1.5% 全属性。\n· 离线聚灵：按当前关卡累计铜钱、红晶、魂晶。";
+                    break;
+                case GuideTopic.Shop:
+                    headline = "江湖坊市";
+                    pitch = "每日俸禄、推关豪礼、铜钱坊与侠客特权。";
+                    actionTip = "每日先领免费江湖俸禄";
+                    exploreDetail = "· 铜钱坊每日以铜钱/灵玉换残卷、精铁、魂晶。\n· 累计观影可永久解锁 2× 倍速等侠客特权。";
+                    break;
+                case GuideTopic.Guild:
+                    headline = "仙盟";
+                    pitch = "捐献攒盟贡，研习四系科技与讨伐魔尊。";
+                    actionTip = "每日香火捐献并研习科技";
+                    exploreDetail = "· 仙盟科技永久加攻击、气血、暴击与爆率。\n· 每日 2 次讨伐魔尊得魂晶、盟贡与红晶。";
+                    break;
+                case GuideTopic.Arena:
+                    headline = "演武场";
+                    pitch = "切磋冲段赢荣誉，宝阁兑换稀缺养成材。";
+                    actionTip = "挑绿色战力对手稳拿首胜";
+                    exploreDetail = "· 每日 5 次切磋，胜负皆得荣誉。\n· 荣誉宝阁每日刷新魂晶、残卷与唤灵符。";
+                    break;
+                default:
+                    headline = "境界渡劫";
+                    pitch = "破境全属性倍率跃升，另赠 +5 赐福点。";
+                    actionTip = "达标即刻渡劫晋升";
+                    exploreDetail = "· 共 24 重武道境界，逐阶乘算增幅。\n· 每次渡劫另赠 5 点经脉赐福点。";
+                    break;
+            }
+        }
+
+        // ==================== 成就殿、7 日目标与每日坊市 ====================
+
+        int ReadMetricValue(string metric)
+        {
+            return metric switch
+            {
+                "kills" => Profile.TotalKills,
+                "crafts" => Profile.TotalCrafts,
+                "salvages" => Profile.TotalSalvages,
+                "stage" => Profile.HighestStageCleared,
+                "power" => Profile.HighestPower,
+                "forge" => Profile.ForgeLevel,
+                "enh" => Profile.TotalEnhances,
+                "realm" => Profile.RealmLevel,
+                "spirit" => Profile.OwnedSpiritIds.Count,
+                _ => 0
+            };
+        }
+
+        public int GetAchievementProgress(int achId)
+        {
+            if (achId < 0 || achId >= SkillAndTalentConfig.Achievements.Length) return 0;
+            return ReadMetricValue(SkillAndTalentConfig.Achievements[achId].Metric);
+        }
+
+        public bool IsAchievementClaimed(int achId) => (Profile.ClaimedAchievementMask & (1 << achId)) != 0;
+
+        public bool CanClaimAchievement(int achId)
+        {
+            if (achId < 0 || achId >= SkillAndTalentConfig.Achievements.Length) return false;
+            if (IsAchievementClaimed(achId)) return false;
+            return GetAchievementProgress(achId) >= SkillAndTalentConfig.Achievements[achId].Target;
+        }
+
+        public bool TryClaimAchievement(int achId)
+        {
+            if (!CanClaimAchievement(achId)) return false;
+            var a = SkillAndTalentConfig.Achievements[achId];
+            Profile.ClaimedAchievementMask |= (1 << achId);
+            AddCurrency(CurrencyType.Jade, a.RewardJade);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
+            return true;
+        }
+
+        public int GetSevenDayProgress(int id)
+        {
+            if (id < 0 || id >= SkillAndTalentConfig.SevenDayTasks.Length) return 0;
+            return ReadMetricValue(SkillAndTalentConfig.SevenDayTasks[id].Metric);
+        }
+
+        public bool IsSevenDayClaimed(int id) => (Profile.ClaimedSevenDayMask & (1 << id)) != 0;
+
+        public bool CanClaimSevenDay(int id)
+        {
+            if (id < 0 || id >= SkillAndTalentConfig.SevenDayTasks.Length) return false;
+            if (IsSevenDayClaimed(id)) return false;
+            return GetSevenDayProgress(id) >= SkillAndTalentConfig.SevenDayTasks[id].Target;
+        }
+
+        public bool TryClaimSevenDay(int id)
+        {
+            if (!CanClaimSevenDay(id)) return false;
+            var g = SkillAndTalentConfig.SevenDayTasks[id];
+            Profile.ClaimedSevenDayMask |= (1 << id);
+            AddCurrency(g.RewardCur, g.RewardAmt);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
+            return true;
+        }
+
+        public bool TryBuyShopOffer(int slotIdx)
+        {
+            if (slotIdx < 0 || slotIdx >= SkillAndTalentConfig.DailyShopOffers.Length) return false;
+            var offer = SkillAndTalentConfig.DailyShopOffers[slotIdx];
+            if (Profile.DailyShopBought[slotIdx] >= offer.DailyLimit) return false;
+            if (!SpendCurrency(offer.CostCur, offer.CostAmt)) return false;
+
+            Profile.DailyShopBought[slotIdx]++;
+            Profile.TotalShopClaims++;
+            AddCurrency(offer.RewardCur, offer.RewardAmt);
+            CommitMutation(MutationPresets.MetaProgress);
+            return true;
+        }
+
+        public bool TryRefreshShopByAd()
+        {
+            if (Profile.DailyShopRefreshLeft <= 0) return false;
+            Profile.DailyShopRefreshLeft--;
+            for (int i = 0; i < Profile.DailyShopBought.Length; i++)
+                Profile.DailyShopBought[i] = 0;
+            RecordAdWatched("shop_refresh");
+            CommitMutation(MutationFlags.RedDots);
+            return true;
+        }
+    }
+}
