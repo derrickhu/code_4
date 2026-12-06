@@ -132,21 +132,95 @@ namespace ShadowForge.Sim
 
         public void GetSpiritTotalBonusSummary(out int totalAtk, out int totalHp, out int ownedCount)
         {
+            GetSpiritTotalBonusSummary(out totalAtk, out totalHp, out _, out ownedCount);
+        }
+
+        public void GetSpiritTotalBonusSummary(out int totalAtk, out int totalHp, out float totalAuraPct, out int ownedCount)
+        {
             totalAtk = 0;
             totalHp = 0;
+            float auraSum = 0f;
             ownedCount = Profile.OwnedSpiritIds.Count;
             for (int i = 0; i < Profile.OwnedSpiritIds.Count; i++)
             {
                 int sid = Profile.OwnedSpiritIds[i];
                 if (sid < 0 || sid >= SkillAndTalentConfig.Spirits.Length) continue;
-                var def = SkillAndTalentConfig.Spirits[sid];
                 int star = i < Profile.OwnedSpiritStars.Count ? Math.Max(1, Profile.OwnedSpiritStars[i]) : 1;
                 int lv = i < Profile.OwnedSpiritLevels.Count ? Math.Max(1, Profile.OwnedSpiritLevels[i]) : 1;
                 bool eq = Profile.EquippedSpiritIds[0] == sid || Profile.EquippedSpiritIds[1] == sid;
-                float mult = (1f + (star - 1) * 0.45f) * (1f + (lv - 1) * 0.16f) * (eq ? 1.0f : 0.30f);
-                totalAtk += (int)Math.Round(def.BaseAtk * mult);
-                totalHp += (int)Math.Round(def.BaseHp * mult);
+                StatAggregator.CalcSpiritContribution(sid, lv, star, eq, out int a, out int h, out float aura, out _);
+                totalAtk += a;
+                totalHp += h;
+                auraSum += aura;
             }
+            totalAuraPct = Math.Min(0.38f, auraSum);
+        }
+
+        /// <summary>零副作用 100% 精准预演：升级指定剑灵 1 级带来的实际综合战力增量（驱动操作前强感知预期提示）。</summary>
+        public int PreviewSpiritLevelUpPowerDelta(int spiritId)
+        {
+            int idx = FindOwnedSpiritIndex(spiritId);
+            if (idx < 0) return 0;
+            while (Profile.OwnedSpiritLevels.Count <= idx) Profile.OwnedSpiritLevels.Add(1);
+            int curLv = Math.Max(1, Profile.OwnedSpiritLevels[idx]);
+            if (curLv >= 60) return 0;
+            int curPower = Battle.Stats.TotalPower;
+            Profile.OwnedSpiritLevels[idx] = curLv + 1;
+            int nextPower = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
+            Profile.OwnedSpiritLevels[idx] = curLv;
+            return Math.Max(0, nextPower - curPower);
+        }
+
+        /// <summary>零副作用 100% 精准预演：剑灵升星 1 星带来的实际综合战力增量。</summary>
+        public int PreviewSpiritStarUpPowerDelta(int spiritId)
+        {
+            int idx = FindOwnedSpiritIndex(spiritId);
+            if (idx < 0) return 0;
+            int curStar = Math.Max(1, Profile.OwnedSpiritStars[idx]);
+            if (curStar >= 5) return 0;
+            int curPower = Battle.Stats.TotalPower;
+            Profile.OwnedSpiritStars[idx] = curStar + 1;
+            int nextPower = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
+            Profile.OwnedSpiritStars[idx] = curStar;
+            return Math.Max(0, nextPower - curPower);
+        }
+
+        /// <summary>零副作用 100% 精准预演：强化单个装备槽位 +1 级带来的实际综合战力增量。</summary>
+        public int PreviewSlotEnhancePowerDelta(EquipSlot slot)
+        {
+            int idx = (int)slot;
+            if (idx < 0 || idx >= 12) return 0;
+            int curPower = Battle.Stats.TotalPower;
+            int oldLv = Profile.SlotEnhanceLevels[idx];
+            Profile.SlotEnhanceLevels[idx] = oldLv + 1;
+            int nextPower = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
+            Profile.SlotEnhanceLevels[idx] = oldLv;
+            return Math.Max(0, nextPower - curPower);
+        }
+
+        /// <summary>零副作用 100% 精准预演：升级指定心法节点 +1 级带来的实际综合战力增量。</summary>
+        public int PreviewTalentNodePowerDelta(int globalNodeIdx)
+        {
+            if (globalNodeIdx < 0 || globalNodeIdx >= SkillAndTalentConfig.TalentNodes.Length) return 0;
+            int curPower = Battle.Stats.TotalPower;
+            int oldLv = Profile.TalentNodeLevels[globalNodeIdx];
+            if (oldLv >= SkillAndTalentConfig.TalentNodes[globalNodeIdx].MaxLevel) return 0;
+            Profile.TalentNodeLevels[globalNodeIdx] = oldLv + 1;
+            int nextPower = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
+            Profile.TalentNodeLevels[globalNodeIdx] = oldLv;
+            return Math.Max(0, nextPower - curPower);
+        }
+
+        /// <summary>零副作用 100% 精准预演：境界渡劫突破 +1 阶带来的实际综合战力增量。</summary>
+        public int PreviewRealmBreakthroughPowerDelta()
+        {
+            if (Profile.RealmLevel >= MetaConfig.Realms.Length - 1) return 0;
+            int curPower = Battle.Stats.TotalPower;
+            int oldLv = Profile.RealmLevel;
+            Profile.RealmLevel = oldLv + 1;
+            int nextPower = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
+            Profile.RealmLevel = oldLv;
+            return Math.Max(0, nextPower - curPower);
         }
 
         // ==================== 2. 符文刻印祭坛 & 符文独立升级 ====================

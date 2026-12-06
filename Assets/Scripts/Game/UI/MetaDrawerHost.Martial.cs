@@ -330,14 +330,16 @@ namespace ShadowForge.UI
             if (selSp != null) UiTokens.AddIcon(inspIcBox, "Sp", selSp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(56f, 56f));
 
             string curStatTxt = FormatTalentTotalBonus(selDef, selLv);
-            string nextStatTxt = selMax ? "已修至圆满" : $"下级：{FormatTalentTotalBonus(selDef, selLv + 1)}";
+            int talentPwDelta = selMax ? 0 : _session.PreviewTalentNodePowerDelta(selGlobal);
+            string pwHint = talentPwDelta > 0 ? $" · <color=#B84A00>战力+{talentPwDelta:N0}</color>" : "";
+            string nextStatTxt = selMax ? "已修至圆满" : $"下级：{FormatTalentTotalBonus(selDef, selLv + 1)}{pwHint}";
             string roleTag = selDef.IsKeystone ? "核心秘技" : (selLocal == 9 ? "镇派绝学" : "流派心法");
 
             var inspTxt = UiTokens.MakeRect("InspTxt", insp, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(116f, 0f), new Vector2(-392f, 94f));
             inspTxt.pivot = new Vector2(0f, 0.5f);
             UiTokens.AddText(inspTxt,
                 $"{selName}  Lv.{selLv}/{selDef.MaxLevel}  [{roleTag}]\n<size=22><color=#5B442A>当前：{curStatTxt} · {nextStatTxt}</color></size>",
-                25, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.22f;
+                24, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.22f;
 
             if (selDef.IsKeystone)
             {
@@ -1110,9 +1112,13 @@ namespace ShadowForge.UI
                 UiTokens.AddText(UiTokens.MakeRect("Nm", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -118f), new Vector2(296f, 38f)),
                     $"{SimBalance.SlotNames[i]}  +{lv}", 27, isRec ? ArtLib.Hex("7D3B04") : UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
-                float pctBonus = Mathf.Min(100f, lv * 2.5f);
-                UiTokens.AddText(UiTokens.MakeRect("Sub", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(296f, 32f)),
-                    lv > 0 ? $"装等增幅 +{pctBonus:0.#}%" : "强化即永久增幅", 23, ArtLib.Hex("6B5237"), TextAnchor.MiddleCenter, false, true);
+                float pctBonus = Mathf.Min(120f, lv * 3.0f);
+                int slotPwDelta = _session.PreviewSlotEnhancePowerDelta(slot);
+                string subStr = slotPwDelta > 0
+                    ? (lv > 0 ? $"+{pctBonus:0.#}% · 战力+{slotPwDelta:N0}" : $"强化战力 +{slotPwDelta:N0}")
+                    : (lv > 0 ? $"装等增幅 +{pctBonus:0.#}%" : "强化即永久增幅");
+                UiTokens.AddText(UiTokens.MakeRect("Sub", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(310f, 34f)),
+                    subStr, 22, slotPwDelta > 0 ? ArtLib.Hex("1D6A30") : ArtLib.Hex("6B5237"), TextAnchor.MiddleCenter, false, true);
 
                 string costStr = sCost > 0 ? $"{gCost}铜+{sCost}铁" : $"{gCost}铜";
                 UiBtnStyle btnStyle = !can ? UiBtnStyle.Stone : (isRec ? UiBtnStyle.Gold : UiBtnStyle.Jade);

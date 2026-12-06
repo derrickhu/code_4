@@ -516,7 +516,7 @@ namespace ShadowForge.Sim
             if (top != null)
             {
                 var cur = Battle.Equipped[(int)top.Slot];
-                bool isBetter = cur == null || top.Power > cur.Power;
+                bool isBetter = cur == null || Battle.PreviewEquipPowerDelta(top) > 0;
                 if (directResolveNoModal)
                 {
                     if (isBetter)
@@ -1504,9 +1504,10 @@ namespace ShadowForge.Sim
             if (grantReward)
             {
                 AddCurrency(CurrencyType.Jade, 20);
-                Battle.RecalcStats(false);
                 EmitMeta(MetaEventType.CodexUnlocked, Profile.UnlockedCodexKeys.Count, 20, item.Name);
             }
+            Battle.RecalcStats(false);
+            CheckPowerChange();
         }
 
         void CheckPowerChange()

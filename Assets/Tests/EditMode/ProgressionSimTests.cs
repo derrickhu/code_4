@@ -1254,7 +1254,7 @@ namespace ShadowForge.Tests
             {
                 var it = session.Battle.ActiveModalLoot;
                 var cur = session.Battle.Equipped[(int)it.Slot];
-                if (cur == null || it.Power > cur.Power)
+                if (cur == null || session.Battle.PreviewEquipPowerDelta(it) > 0)
                     session.Battle.ConfirmEquipActive();
                 else
                     session.Battle.ConfirmSalvageActive();

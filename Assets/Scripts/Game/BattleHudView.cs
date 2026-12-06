@@ -56,7 +56,7 @@ namespace ShadowForge
         GameObject _dungeonBarPanel;
         Text _txtDungeonInfo;
 
-        // 商业级独立动效横幅（战力飙升 / 战斗胜利 / 恭喜获得）
+        // 商业级独立动效横幅（全界面置顶战力飙升滚字条 / 战斗胜利 / 恭喜获得）
         RectTransform _powerBannerRt;
         CanvasGroup _powerBannerCg;
         Text _txtBannerPower, _txtBannerDelta;
@@ -64,6 +64,10 @@ namespace ShadowForge
         float _powerBannerBaseY = -302f;
         int _powerBannerBase;
         int _powerBannerAccDelta;
+        int _powerBannerRollStart;
+        int _powerBannerTargetPower;
+        float _powerBannerDisplayPower;
+        float _powerBannerRollElapsed;
         int _lastTrackedPower;
 
         RectTransform _victoryOverlayRt;
@@ -225,6 +229,12 @@ namespace ShadowForge
         internal MetaDrawerHost AuditDrawerHost => _drawerHost;
         internal PageRouter AuditRouter => _router;
         internal void AuditForcePowerBanner(int power, int delta) => TriggerPowerSurgeBanner(power, delta);
+        internal void AuditHidePowerBanner()
+        {
+            _powerBannerTimer = 0f;
+            _powerBannerAccDelta = 0;
+            if (_powerBannerRt != null) _powerBannerRt.gameObject.SetActive(false);
+        }
         internal void AuditClickSoulOrb() => OnClickSoulCrystalOrb();
 #endif
 
@@ -1622,21 +1632,22 @@ namespace ShadowForge
 
         void BuildAnimatedBanners(RectTransform root)
         {
-            // (1) 战力飙升合并横幅（绝不堆叠乱飘字！100% 复刻 ref_00_00_33.png「47796 + 1419」）
-            _powerBannerRt = UiTokens.MakeRect("PowerSurgeBanner", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -296f), new Vector2(560f, 82f));
+            // (1) 全界面置顶战力飙升滚字横幅（绝不堆叠乱飘字，殿堂内升级/强化/渡劫同样 0ms 强感知！）
+            _powerBannerRt = UiTokens.MakeRect("PowerSurgeBanner", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -296f), new Vector2(740f, 84f));
             _powerBannerCg = _powerBannerRt.gameObject.AddComponent<CanvasGroup>();
             _powerBannerCg.blocksRaycasts = false;
 
-            UiTokens.AddImage(UiTokens.MakeRect("Streak", _powerBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(24f, 0f), new Vector2(520f, 66f)),
-                UiTokens.UiSprite("ui_power_streak"), new Color(1f, 1f, 1f, 0.94f), false, Image.Type.Sliced);
-            UiTokens.AddIcon(_powerBannerRt, "Swords", UiTokens.UiSprite("ic_power_swords"), new Vector2(0.5f, 0.5f), new Vector2(-196f, 2f), new Vector2(78f, 78f));
+            UiTokens.AddImage(UiTokens.MakeRect("Streak", _powerBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(16f, 0f), new Vector2(704f, 68f)),
+                UiTokens.UiSprite("ui_power_streak"), new Color(1f, 1f, 1f, 0.96f), false, Image.Type.Sliced);
+            UiTokens.AddIcon(_powerBannerRt, "Swords", UiTokens.UiSprite("ic_power_swords"), new Vector2(0.5f, 0.5f), new Vector2(-286f, 2f), new Vector2(78f, 78f));
 
             _txtBannerPower = UiTokens.AddText(
-                UiTokens.MakeRect("CurPw", _powerBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-64f, 0f), new Vector2(210f, 58f)),
-                "45451", 42, ArtLib.Hex("FFE24E"), TextAnchor.MiddleRight, true, true, true);
+                UiTokens.MakeRect("CurPw", _powerBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-104f, 0f), new Vector2(268f, 58f)),
+                "45,451", 36, ArtLib.Hex("FFE24E"), TextAnchor.MiddleRight, true, true, true);
+
             _txtBannerDelta = UiTokens.AddText(
-                UiTokens.MakeRect("DeltaPw", _powerBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(170f, 0f), new Vector2(210f, 54f)),
-                "+1419", 34, ArtLib.Hex("62FF7A"), TextAnchor.MiddleLeft, true, true, true);
+                UiTokens.MakeRect("DeltaPw", _powerBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(198f, 0f), new Vector2(316f, 54f)),
+                "+1,419 (+3.1%)", 28, ArtLib.Hex("62FF7A"), TextAnchor.MiddleLeft, true, true, true);
             _powerBannerRt.gameObject.SetActive(false);
 
             // (2) 战斗胜利龙冠双号角横幅（100% 复刻 ref_00_01_44.png！）
@@ -1758,18 +1769,31 @@ namespace ShadowForge
             if (_powerBannerTimer > 0f)
             {
                 _powerBannerAccDelta += delta;
+                _powerBannerRollStart = Mathf.RoundToInt(_powerBannerDisplayPower);
+                _powerBannerTargetPower = newPower;
+                _powerBannerRollElapsed = 0f;
+                _powerBannerRt.localScale = Vector3.one * 1.16f;
             }
             else
             {
                 _powerBannerBase = Mathf.Max(0, newPower - delta);
+                _powerBannerDisplayPower = _powerBannerBase;
+                _powerBannerRollStart = _powerBannerBase;
+                _powerBannerTargetPower = newPower;
                 _powerBannerAccDelta = delta;
+                _powerBannerRollElapsed = 0f;
+                _powerBannerRt.localScale = Vector3.one * 1.24f;
             }
-            _powerBannerTimer = 1.65f;
+            _powerBannerTimer = 2.05f;
             _powerBannerRt.gameObject.SetActive(true);
-            _powerBannerRt.localScale = Vector3.one * 1.24f;
+            _powerBannerRt.SetAsLastSibling();
             _powerBannerCg.alpha = 1f;
-            _txtBannerPower.text = _powerBannerBase.ToString();
-            _txtBannerDelta.text = $"+{_powerBannerAccDelta}";
+
+            float pctGain = _powerBannerBase > 0 ? (_powerBannerAccDelta * 100f / _powerBannerBase) : 0f;
+            _txtBannerPower.text = Mathf.RoundToInt(_powerBannerDisplayPower).ToString("N0");
+            _txtBannerDelta.text = pctGain >= 0.5f
+                ? $"+{_powerBannerAccDelta:N0} (+{pctGain:0.#}%)"
+                : $"+{_powerBannerAccDelta:N0}";
         }
 
         public void TriggerVictoryBanner(string subtitle, CurrencyType c0, int a0, CurrencyType c1, int a1)
@@ -2045,14 +2069,32 @@ namespace ShadowForge
             if (_powerBannerTimer > 0f && _powerBannerRt != null)
             {
                 _powerBannerTimer -= dt;
-                bool blockedByOverlay = (_router != null && _router.CurrentDrawer != DrawerKind.None)
-                    || (_lootModalRoot != null && _lootModalRoot.activeSelf)
-                    || (_victoryOverlayRt != null && _victoryOverlayRt.gameObject.activeSelf);
-                bool hasTopBar = (_bossBarPanel != null && _bossBarPanel.activeSelf)
-                    || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf);
-                _powerBannerRt.anchoredPosition = new Vector2(0f, hasTopBar ? (_powerBannerBaseY - 94f) : _powerBannerBaseY);
+                _powerBannerRollElapsed += dt;
+
+                // 仅在全屏胜利结算或五幕抽卡演出期间避让；任意殿堂/弹窗内升级均 100% 置顶可见强感知！
+                bool blockedByOverlay = (_victoryOverlayRt != null && _victoryOverlayRt.gameObject.activeSelf)
+                    || (_drawerHost != null && _drawerHost.IsCeremonyActive);
+                bool inDrawer = _router != null && _router.CurrentDrawer != DrawerKind.None;
+                bool hasTopBar = !inDrawer && ((_bossBarPanel != null && _bossBarPanel.activeSelf)
+                    || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf));
+
+                float topBarY = -Mathf.Max(84f, PortraitViewport.TopSafeDesignPx + 12f);
+                float targetY = inDrawer
+                    ? (topBarY - 276f)
+                    : (hasTopBar ? (_powerBannerBaseY - 94f) : _powerBannerBaseY);
+
+                // 丝滑里程表滚字（EaseOutCubic 0.42s 滚到最新总战力）
+                float rollT = Mathf.Clamp01(_powerBannerRollElapsed / 0.42f);
+                float eased = 1f - (1f - rollT) * (1f - rollT) * (1f - rollT);
+                _powerBannerDisplayPower = Mathf.Lerp(_powerBannerRollStart, _powerBannerTargetPower, eased);
+                if (_txtBannerPower != null)
+                    _txtBannerPower.text = Mathf.RoundToInt(_powerBannerDisplayPower).ToString("N0");
+
+                _powerBannerRt.anchoredPosition = new Vector2(0f, targetY);
                 _powerBannerRt.localScale = Vector3.Lerp(_powerBannerRt.localScale, Vector3.one, Mathf.Clamp01(dt * 14f));
-                float fade = _powerBannerTimer < 0.35f ? Mathf.Clamp01(_powerBannerTimer / 0.35f) : 1f;
+                if (!blockedByOverlay)
+                    _powerBannerRt.SetAsLastSibling();
+                float fade = _powerBannerTimer < 0.38f ? Mathf.Clamp01(_powerBannerTimer / 0.38f) : 1f;
                 _powerBannerCg.alpha = blockedByOverlay ? 0f : fade;
                 if (_powerBannerTimer <= 0f)
                 {
@@ -2625,7 +2667,7 @@ namespace ShadowForge
             if (PortraitViewport.FloatLayer != null) PortraitViewport.FloatLayer.gameObject.SetActive(true);
             var it = _lastModalItem;
             var cur = _sim.Equipped[(int)it.Slot];
-            int delta = it.Power - (cur != null ? cur.Power : 0);
+            int delta = _sim.PreviewEquipPowerDelta(it);
 
             bool hasOld = cur != null;
             bool isUpgrade = !hasOld || delta > 0;
@@ -2686,7 +2728,7 @@ namespace ShadowForge
             _newIcon.sprite = sp;
             _newIcon.enabled = sp != null;
 
-            _newPowerDelta.text = delta >= 0 ? $"战力  +{delta}" : $"战力  {delta}";
+            _newPowerDelta.text = delta >= 0 ? $"战力 +{delta:N0}" : $"战力 {delta:N0}";
             _newPowerDelta.color = delta >= 0 ? ArtLib.Hex("0E5A24") : ArtLib.Hex("8A1212");
             _newStatVals.text = $"{it.Attack}\n{it.Defense}\n{it.MaxHp}";
 

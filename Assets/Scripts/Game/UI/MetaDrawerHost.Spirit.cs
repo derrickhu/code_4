@@ -22,6 +22,7 @@ namespace ShadowForge.UI
         int _cultBindSpiritId = -1;
         Text _cultStageNameTxt;
         Text _cultLvHdrTxt;
+        Text _cultPwPreviewTxt;
         Text _cultDiffTxt;
         Image _cultDustFill;
         Text _cultDustTxt;
@@ -59,6 +60,7 @@ namespace ShadowForge.UI
             _cultBindSpiritId = -1;
             _cultStageNameTxt = null;
             _cultLvHdrTxt = null;
+            _cultPwPreviewTxt = null;
             _cultDiffTxt = null;
             _cultDustFill = null;
             _cultDustTxt = null;
@@ -173,19 +175,24 @@ namespace ShadowForge.UI
                 _spiritStageAnim?.TriggerShowcaseCast(true);
             });
 
-            // 左上木纹名牌
-            var nameTag = UiTokens.MakeRect("NamePlaque", stage, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -16f), new Vector2(292f, 102f));
+            // 左上木纹名牌（严格遵守 ui_plaque_wood 18px 内金框净空，5 星传说/神话绝不出框压边！）
+            var nameTag = UiTokens.MakeRect("NamePlaque", stage, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -14f), new Vector2(336f, 128f));
             UiTokens.AddImage(nameTag, UiTokens.UiSprite("ui_plaque_wood"), Color.white);
-            _cultStageNameTxt = UiTokens.AddText(UiTokens.MakeRect("T1", nameTag, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(264f, 38f)),
-                owned ? $"{def.Name}  Lv.{lv}" : $"{def.Name}  未得", 25, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+            _cultStageNameTxt = UiTokens.AddText(UiTokens.MakeRect("T1", nameTag, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(288f, 38f)),
+                owned ? $"{def.Name}  Lv.{lv}" : $"{def.Name}  未得", 24, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+
             string starsTxt = owned ? new string('★', star) : "未契约";
-            UiTokens.AddText(UiTokens.MakeRect("T2", nameTag, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(264f, 34f)),
-                $"{SimBalance.RarityNames[rIdx]} · {starsTxt}", 22, UiTokens.RaritySlotColors[rIdx], TextAnchor.MiddleCenter, true, true);
+            string rarityHex = ColorUtility.ToHtmlStringRGB(UiTokens.RaritySlotColors[rIdx]);
+            string starLine = owned
+                ? $"<color=#{rarityHex}>{SimBalance.RarityNames[rIdx]}</color>  <color=#FFD84A>{starsTxt}</color>"
+                : $"<color=#{rarityHex}>{SimBalance.RarityNames[rIdx]}</color> · 未契约";
+            UiTokens.AddText(UiTokens.MakeRect("T2", nameTag, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(288f, 36f)),
+                starLine, 22, Color.white, TextAnchor.MiddleCenter, true, true);
 
             // 右上极简绝技微牌
-            var skCard = UiTokens.MakeRect("SkCard", stage, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -16f), new Vector2(316f, 102f));
+            var skCard = UiTokens.MakeRect("SkCard", stage, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -14f), new Vector2(316f, 112f));
             UiTokens.AddImage(skCard, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.08f, 0.06f, 0.84f));
-            UiTokens.AddText(UiTokens.MakeRect("SkT", skCard, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(284f, 78f)),
+            UiTokens.AddText(UiTokens.MakeRect("SkT", skCard, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(284f, 82f)),
                 $"<color=#{def.ColorHex}>{def.SkillName}</color>\n{def.SkillDesc}", 22, ArtLib.Hex("FFF4DC"), TextAnchor.MiddleCenter, true, true).lineSpacing = 1.18f;
 
             // 左下状态微标（明确区分 主战伴飞 vs 助战护法）
@@ -197,11 +204,12 @@ namespace ShadowForge.UI
             UiTokens.AddText(statePill, stateTxt, 22, eq0 ? ArtLib.Hex("FFE99A") : (eq1 ? ArtLib.Hex("A8FFE8") : ArtLib.Hex("E8DFC8")),
                 TextAnchor.MiddleCenter, true, true);
 
-            // 右下全灵总加成微标
-            _session.GetSpiritTotalBonusSummary(out int totAtk, out int totHp, out int ownedCnt);
-            var sumPill = UiTokens.MakeRect("BonusPill", stage, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-18f, 14f), new Vector2(364f, 44f));
-            UiTokens.AddImage(sumPill, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.08f, 0.06f, 0.80f));
-            _cultBonusPillTxt = UiTokens.AddText(sumPill, $"全灵 攻+{totAtk:N0} · 血+{totHp:N0} ({ownedCnt}/8)",
+            // 右下全灵总加成微标（同步展示总攻/总血 + 全队羁绊光环%）
+            _session.GetSpiritTotalBonusSummary(out int totAtk, out int totHp, out float totAura, out int ownedCnt);
+            var sumPill = UiTokens.MakeRect("BonusPill", stage, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-18f, 14f), new Vector2(476f, 44f));
+            UiTokens.AddImage(sumPill, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.08f, 0.06f, 0.84f));
+            _cultBonusPillTxt = UiTokens.AddText(UiTokens.MakeStretch("Txt", sumPill, 12f, 2f, 12f, 2f),
+                $"全灵 攻+{totAtk:N0} · 血+{totHp:N0} · 光环+{totAura * 100f:0.#}%",
                 22, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
         }
 
@@ -231,8 +239,8 @@ namespace ShadowForge.UI
 
                 if (sel)
                 {
-                    var selRim = UiTokens.MakeStretch("SelRim", tile, -6f, -6f, -6f, -6f);
-                    UiTokens.AddImage(selRim, UiTokens.UiSprite("ui_slot_equipped"), ArtLib.Hex("FFE258"));
+                    var selRim = UiTokens.MakeStretch("SelRim", tile, -5f, -5f, -5f, -5f);
+                    UiTokens.AddImage(selRim, ArtLib.RoundedBox, ArtLib.Hex("FFD84A"));
                 }
 
                 // 使用全新 4 阶浮雕鎏金品阶画框底板，整页卡片瞬间脱离平淡塑料感！
@@ -241,42 +249,46 @@ namespace ShadowForge.UI
                     owned ? Color.white : new Color(0.52f, 0.52f, 0.56f, 0.92f), true, Image.Type.Simple);
                 bgImg.preserveAspect = false;
 
-                var artRt = UiTokens.MakeRect("Art", tile, new Vector2(0.5f, 0.58f), new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(182f, 182f));
+                var artRt = UiTokens.MakeRect("Art", tile, new Vector2(0.5f, 0.60f), new Vector2(0.5f, 0.60f), Vector2.zero, new Vector2(170f, 170f));
                 var artImg = UiTokens.AddImage(artRt, UiTokens.UiSprite($"spirit_{i}"),
                     owned ? Color.white : new Color(0.38f, 0.40f, 0.46f, 0.85f), false, Image.Type.Simple);
                 artImg.preserveAspect = true;
                 if (sel && owned)
                     artRt.gameObject.AddComponent<UiCardIdlePulse>().Init(3.2f, 0.036f, i * 0.7f);
 
-                var foot = UiTokens.MakeRect("Foot", tile, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 12f), new Vector2(-22f, 68f));
+                // 严格内嵌于浮雕品阶框暗场窗内（左右各让出 19px、底让出 16px，绝不压盖传说/神话四角龙纹！）
+                var foot = UiTokens.MakeRect("Foot", tile, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 16f), new Vector2(-38f, 66f));
                 foot.pivot = new Vector2(0.5f, 0f);
-                UiTokens.AddImage(foot, ArtLib.RoundedBox, new Color(0.05f, 0.06f, 0.10f, 0.82f));
+                UiTokens.AddImage(foot, ArtLib.RoundedBox, new Color(0.05f, 0.06f, 0.10f, 0.88f));
 
                 if (owned)
                 {
-                    UiTokens.AddText(UiTokens.MakeRect("Stars", foot, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(204f, 28f)),
+                    UiTokens.AddText(UiTokens.MakeRect("Stars", foot, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(184f, 28f)),
                         new string('★', star), 22, ArtLib.Hex("FFD84A"), TextAnchor.MiddleCenter, true, true);
                 }
-                UiTokens.AddText(UiTokens.MakeRect("Nm", foot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(204f, 34f)),
+                UiTokens.AddText(UiTokens.MakeRect("Nm", foot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(184f, 32f)),
                     def.Name, 22, owned ? Color.white : ArtLib.Hex("C8C0B4"), TextAnchor.MiddleCenter, true, true);
 
-                // 左上高对比角标（主 = 亮金底深墨字，助 = 翠玉底亮白字）
+                // 左上高对比圆角角标（内缩避开浮雕四角：主 = 亮金底深墨字，助 = 翠玉底亮白字）
                 if (eq0 || eq1)
                 {
-                    var badge = UiTokens.MakeRect("SlotTag", tile, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -12f), new Vector2(52f, 40f));
+                    var badge = UiTokens.MakeRect("SlotTag", tile, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -18f), new Vector2(46f, 36f));
                     badge.pivot = new Vector2(0f, 1f);
-                    UiTokens.AddImage(badge, ArtLib.WhiteRect, ArtLib.Hex("23180E"));
-                    var badgeIn = UiTokens.MakeStretch("In", badge, 3f, 3f, 3f, 3f);
-                    UiTokens.AddImage(badgeIn, ArtLib.WhiteRect, eq0 ? ArtLib.Hex("F5C238") : ArtLib.Hex("1F9C84"));
-                    UiTokens.AddText(badgeIn, eq0 ? "主" : "助", 23, eq0 ? UiTokens.TextDark : Color.white, TextAnchor.MiddleCenter, !eq0, true);
+                    UiTokens.AddImage(badge, ArtLib.RoundedBox, ArtLib.Hex("1A120A"));
+                    var badgeIn = UiTokens.MakeStretch("In", badge, 2.5f, 2.5f, 2.5f, 2.5f);
+                    UiTokens.AddImage(badgeIn, ArtLib.RoundedBox, eq0 ? ArtLib.Hex("F5C238") : ArtLib.Hex("1F9C84"));
+                    UiTokens.AddText(badgeIn, eq0 ? "主" : "助", 22, eq0 ? UiTokens.TextDark : Color.white, TextAnchor.MiddleCenter, !eq0, true);
                 }
 
-                var lvRt = UiTokens.MakeRect("LvTag", tile, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(canStar ? -34f : -14f, -12f), new Vector2(92f, 34f));
+                // 右上等级墨金微胶囊（自带深底高对比，绝不压糊传说亮金角雕！）
+                var lvRt = UiTokens.MakeRect("LvTag", tile, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(canStar ? -38f : -18f, -18f), new Vector2(88f, 32f));
                 lvRt.pivot = new Vector2(1f, 1f);
-                UiTokens.AddText(lvRt, owned ? $"Lv.{lv}" : "未得", 22, owned ? ArtLib.Hex("FFF6D2") : ArtLib.Hex("C8C0B4"), TextAnchor.UpperRight, true, true);
+                UiTokens.AddImage(lvRt, ArtLib.RoundedBox, new Color(0.05f, 0.06f, 0.11f, 0.86f));
+                UiTokens.AddText(UiTokens.MakeStretch("T", lvRt, 4f, 0f, 4f, 0f),
+                    owned ? $"Lv.{lv}" : "未得", 22, owned ? ArtLib.Hex("FFF6D2") : ArtLib.Hex("C8C0B4"), TextAnchor.MiddleCenter, true, true);
 
                 if (canStar)
-                    UiTokens.MakeRedDot(tile, new Vector2(-10f, -12f), 20f, startActive: true);
+                    UiTokens.MakeRedDot(tile, new Vector2(-14f, -14f), 18f, startActive: true);
 
                 tile.gameObject.AddComponent<UiPressScale>();
                 tile.gameObject.AddComponent<Button>().onClick.AddListener(() =>
@@ -311,17 +323,16 @@ namespace ShadowForge.UI
             bool eq1 = _session.Profile.EquippedSpiritIds[1] == sid;
             bool isEq = eq0 || eq1;
 
-            var bar = UiTokens.MakeRect("ActionBar", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -722f), new Vector2(984f, 178f));
+            var bar = UiTokens.MakeRect("ActionBar", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -722f), new Vector2(984f, 184f));
             UiTokens.AddImage(bar, UiTokens.UiSprite("ui_parchment_card"), ArtLib.Hex("F8EED8"));
 
-            int curAtk = Mathf.RoundToInt(def.BaseAtk * (1f + Math.Max(0, star - 1) * 0.45f) * (1f + Math.Max(0, lv - 1) * 0.16f));
-            int curHp = Mathf.RoundToInt(def.BaseHp * (1f + Math.Max(0, star - 1) * 0.45f) * (1f + Math.Max(0, lv - 1) * 0.16f));
+            StatAggregator.CalcSpiritContribution(sid, lv, Math.Max(1, star), isEq, out int curAtk, out int curHp, out float curAura, out _);
             string roleTag = def.Role == SpiritRole.Burst ? "爆发" : (def.Role == SpiritRole.Heal ? "治愈" : "护盾");
 
-            UiTokens.AddText(UiTokens.MakeRect("Summary", bar, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(944f, 38f)),
+            UiTokens.AddText(UiTokens.MakeRect("Summary", bar, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(944f, 40f)),
                 owned
-                    ? $"{def.Name} · {roleTag} · 攻+{curAtk} · 血+{curHp}  (主战伴飞 · 助战护法)"
-                    : $"{def.Name} · {roleTag} · 基础 攻+{def.BaseAtk} · 血+{def.BaseHp}",
+                    ? $"{def.Name} · {roleTag} · 攻+{curAtk:N0} · 血+{curHp:N0} · 光环+{curAura * 100f:0.#}%"
+                    : $"{def.Name} · {roleTag} · 基础 攻+{def.BaseAtk} · 血+{def.BaseHp} · 全队光环",
                 22, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
             if (!owned)
@@ -339,7 +350,7 @@ namespace ShadowForge.UI
 
             // 按钮 1：设为主战 / 设为护法 / 卸下（支持一键换主战，彻底直观！）
             string eqLabel = eq0 ? "卸下主战" : (eq1 ? "转为主战" : (_session.Profile.EquippedSpiritIds[0] < 0 ? "主战出战" : (_session.Profile.EquippedSpiritIds[1] < 0 ? "护法助战" : "替换护法")));
-            UiTokens.MakeComicButton(bar, "DeployBtn", new Vector2(0.5f, 0f), new Vector2(-320f, 22f), new Vector2(288f, 88f),
+            UiTokens.MakeComicButton(bar, "DeployBtn", new Vector2(0.5f, 0f), new Vector2(-320f, 22f), new Vector2(288f, 92f),
                 eqLabel, eq0 ? UiBtnStyle.Stone : UiBtnStyle.Gold, 24, () =>
                 {
                     if (eq0) _session.EquipSpirit(0, -1);
@@ -351,38 +362,56 @@ namespace ShadowForge.UI
                     RebuildContent(DrawerKind.Spirit);
                 });
 
-            // 按钮 2：一键升级
+            // 按钮 2：一键升级（按钮内直接预览预计战力增量，点击前就有强感知预期！）
             int gCost = _session.GetSpiritLevelUpGoldCost(sid);
             int dCost = _session.GetSpiritLevelUpDustCost(sid);
             bool canLv = lv < 60 && gold >= gCost && dust >= dCost;
-            string lvLabel = lv >= 60 ? "已满级" : $"升级 ({dCost}红晶)";
-            UiTokens.MakeComicButton(bar, "QuickLvBtn", new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(316f, 88f),
+            int lvPwDelta = lv < 60 ? _session.PreviewSpiritLevelUpPowerDelta(sid) : 0;
+            string lvLabel = lv >= 60
+                ? "已满级"
+                : (lvPwDelta > 0 ? $"升级 ({dCost}红晶)\n<size=22>战力 +{lvPwDelta:N0}</size>" : $"升级 ({dCost}红晶)");
+            var qLvBtn = UiTokens.MakeComicButton(bar, "QuickLvBtn", new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(316f, 92f),
                 lvLabel, canLv ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
                 {
+                    int pwBefore = _session.Battle.Stats.TotalPower;
                     if (_session.TryLevelUpSpirit(sid))
                     {
                         _triggerSpiritCastOnNextBuild = true;
                         ProceduralSfx.I?.PlayCombo("upgrade", 0.80f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Spirit);
+                        int pwGain = _session.Battle.Stats.TotalPower - pwBefore;
+                        StatAggregator.CalcSpiritContribution(sid, Math.Min(60, lv + 1), star, isEq, out int nAtk, out int nHp, out _, out _);
+                        _spiritStageAnim?.ShowPowerGainPop(pwGain, nAtk - curAtk, nHp - curHp);
                     }
                 }, canLv);
+            var qLvT = qLvBtn.GetComponentInChildren<Text>();
+            if (qLvT != null) qLvT.lineSpacing = 1.04f;
 
-            // 按钮 3：升星突破
+            // 按钮 3：升星突破（可突破时直显预期暴涨战力！）
             int needShards = _session.GetSpiritStarUpNeed(star);
             bool canStar = star < 5 && shards >= needShards;
-            string starLabel = star >= 5 ? "已满5星" : $"升星 {shards}/{needShards}";
-            UiTokens.MakeComicButton(bar, "QuickStarBtn", new Vector2(0.5f, 0f), new Vector2(320f, 22f), new Vector2(288f, 88f),
+            int starPwDelta = star < 5 ? _session.PreviewSpiritStarUpPowerDelta(sid) : 0;
+            string starLabel = star >= 5
+                ? "已满5星"
+                : (canStar && starPwDelta > 0 ? $"升星突破\n<size=22>战力 +{starPwDelta:N0}</size>" : $"升星 {shards}/{needShards}");
+            var qStBtn = UiTokens.MakeComicButton(bar, "QuickStarBtn", new Vector2(0.5f, 0f), new Vector2(320f, 22f), new Vector2(288f, 92f),
                 starLabel, canStar ? UiBtnStyle.Jade : UiBtnStyle.Stone, 24, () =>
                 {
+                    int pwBefore = _session.Battle.Stats.TotalPower;
                     if (_session.TryStarUpSpirit(sid))
                     {
                         _triggerSpiritCastOnNextBuild = true;
                         ProceduralSfx.I?.Play("levelup", 0.92f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Spirit);
+                        int pwGain = _session.Battle.Stats.TotalPower - pwBefore;
+                        StatAggregator.CalcSpiritContribution(sid, lv, Math.Min(5, star + 1), isEq, out int nAtk, out int nHp, out _, out _);
+                        _spiritStageAnim?.ShowPowerGainPop(pwGain, nAtk - curAtk, nHp - curHp);
                     }
                 }, canStar);
+            var qStT = qStBtn.GetComponentInChildren<Text>();
+            if (qStT != null) qStT.lineSpacing = 1.04f;
         }
 
         // ==================== 子页签 1：剑灵精修培养（原地无闪烁连升 + 升星突破） ====================
@@ -441,16 +470,23 @@ namespace ShadowForge.UI
                 return;
             }
 
-            // 卡片 1：等级进阶（支持原地秒刷 + 长按连升，绝不闪屏不重置舞台！）
+            // 卡片 1：等级进阶（操作前精准预览战力增量 + 原地秒刷零闪屏 + 长按连升双层战力飙升反馈！）
             _cultBindSpiritId = sid;
-            var lvCard = UiTokens.MakeRect("LvCard", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(944f, 296f));
+            var lvCard = UiTokens.MakeRect("LvCard", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -148f), new Vector2(944f, 348f));
             UiTokens.AddImage(lvCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
-            _cultLvHdrTxt = UiTokens.AddText(UiTokens.MakeRect("Hdr", lvCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(880f, 42f)),
-                "", 28, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
-            _cultDiffTxt = UiTokens.AddText(UiTokens.MakeRect("Diff", lvCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -76f), new Vector2(880f, 42f)),
-                "", 25, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+            _cultLvHdrTxt = UiTokens.AddText(UiTokens.MakeRect("Hdr", lvCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(880f, 40f)),
+                "", 26, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
-            var track = UiTokens.MakeRect("DustTrack", lvCard, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 122f), new Vector2(740f, 42f));
+            // 高亮预计战力飙升胶囊（操作前即强感知本次升级的精确总战力增益！）
+            var pwPill = UiTokens.MakeRect("PwPreviewPill", lvCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -68f), new Vector2(600f, 44f));
+            UiTokens.AddImage(pwPill, ArtLib.RoundedBox, new Color(0.16f, 0.11f, 0.06f, 0.90f));
+            _cultPwPreviewTxt = UiTokens.AddText(UiTokens.MakeStretch("T", pwPill, 14f, 2f, 14f, 2f),
+                "", 24, ArtLib.Hex("FFE67C"), TextAnchor.MiddleCenter, true, true);
+
+            _cultDiffTxt = UiTokens.AddText(UiTokens.MakeRect("Diff", lvCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -120f), new Vector2(888f, 40f)),
+                "", 24, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+
+            var track = UiTokens.MakeRect("DustTrack", lvCard, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 126f), new Vector2(760f, 42f));
             UiTokens.AddImage(track, UiTokens.UiSprite("ui_bar_frame"), Color.white);
             var trIn = UiTokens.MakeStretch("In", track, 4f, 4f, 4f, 4f);
             UiTokens.AddImage(trIn, ArtLib.WhiteRect, ArtLib.Hex("594E43"));
@@ -458,8 +494,8 @@ namespace ShadowForge.UI
             _cultDustFill.fillMethod = Image.FillMethod.Horizontal;
             _cultDustTxt = UiTokens.AddText(track, "", 22, Color.white, TextAnchor.MiddleCenter, true, true, false);
 
-            var btn = UiTokens.MakeComicButton(lvCard, "LvUpBtn", new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(420f, 78f),
-                "升 级 剑 灵 (长按连升)", UiBtnStyle.Gold, 25, null, true);
+            var btn = UiTokens.MakeComicButton(lvCard, "LvUpBtn", new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(460f, 82f),
+                "升 级 剑 灵 (长按连升)", UiBtnStyle.Gold, 24, null, true);
             _cultLvBtn = btn;
             _cultLvBtnImg = btn.GetComponent<Image>();
             _cultLvBtnTxt = btn.GetComponentInChildren<Text>();
@@ -468,10 +504,18 @@ namespace ShadowForge.UI
             hold.Bind(
                 onStep: () =>
                 {
+                    int beforePw = _session.Battle.Stats.TotalPower;
+                    int bLv = Math.Max(1, _session.GetSpiritLevel(sid));
+                    int bStar = Math.Max(1, _session.GetSpiritStar(sid));
+                    bool bEq = _session.Profile.EquippedSpiritIds[0] == sid || _session.Profile.EquippedSpiritIds[1] == sid;
+                    StatAggregator.CalcSpiritContribution(sid, bLv, bStar, bEq, out int bAtk, out int bHp, out _, out _);
                     if (_session.TryLevelUpSpirit(sid))
                     {
+                        int afterPw = _session.Battle.Stats.TotalPower;
+                        StatAggregator.CalcSpiritContribution(sid, bLv + 1, bStar, bEq, out int aAtk, out int aHp, out _, out _);
                         ProceduralSfx.I?.PlayCombo("upgrade", 0.80f);
                         _spiritStageAnim?.TriggerShowcaseCast(false);
+                        _spiritStageAnim?.ShowPowerGainPop(afterPw - beforePw, aAtk - bAtk, aHp - bHp);
                         _onChanged?.Invoke();
                         RefreshSpiritCultivateInPlace();
                     }
@@ -486,18 +530,34 @@ namespace ShadowForge.UI
 
             RefreshSpiritCultivateInPlace();
 
-            // 卡片 2：星级突破
+            // 卡片 2：星级突破（精修 4★→5★ 布局防出框 + 突破战力增量预览，竖向均衡填满宣纸底板）
             int needShards = _session.GetSpiritStarUpNeed(star);
             bool canStar = star < 5 && shards >= needShards;
-            var starCard = UiTokens.MakeRect("StarCard", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -482f), new Vector2(944f, 240f));
-            UiTokens.AddImage(starCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
-            UiTokens.AddText(UiTokens.MakeRect("SHdr", starCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -26f), new Vector2(560f, 42f)),
-                $"星级突破：{new string('★', star)} → {(star >= 5 ? "满星" : new string('★', star + 1))}",
-                26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).rectTransform.pivot = new Vector2(0f, 1f);
-            UiTokens.AddText(UiTokens.MakeRect("SDesc", starCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -78f), new Vector2(560f, 38f)),
-                "全属性 +45%  ·  技能冷却 -0.2秒", 23, ArtLib.Hex("1E7838"), TextAnchor.MiddleLeft, false, true).rectTransform.pivot = new Vector2(0f, 1f);
+            int starPwDelta = star < 5 ? _session.PreviewSpiritStarUpPowerDelta(sid) : 0;
+            bool isEqSp = _session.Profile.EquippedSpiritIds[0] == sid || _session.Profile.EquippedSpiritIds[1] == sid;
 
-            var shTrack = UiTokens.MakeRect("ShardTrack", starCard, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(36f, 34f), new Vector2(520f, 40f));
+            var starCard = UiTokens.MakeRect("StarCard", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -520f), new Vector2(944f, 296f));
+            UiTokens.AddImage(starCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
+
+            string starHdrTxt = star >= 5
+                ? "星级突破：已满 5星  <color=#C47A00>★★★★★</color>"
+                : $"星级突破：{star}星 → {star + 1}星  <color=#C47A00>{new string('★', star + 1)}</color>";
+            var sHdrT = UiTokens.AddText(UiTokens.MakeRect("SHdr", starCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(34f, -24f), new Vector2(544f, 42f)),
+                starHdrTxt, 24, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+            sHdrT.rectTransform.pivot = new Vector2(0f, 1f);
+
+            var sDescT = UiTokens.AddText(UiTokens.MakeRect("SDesc", starCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(34f, -74f), new Vector2(544f, 38f)),
+                "基础属性 +42%  ·  全队光环跃升  ·  冷却 -0.2秒", 22, ArtLib.Hex("1E7838"), TextAnchor.MiddleLeft, false, true);
+            sDescT.rectTransform.pivot = new Vector2(0f, 1f);
+
+            var starPwPill = UiTokens.MakeRect("StarPwPill", starCard, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(34f, -124f), new Vector2(468f, 42f));
+            starPwPill.pivot = new Vector2(0f, 1f);
+            UiTokens.AddImage(starPwPill, ArtLib.RoundedBox, new Color(0.16f, 0.11f, 0.06f, 0.88f));
+            UiTokens.AddText(UiTokens.MakeStretch("T", starPwPill, 14f, 2f, 14f, 2f),
+                star >= 5 ? "已达满星圆满 · 羁绊光环全开" : $"突破预计战力  <color=#62FF7A>+{starPwDelta:N0}</color>",
+                22, ArtLib.Hex("FFE67C"), TextAnchor.MiddleLeft, true, true);
+
+            var shTrack = UiTokens.MakeRect("ShardTrack", starCard, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(34f, 32f), new Vector2(520f, 42f));
             shTrack.pivot = new Vector2(0f, 0f);
             UiTokens.AddImage(shTrack, UiTokens.UiSprite("ui_bar_frame"), Color.white);
             var shIn = UiTokens.MakeStretch("In", shTrack, 4f, 4f, 4f, 4f);
@@ -507,16 +567,21 @@ namespace ShadowForge.UI
             shFill.fillAmount = star >= 5 ? 1f : Mathf.Clamp01((float)shards / Math.Max(1, needShards));
             UiTokens.AddText(shTrack, star >= 5 ? "已满 5 星" : $"同名碎片 {shards}/{needShards}", 22, Color.white, TextAnchor.MiddleCenter, true, true, false);
 
-            UiTokens.MakeComicButton(starCard, "StarBtn", new Vector2(1f, 0.5f), new Vector2(-32f, 0f), new Vector2(300f, 92f),
-                star >= 5 ? "已满5星" : (canStar ? $"突破至 ★{star + 1}" : "碎片不足"),
-                canStar ? UiBtnStyle.Jade : UiBtnStyle.Stone, 25, () =>
+            UiTokens.MakeComicButton(starCard, "StarBtn", new Vector2(1f, 0.5f), new Vector2(-32f, 0f), new Vector2(300f, 96f),
+                star >= 5 ? "已满5星" : (canStar ? $"突破至 {star + 1}★" : "碎片不足"),
+                canStar ? UiBtnStyle.Jade : UiBtnStyle.Stone, 24, () =>
                 {
+                    int beforePw = _session.Battle.Stats.TotalPower;
+                    StatAggregator.CalcSpiritContribution(sid, lv, star, isEqSp, out int bAtk, out int bHp, out _, out _);
                     if (_session.TryStarUpSpirit(sid))
                     {
+                        int afterPw = _session.Battle.Stats.TotalPower;
+                        StatAggregator.CalcSpiritContribution(sid, lv, Math.Min(5, star + 1), isEqSp, out int aAtk, out int aHp, out _, out _);
                         _triggerSpiritCastOnNextBuild = true;
                         ProceduralSfx.I?.Play("levelup", 0.92f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Spirit);
+                        _spiritStageAnim?.ShowPowerGainPop(afterPw - beforePw, aAtk - bAtk, aHp - bHp);
                     }
                 }, canStar);
         }
@@ -526,24 +591,37 @@ namespace ShadowForge.UI
             if (_cultBindSpiritId < 0 || _session == null) return;
             int sid = _cultBindSpiritId;
             var def = SkillAndTalentConfig.Spirits[sid];
-            int star = _session.GetSpiritStar(sid);
+            int star = Math.Max(1, _session.GetSpiritStar(sid));
             int lv = Math.Max(1, _session.GetSpiritLevel(sid));
+            bool isEq = _session.Profile.EquippedSpiritIds[0] == sid || _session.Profile.EquippedSpiritIds[1] == sid;
             int gold = _session.GetCurrency(CurrencyType.Gold);
             int dust = _session.GetCurrency(CurrencyType.ArcaneDust);
             int gCost = _session.GetSpiritLevelUpGoldCost(sid);
             int dCost = _session.GetSpiritLevelUpDustCost(sid);
             bool canLvUp = lv < 60 && gold >= gCost && dust >= dCost;
 
-            int curAtk = Mathf.RoundToInt(def.BaseAtk * (1f + (star - 1) * 0.45f) * (1f + (lv - 1) * 0.16f));
-            int nxtAtk = Mathf.RoundToInt(def.BaseAtk * (1f + (star - 1) * 0.45f) * (1f + lv * 0.16f));
-            int curHp = Mathf.RoundToInt(def.BaseHp * (1f + (star - 1) * 0.45f) * (1f + (lv - 1) * 0.16f));
-            int nxtHp = Mathf.RoundToInt(def.BaseHp * (1f + (star - 1) * 0.45f) * (1f + lv * 0.16f));
+            StatAggregator.CalcSpiritContribution(sid, lv, star, isEq, out int curAtk, out int curHp, out float curAura, out _);
+            StatAggregator.CalcSpiritContribution(sid, Math.Min(60, lv + 1), star, isEq, out int nxtAtk, out int nxtHp, out float nxtAura, out _);
+            int pwDelta = lv < 60 ? _session.PreviewSpiritLevelUpPowerDelta(sid) : 0;
+            int curTotalPw = Math.Max(1, _session.Battle.Stats.TotalPower);
+            float pctGain = pwDelta * 100f / curTotalPw;
 
             if (_cultStageNameTxt != null) _cultStageNameTxt.text = $"{def.Name}  Lv.{lv}";
-            if (_cultLvHdrTxt != null) _cultLvHdrTxt.text = $"{def.Name}   Lv.{lv} → Lv.{Math.Min(60, lv + 1)}";
-            if (_cultDiffTxt != null) _cultDiffTxt.text = $"攻击 {curAtk} → <color=#1E8838>{nxtAtk}</color>        气血 {curHp} → <color=#1E8838>{nxtHp}</color>";
+            if (_cultLvHdrTxt != null)
+                _cultLvHdrTxt.text = lv >= 60 ? $"{def.Name}   Lv.60（已满级）" : $"{def.Name}   Lv.{lv} → Lv.{lv + 1}";
+            if (_cultPwPreviewTxt != null)
+            {
+                if (lv >= 60)
+                    _cultPwPreviewTxt.text = "已臻满级 · 灵力鼎盛";
+                else if (pctGain >= 0.5f)
+                    _cultPwPreviewTxt.text = $"升 1 级预计战力  <color=#62FF7A>+{pwDelta:N0} (+{pctGain:0.#}%)</color>";
+                else
+                    _cultPwPreviewTxt.text = $"升 1 级预计战力  <color=#62FF7A>+{pwDelta:N0}</color>";
+            }
+            if (_cultDiffTxt != null)
+                _cultDiffTxt.text = $"攻 {curAtk:N0}→<color=#1E8838>{nxtAtk:N0}</color>  ·  血 {curHp:N0}→<color=#1E8838>{nxtHp:N0}</color>  ·  光环 +{curAura * 100f:0.#}%→<color=#1E8838>+{nxtAura * 100f:0.#}%</color>";
             if (_cultDustFill != null) _cultDustFill.fillAmount = Mathf.Clamp01((float)dust / Math.Max(1, dCost));
-            if (_cultDustTxt != null) _cultDustTxt.text = $"红晶 {dust}/{dCost}  ·  铜钱 {gold}/{gCost}";
+            if (_cultDustTxt != null) _cultDustTxt.text = $"红晶 {dust:N0}/{dCost:N0}  ·  铜钱 {gold:N0}/{gCost:N0}";
             if (_cultLvBtn != null) _cultLvBtn.interactable = canLvUp;
             if (_cultLvBtnTxt != null) _cultLvBtnTxt.text = lv >= 60 ? "已达满级" : "升 级 剑 灵 (长按连升)";
             if (_cultLvBtnImg != null)
@@ -553,8 +631,8 @@ namespace ShadowForge.UI
             }
             if (_cultBonusPillTxt != null)
             {
-                _session.GetSpiritTotalBonusSummary(out int totAtk, out int totHp, out int ownedCnt);
-                _cultBonusPillTxt.text = $"全灵 攻+{totAtk:N0} · 血+{totHp:N0} ({ownedCnt}/8)";
+                _session.GetSpiritTotalBonusSummary(out int totAtk, out int totHp, out float totAura, out _);
+                _cultBonusPillTxt.text = $"全灵 攻+{totAtk:N0} · 血+{totHp:N0} · 光环+{totAura * 100f:0.#}%";
             }
             UpdateSpiritLiveHeader();
         }
@@ -763,17 +841,17 @@ namespace ShadowForge.UI
                     var pArt = UiTokens.MakeRect("Art", cell, new Vector2(0.5f, 0.58f), new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(150f, 150f));
                     UiTokens.AddImage(pArt, UiTokens.UiSprite($"spirit_{i}"), Color.white, false, Image.Type.Simple).preserveAspect = true;
 
-                    var ft = UiTokens.MakeRect("Ft", cell, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 12f), new Vector2(-18f, 58f));
+                    var ft = UiTokens.MakeRect("Ft", cell, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 16f), new Vector2(-34f, 56f));
                     ft.pivot = new Vector2(0.5f, 0f);
-                    UiTokens.AddImage(ft, ArtLib.RoundedBox, new Color(0.05f, 0.06f, 0.10f, 0.84f));
-                    UiTokens.AddText(UiTokens.MakeRect("T", ft, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(176f, 26f)),
+                    UiTokens.AddImage(ft, ArtLib.RoundedBox, new Color(0.05f, 0.06f, 0.10f, 0.88f));
+                    UiTokens.AddText(UiTokens.MakeRect("T", ft, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(160f, 24f)),
                         SimBalance.RarityNames[rIdx], 22, SpiritGachaCeremonyView.TierHighlightColor(def.Rarity), TextAnchor.MiddleCenter, true, true);
-                    UiTokens.AddText(UiTokens.MakeRect("N", ft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(176f, 30f)),
+                    UiTokens.AddText(UiTokens.MakeRect("N", ft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(160f, 28f)),
                         def.Name, 22, Color.white, TextAnchor.MiddleCenter, true, true);
 
                     if (owned)
                     {
-                        var ownTag = UiTokens.MakeRect("Own", cell, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(64f, 28f));
+                        var ownTag = UiTokens.MakeRect("Own", cell, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -16f), new Vector2(62f, 28f));
                         ownTag.pivot = new Vector2(1f, 1f);
                         UiTokens.AddImage(ownTag, ArtLib.RoundedBox, ArtLib.Hex("1F9C84"));
                         UiTokens.AddText(ownTag, "已得", 22, Color.white, TextAnchor.MiddleCenter, true, true);

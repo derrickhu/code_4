@@ -286,13 +286,18 @@ namespace ShadowForge.Sim
         public void RecalcStats(bool fillHp = false)
         {
             float hpPct = Stats.MaxHp > 0 ? (float)HeroHp / Stats.MaxHp : 1f;
+            EvaluateHeroStatsForCurrentLoadout(Stats);
+            HeroHp = fillHp ? Stats.MaxHp : Math.Clamp((int)Math.Round(Stats.MaxHp * hpPct), 1, Stats.MaxHp);
+        }
 
+        void EvaluateHeroStatsForCurrentLoadout(HeroStats dst)
+        {
             int maxHp = 420 + (HeroLevel - 1) * 85;
             int atk = 36 + (HeroLevel - 1) * 8;
             int def = 10 + (HeroLevel - 1) * 3;
-            float crit = 0.16f;
+            float crit = 0.10f;
             float critDmg = 0f;
-            float lifesteal = 0.14f;
+            float lifesteal = 0.06f;
             float aspd = 1.0f;
 
             for (int i = 0; i < Equipped.Length; i++)
@@ -308,21 +313,56 @@ namespace ShadowForge.Sim
                 aspd += eq.AttackSpeed;
             }
 
-            Stats.MaxHp = maxHp;
-            Stats.Attack = atk;
-            Stats.Defense = def;
-            Stats.CritRate = Math.Clamp(crit, 0.05f, SimBalance.MaxCritRate);
-            Stats.CritMult = Math.Clamp(1.65f + critDmg, 1.50f, SimBalance.MaxCritMult);
-            Stats.Lifesteal = Math.Clamp(lifesteal, 0.05f, SimBalance.MaxLifesteal);
-            Stats.AttackSpeed = Math.Clamp(aspd, 0.80f, SimBalance.MaxAttackSpeed);
-            Stats.SkillDamageBonus = 0f;
-            Stats.BossDamageBonus = 0f;
+            dst.MaxHp = maxHp;
+            dst.Attack = atk;
+            dst.Defense = def;
+            dst.CritRate = crit;
+            dst.CritMult = 1.60f + critDmg;
+            dst.Lifesteal = lifesteal;
+            dst.AttackSpeed = aspd;
+            dst.SkillDamageBonus = 0f;
+            dst.BossDamageBonus = 0f;
 
-            Stats.TotalPower = SimBalance.CalcHeroPower(Stats);
+            if (MetaStatsHook != null)
+            {
+                MetaStatsHook.Invoke(dst);
+            }
+            else
+            {
+                dst.CritRate = Math.Clamp(dst.CritRate, 0.05f, SimBalance.MaxCritRate);
+                dst.CritMult = Math.Clamp(dst.CritMult, 1.50f, SimBalance.MaxCritMult);
+                dst.Lifesteal = Math.Clamp(dst.Lifesteal, 0.05f, SimBalance.MaxLifesteal);
+                dst.AttackSpeed = Math.Clamp(dst.AttackSpeed, 0.80f, SimBalance.MaxAttackSpeed);
+                dst.TotalPower = SimBalance.CalcHeroPower(dst);
+            }
+        }
 
-            MetaStatsHook?.Invoke(Stats);
+        /// <summary>
+        /// 零副作用精准预估穿戴某件装备后的真实总战力增量（完整计入 2/4/6 件套羁绊、槽位强化倍率与副属性软溢转化）。
+        /// 杜绝高单件评分替换拆散 6 件套导致总战力反降的“伪提升”陷阱！
+        /// </summary>
+        public int PreviewEquipPowerDelta(EquipItem candidate)
+        {
+            if (candidate == null) return 0;
+            int slotIdx = (int)candidate.Slot;
+            if (slotIdx < 0 || slotIdx >= Equipped.Length) return 0;
+            var prev = Equipped[slotIdx];
+            if (ReferenceEquals(prev, candidate)) return 0;
 
-            HeroHp = fillHp ? Stats.MaxHp : Math.Clamp((int)Math.Round(Stats.MaxHp * hpPct), 1, Stats.MaxHp);
+            var baseline = new HeroStats();
+            EvaluateHeroStatsForCurrentLoadout(baseline);
+
+            var scratch = new HeroStats();
+            Equipped[slotIdx] = candidate;
+            try
+            {
+                EvaluateHeroStatsForCurrentLoadout(scratch);
+            }
+            finally
+            {
+                Equipped[slotIdx] = prev;
+            }
+            return scratch.TotalPower - baseline.TotalPower;
         }
 
         public void Tick(float rawDt)
@@ -1381,7 +1421,8 @@ namespace ShadowForge.Sim
                 if (hitCount >= maxTargets) break;
                 hitCount++;
 
-                bool isCrit = _rng.NextDouble() < Stats.CritRate;
+                float effCritRate = ActiveSpecIndex == 0 ? Math.Min(0.95f, Stats.CritRate + 0.14f) : Stats.CritRate;
+                bool isCrit = _rng.NextDouble() < effCritRate;
                 float variance = 0.92f + (float)_rng.NextDouble() * 0.16f;
                 float bossFactor = (e.IsBoss || e.IsElite) ? (1f + Stats.BossDamageBonus + (bonusBossDmg ? 0.35f : 0f)) : 1f;
                 float vulnFactor = e.VulnerableTimer > 0f ? 1.25f : 1f;
@@ -1397,16 +1438,16 @@ namespace ShadowForge.Sim
                     if (!e.IsBoss && !e.IsDummy)
                         e.X = Math.Min(MaxKnockbackX, e.X + knockback * (e.IsElite ? 0.30f : 0.72f));
 
-                    // --- 流派 0（狂刃）：暴击叠炽刃印记（上限 4 层），满层引爆 240% 炽刃爆斩 + 3.8x 破盾倍率！ ---
+                    // --- 流派 0（狂刃）：暴击叠炽刃印记（上限 4 层；破盾期双倍叠层），满层引爆 260% 炽刃爆斩 + 4.5x 破盾倍率！ ---
                     if (ActiveSpecIndex == 0 && isCrit)
                     {
-                        BlazingMarkStacks++;
+                        BlazingMarkStacks += e.Shield > 0 ? 2 : 1;
                         if (BlazingMarkStacks >= 4)
                         {
                             BlazingMarkStacks = 0;
                             LastSpecProcCount++;
-                            int burstRaw = Math.Max(1, (int)Math.Round(Stats.Attack * 2.40f * bossFactor * vulnFactor * (Stats.CritMult * 0.88f)));
-                            int burstDealt = ApplyDamageToEnemy(e, burstRaw, isCrit: true, isTrueDot: false, shieldShredMult: 3.80f, emitDamageEvent: false);
+                            int burstRaw = Math.Max(1, (int)Math.Round(Stats.Attack * 2.60f * bossFactor * vulnFactor * (Stats.CritMult * 0.92f)));
+                            int burstDealt = ApplyDamageToEnemy(e, burstRaw, isCrit: true, isTrueDot: false, shieldShredMult: 4.50f, emitDamageEvent: false);
                             totalDealt += burstDealt;
                             Emit(new BattleEvent { Type = BattleEventType.SpecProc, TargetId = e.Id, IntParam = 0, FloatParam = burstDealt });
                         }
@@ -2067,7 +2108,8 @@ namespace ShadowForge.Sim
         {
             var cur = Equipped[(int)item.Slot];
             bool isEmptySlot = cur == null;
-            bool isBetter = isEmptySlot || item.Power > cur.Power;
+            int realPowerDelta = isEmptySlot ? item.Power : PreviewEquipPowerDelta(item);
+            bool isBetter = isEmptySlot || realPowerDelta > 0;
             bool isRarityJump = !isEmptySlot && item.Rarity > cur.Rarity;
             bool isHighRarity = (int)item.Rarity >= MinKeepRarity;
 
@@ -2614,9 +2656,9 @@ namespace ShadowForge.Sim
             {
                 case EquipSlot.Weapon:
                     it.Attack = (int)Math.Round(24 * m);
-                    it.CritRate = 0.03f + (int)rarity * 0.022f;
-                    it.CritDamage = (int)rarity >= 2 ? 0.12f * (int)rarity : 0f;
-                    it.Lifesteal = (int)rarity >= 3 ? 0.04f + ((int)rarity - 3) * 0.02f : 0.02f;
+                    it.CritRate = 0.02f + (int)rarity * 0.010f;
+                    it.CritDamage = (int)rarity >= 2 ? 0.08f * (int)rarity : 0f;
+                    it.Lifesteal = 0.015f + Math.Max(0, (int)rarity - 2) * 0.007f;
                     break;
                 case EquipSlot.Helmet:
                 case EquipSlot.Chest:
@@ -2629,18 +2671,40 @@ namespace ShadowForge.Sim
                 case EquipSlot.Boots:
                     it.MaxHp = (int)Math.Round(75 * m);
                     it.Attack = (int)Math.Round(10 * m);
-                    it.AttackSpeed = 0.04f + (int)rarity * 0.025f;
+                    it.AttackSpeed = 0.02f + (int)rarity * 0.011f;
                     break;
                 case EquipSlot.Wing:
                     it.Attack = (int)Math.Round(20 * m);
                     it.MaxHp = (int)Math.Round(180 * m);
-                    it.CritRate = 0.06f + (int)rarity * 0.02f;
-                    it.Lifesteal = 0.06f;
+                    it.CritRate = 0.02f + (int)rarity * 0.008f;
+                    it.Lifesteal = 0.018f + Math.Max(0, (int)rarity - 3) * 0.005f;
                     break;
-                default:
-                    it.Attack = (int)Math.Round(9 * m);
-                    it.MaxHp = (int)Math.Round(90 * m);
-                    it.CritRate = 0.02f + (int)rarity * 0.015f;
+                case EquipSlot.Belt:
+                    it.Attack = (int)Math.Round(6 * m);
+                    it.MaxHp = (int)Math.Round(125 * m);
+                    it.Defense = (int)Math.Round(6 * m);
+                    break;
+                case EquipSlot.Necklace:
+                    it.Attack = (int)Math.Round(7 * m);
+                    it.MaxHp = (int)Math.Round(105 * m);
+                    it.Defense = (int)Math.Round(2 * m);
+                    it.Lifesteal = 0.010f + (int)rarity * 0.004f;
+                    break;
+                case EquipSlot.Ring:
+                    it.Attack = (int)Math.Round(12 * m);
+                    it.MaxHp = (int)Math.Round(70 * m);
+                    it.CritRate = 0.015f + (int)rarity * 0.007f;
+                    break;
+                case EquipSlot.Earring:
+                    it.Attack = (int)Math.Round(12 * m);
+                    it.MaxHp = (int)Math.Round(65 * m);
+                    it.CritDamage = 0.04f + (int)rarity * 0.022f;
+                    break;
+                default: // 护符 Charm
+                    it.Attack = (int)Math.Round(10 * m);
+                    it.MaxHp = (int)Math.Round(95 * m);
+                    it.Defense = (int)Math.Round(2 * m);
+                    it.CritRate = 0.010f + (int)rarity * 0.005f;
                     break;
             }
 
@@ -2654,12 +2718,12 @@ namespace ShadowForge.Sim
                 AffixType at = (AffixType)_rng.Next(0, 6);
                 float baseVal = at switch
                 {
-                    AffixType.CritRate => 0.02f + (int)rarity * 0.008f,
-                    AffixType.CritDamage => 0.08f + (int)rarity * 0.03f,
-                    AffixType.Lifesteal => 0.015f + (int)rarity * 0.005f,
-                    AffixType.AttackSpeed => 0.03f + (int)rarity * 0.01f,
-                    AffixType.SkillDamage => 0.06f + (int)rarity * 0.025f,
-                    _ => 0.08f + (int)rarity * 0.03f // BossDamage
+                    AffixType.CritRate => 0.012f + (int)rarity * 0.004f,
+                    AffixType.CritDamage => 0.06f + (int)rarity * 0.022f,
+                    AffixType.Lifesteal => 0.008f + (int)rarity * 0.003f,
+                    AffixType.AttackSpeed => 0.018f + (int)rarity * 0.007f,
+                    AffixType.SkillDamage => 0.05f + (int)rarity * 0.018f,
+                    _ => 0.07f + (int)rarity * 0.022f // BossDamage
                 };
                 it.Affixes.Add(new EquipAffix { Type = at, Value = (float)Math.Round(baseVal, 3) });
             }

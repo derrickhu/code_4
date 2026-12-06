@@ -82,6 +82,8 @@ namespace ShadowForge.UI
         int _featuredMythicIdx = 7; // 7=太古剑魂, 6=幽冥玄凤
         Material _altarFeaturedMat;
 
+        public bool IsCeremonyActive => _gachaCeremony != null && _gachaCeremony.IsShowing;
+
         public void Init(GameSession session, PageRouter router, RectTransform uiRoot, Action onChanged)
         {
             _session = session;
@@ -151,6 +153,7 @@ namespace ShadowForge.UI
         internal void AuditOpenGachaResultSummary(List<GameSession.SpiritPullRecord> pulls) => _gachaCeremony?.AuditShowResultSummary(pulls);
         internal void AuditOpenGachaSpotlight(int spiritId, bool isNew) => _gachaCeremony?.AuditShowSpotlight(spiritId, isNew);
         internal void AuditCloseGachaCeremony() => _gachaCeremony?.Hide();
+        internal void AuditSelectSpirit(int spiritId) => _selectedSpiritId = Mathf.Clamp(spiritId, 0, SkillAndTalentConfig.Spirits.Length - 1);
 #endif
 
         public void SetInspectState(DrawerKind kind, int subTab, bool openSubOverlay = false)
@@ -1283,9 +1286,11 @@ namespace ShadowForge.UI
             {
                 bool stOk = _session.Profile.HighestStageCleared >= nxt.ReqStage;
                 bool pwOk = _session.Battle.Stats.TotalPower >= nxt.ReqPower;
+                int realmPwDelta = _session.PreviewRealmBreakthroughPowerDelta();
                 string c1 = stOk ? $"<color=#1D8238>✓ 通关第 {nxt.ReqStage} 关（已达标）</color>" : $"<color=#8E2A14>○ 通关第 {nxt.ReqStage} 关（当前 {_session.Profile.HighestStageCleared}）</color>";
                 string c2 = pwOk ? $"<color=#1D8238>✓ 战力达到 {nxt.ReqPower:N0}（已达标）</color>" : $"<color=#8E2A14>○ 战力达到 {nxt.ReqPower:N0}（当前 {_session.Battle.Stats.TotalPower:N0}）</color>";
-                string gift = "★ 破境赠礼：+5 经脉赐福点" + (string.IsNullOrEmpty(nxt.UnlockHint) ? "" : $"  ·  {nxt.UnlockHint}");
+                string pwGainStr = realmPwDelta > 0 ? $"预计战力 +{realmPwDelta:N0} · " : "";
+                string gift = $"★ {pwGainStr}+5 经脉赐福点" + (string.IsNullOrEmpty(nxt.UnlockHint) ? "" : $" · {nxt.UnlockHint}");
                 UiTokens.AddText(UiTokens.MakeStretch("T", reqCard, 28f, 16f, 28f, 16f),
                     $"{c1}\n{c2}\n<color=#7A4208>{gift}</color>", 24, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.32f;
             }

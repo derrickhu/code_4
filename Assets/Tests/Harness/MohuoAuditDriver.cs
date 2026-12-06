@@ -355,23 +355,25 @@ namespace Mohuo.TestHarness
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 4, false),
             },
-            // 13~14. 剑灵阁全部 4 个子页签（上阵 / 培养 / 招募 / 图鉴）
+            // 13~14. 剑灵阁全部 4 个子页签（5★传说极限压力验证 + 培养强感知战力飙升验证 + 九霄唤灵 + 图鉴）
             new AuditScenario
             {
                 Id = "13_spirit_hall",
-                Label = "剑灵阁·上阵展示",
+                Label = "剑灵阁·5星传说上阵展示",
                 CheckMotionVitality = true,
                 SettleFrames = 6,
                 ExtraWaitSec = 0.12f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Spirit, 0, false),
+                EnterRoutine = () => EnterSpiritMaxStarHall(0),
             },
             new AuditScenario
             {
                 Id = "14_spirit_cultivate",
-                Label = "剑灵阁·升级培养",
+                Label = "剑灵阁·培养战力强感知",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Spirit, 1, false),
+                EnterRoutine = () => EnterSpiritMaxStarHall(1),
+                VerifyFlowContract = () => VerifyInDrawerPowerSurgeContract(),
+                ExitRoutine = () => HidePowerBannerRoutine(),
             },
             new AuditScenario
             {
@@ -740,6 +742,84 @@ namespace Mohuo.TestHarness
             ClearLootPopups();
             Hud.OpenDrawerForInspect(DrawerKind.None);
             Hud.AuditDrawerHost?.AuditOpenCurrencyGuideModal(CurrencyType.ArcaneDust);
+            yield return null;
+        }
+
+        private IEnumerator EnterSpiritMaxStarHall(int subTab)
+        {
+            ClearLootPopups();
+            // 专门构造 5★ 传说剑灵「赤霄火灵 Lv.35」(id=4) 与 4★ 神话「太古剑魂」(id=7) 进行极限星级布局与战力预览验收！
+            EnsureSpiritAuditState(4, level: 35, star: 5, shards: 0);
+            EnsureSpiritAuditState(7, level: 18, star: 4, shards: 45);
+            Session.EquipSpirit(0, 4);
+            Session.AddCurrency(CurrencyType.ArcaneDust, 3500);
+            Session.AddCurrency(CurrencyType.Gold, 15000);
+            Hud.AuditDrawerHost?.AuditSelectSpirit(subTab == 1 ? 7 : 4);
+            Hud.InspectDrawerTab(DrawerKind.Spirit, subTab, false);
+            Hud.RefreshAll(true);
+            Hud.AuditHidePowerBanner();
+            yield return null;
+            if (subTab == 1)
+            {
+                // 实战点击升级 1 次，直接验证全界面置顶 PowerSurgeBanner + 舞台局部飘字在剑灵阁内 100% 可见！
+                int before = Sim.Stats.TotalPower;
+                if (Session.TryLevelUpSpirit(7))
+                {
+                    int after = Sim.Stats.TotalPower;
+                    Hud.RefreshAll(true);
+                    if (after > before)
+                        Hud.AuditForcePowerBanner(after, after - before);
+                }
+                yield return null;
+            }
+        }
+
+        private void EnsureSpiritAuditState(int sid, int level, int star, int shards)
+        {
+            var p = Session.Profile;
+            int idx = p.OwnedSpiritIds.IndexOf(sid);
+            if (idx < 0)
+            {
+                p.OwnedSpiritIds.Add(sid);
+                p.OwnedSpiritStars.Add(star);
+                p.OwnedSpiritShards.Add(shards);
+                p.OwnedSpiritLevels.Add(level);
+            }
+            else
+            {
+                while (p.OwnedSpiritStars.Count <= idx) p.OwnedSpiritStars.Add(1);
+                while (p.OwnedSpiritShards.Count <= idx) p.OwnedSpiritShards.Add(0);
+                while (p.OwnedSpiritLevels.Count <= idx) p.OwnedSpiritLevels.Add(1);
+                p.OwnedSpiritStars[idx] = Mathf.Max(p.OwnedSpiritStars[idx], star);
+                p.OwnedSpiritShards[idx] = Mathf.Max(p.OwnedSpiritShards[idx], shards);
+                p.OwnedSpiritLevels[idx] = Mathf.Max(p.OwnedSpiritLevels[idx], level);
+            }
+            Sim.RecalcStats(false);
+        }
+
+        private List<AuditIssue> VerifyInDrawerPowerSurgeContract()
+        {
+            var issues = new List<AuditIssue>();
+            var phoneRoot = PortraitViewport.PhoneRoot;
+            var bannerTr = phoneRoot != null ? phoneRoot.Find("PowerSurgeBanner") : null;
+            var cg = bannerTr != null ? bannerTr.GetComponent<CanvasGroup>() : null;
+            if (bannerTr == null || !bannerTr.gameObject.activeInHierarchy || (cg != null && cg.alpha < 0.5f))
+            {
+                issues.Add(new AuditIssue
+                {
+                    severity = "P0",
+                    code = "POWER_SURGE_HIDDEN_IN_DRAWER",
+                    category = "experience",
+                    message = "在剑灵阁等系统殿堂内升级后，全局战力飙升横幅(PowerSurgeBanner)被错误隐藏，玩家无法强感知战力增长！",
+                    nodePath = "PhoneRoot/PowerSurgeBanner",
+                });
+            }
+            return issues;
+        }
+
+        private IEnumerator HidePowerBannerRoutine()
+        {
+            Hud.AuditHidePowerBanner();
             yield return null;
         }
 

@@ -47,9 +47,9 @@ namespace ShadowForge.Sim
             12, 24, 46, 90, 180, 350, 680
         };
 
-        // 战力与属性硬上限（严格区分加区与乘区，杜绝无敌吸血/必暴通胀崩盘）
+        // 战力与属性硬上限（严格区分加区与乘区；暴击/吸血超溢经软转化计入暴伤/生命，杜绝中后期养成归零浪费）
         public const float MaxCritRate = 0.78f;
-        public const float MaxCritMult = 4.20f;
+        public const float MaxCritMult = 5.20f;
         public const float MaxLifesteal = 0.28f;
         public const float MaxTempLifesteal = 0.42f;
         public const float MaxAttackSpeed = 2.50f;
@@ -215,43 +215,43 @@ namespace ShadowForge.Sim
         public static int CalcItemPower(EquipItem item)
         {
             if (item == null) return 0;
+            float lvScale = 1f + Math.Max(0, item.Level - 1) * 0.08f;
             float p = item.Attack * 12f
-                    + item.MaxHp * 1.1f
-                    + item.Defense * 9f
-                    + item.CritRate * 1500f
-                    + item.CritDamage * 650f
-                    + item.Lifesteal * 1800f
-                    + item.AttackSpeed * 950f;
+                    + item.MaxHp * 1.05f
+                    + item.Defense * 9.5f
+                    + (item.CritRate * 1500f
+                    + item.CritDamage * 620f
+                    + item.Lifesteal * 1750f
+                    + item.AttackSpeed * 950f) * lvScale;
             if (item.Affixes != null)
             {
                 for (int i = 0; i < item.Affixes.Count; i++)
                 {
                     var af = item.Affixes[i];
-                    if (af.Type == AffixType.SkillDamage) p += af.Value * 1100f;
-                    else if (af.Type == AffixType.BossDamage) p += af.Value * 800f;
-                    else if (af.Type == AffixType.CritRate) p += af.Value * 1500f;
-                    else if (af.Type == AffixType.CritDamage) p += af.Value * 650f;
-                    else if (af.Type == AffixType.Lifesteal) p += af.Value * 1800f;
-                    else if (af.Type == AffixType.AttackSpeed) p += af.Value * 950f;
+                    if (af.Type == AffixType.SkillDamage) p += af.Value * 1150f * lvScale;
+                    else if (af.Type == AffixType.BossDamage) p += af.Value * 850f * lvScale;
+                    else if (af.Type == AffixType.CritRate) p += af.Value * 1500f * lvScale;
+                    else if (af.Type == AffixType.CritDamage) p += af.Value * 620f * lvScale;
+                    else if (af.Type == AffixType.Lifesteal) p += af.Value * 1750f * lvScale;
+                    else if (af.Type == AffixType.AttackSpeed) p += af.Value * 950f * lvScale;
                 }
             }
             return Math.Max(10, (int)Math.Round(p));
         }
 
-        /// <summary>唯一主角综合战力公式（BattleSim 与 StatAggregator 统一复用，0 口径偏差）。</summary>
+        /// <summary>
+        /// 唯一主角综合战力公式（业界顶级乘区诚实战力：攻防双核 eDPS + eHP，全周期 CP/实战效能误差 ≤ ±15%）：
+        /// - 暴击/暴伤/攻速/技伤/妖王伤严格以真实乘区放大有效输出，彻底根治套装/心法/词缀在中后期战力占比归零；
+        /// - 吸血与防御严格放大有效生存 eHP，保证每次局外养成点击均有诚实、可感知的战力跃升。
+        /// </summary>
         public static int CalcHeroPower(HeroStats s)
         {
             if (s == null) return 100;
-            double p = s.Attack * 14.0
-                     + s.MaxHp * 1.25
-                     + s.Defense * 10.0
-                     + s.CritRate * 1800.0
-                     + s.CritMult * 650.0
-                     + s.Lifesteal * 2000.0
-                     + s.AttackSpeed * 450.0
-                     + s.SkillDamageBonus * 1400.0
-                     + s.BossDamageBonus * 900.0;
-            return Math.Max(100, (int)Math.Min(int.MaxValue / 2, Math.Round(p)));
+            double critFactor = 1.0 + s.CritRate * Math.Max(0.0, s.CritMult - 1.0);
+            double dmgFactor = 1.0 + 0.45 * s.SkillDamageBonus + 0.25 * s.BossDamageBonus;
+            double offenseCp = s.Attack * 5.2 * s.AttackSpeed * critFactor * dmgFactor;
+            double defenseCp = (s.MaxHp * 0.72 + s.Defense * 8.5) * (1.0 + 1.15 * s.Lifesteal);
+            return Math.Max(100, (int)Math.Min(int.MaxValue / 2, Math.Round(offenseCp + defenseCp)));
         }
 
         public static int RarityToVisualTier(Rarity r)

@@ -36,6 +36,13 @@ namespace ShadowForge.UI
         Image _burstImg;
         RectTransform _skillPopRt;
         Text _skillPopTxt;
+        RectTransform _powerPopRt;
+        CanvasGroup _powerPopCg;
+        Text _powerPopTxt;
+        float _powerPopTimer;
+        int _powerPopAccPw;
+        int _powerPopAccAtk;
+        int _powerPopAccHp;
 
         readonly RectTransform[] _wispRts = new RectTransform[3];
         readonly Image[] _wispImgs = new Image[3];
@@ -141,6 +148,44 @@ namespace ShadowForge.UI
             _skillPopTxt = UiTokens.AddText(_skillPopRt, $"★ {skillName}!", 28, _subCol, TextAnchor.MiddleCenter, true, true);
             _skillPopTxt.raycastTarget = false;
             _skillPopRt.gameObject.SetActive(false);
+
+            // 升级/升星局部强感知属性飙升浮标（零 GC、支持长按连升累加！）
+            _powerPopRt = UiTokens.MakeRect("PowerGainPop", _stageRoot, new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), new Vector2(0f, 92f), new Vector2(460f, 52f));
+            _powerPopCg = _powerPopRt.gameObject.AddComponent<CanvasGroup>();
+            _powerPopCg.blocksRaycasts = false;
+            var popBg = UiTokens.AddImage(_powerPopRt, UiTokens.UiSprite("ui_res_ribbon") ?? ArtLib.RoundedBox, new Color(0.08f, 0.06f, 0.03f, 0.88f));
+            popBg.raycastTarget = false;
+            _powerPopTxt = UiTokens.AddText(UiTokens.MakeStretch("Txt", _powerPopRt, 14f, 4f, 14f, 4f),
+                "", 24, ArtLib.Hex("FFE97A"), TextAnchor.MiddleCenter, true, true);
+            _powerPopTxt.raycastTarget = false;
+            _powerPopRt.gameObject.SetActive(false);
+        }
+
+        public void ShowPowerGainPop(int powerDelta, int atkDelta, int hpDelta)
+        {
+            if (_powerPopRt == null || _powerPopTxt == null) return;
+            if (powerDelta <= 0 && atkDelta <= 0 && hpDelta <= 0) return;
+
+            if (_powerPopTimer > 0f)
+            {
+                _powerPopAccPw += Mathf.Max(0, powerDelta);
+                _powerPopAccAtk += Mathf.Max(0, atkDelta);
+                _powerPopAccHp += Mathf.Max(0, hpDelta);
+            }
+            else
+            {
+                _powerPopAccPw = Mathf.Max(0, powerDelta);
+                _powerPopAccAtk = Mathf.Max(0, atkDelta);
+                _powerPopAccHp = Mathf.Max(0, hpDelta);
+            }
+            _powerPopTimer = 1.35f;
+            _powerPopRt.gameObject.SetActive(true);
+            _powerPopRt.SetAsLastSibling();
+            _powerPopRt.localScale = Vector3.one * 1.18f;
+            if (_powerPopCg != null) _powerPopCg.alpha = 1f;
+            _powerPopTxt.text = _powerPopAccPw > 0
+                ? $"战力 <color=#62FF7A>+{_powerPopAccPw:N0}</color>  ·  攻+{_powerPopAccAtk:N0} 血+{_powerPopAccHp:N0}"
+                : $"攻 <color=#62FF7A>+{_powerPopAccAtk:N0}</color>  ·  血 <color=#62FF7A>+{_powerPopAccHp:N0}</color>";
         }
 
         public void TriggerShowcaseCast(bool playSfx = true)
@@ -240,6 +285,21 @@ namespace ShadowForge.UI
                     tc.a = tu < 0.72f ? 1f : (1f - (tu - 0.72f) / 0.28f);
                     _skillPopTxt.color = tc;
                     if (_castTimer <= 0f) _skillPopRt.gameObject.SetActive(false);
+                }
+            }
+
+            if (_powerPopTimer > 0f && _powerPopRt != null)
+            {
+                _powerPopTimer = Mathf.Max(0f, _powerPopTimer - dt);
+                float pu = 1f - (_powerPopTimer / 1.35f);
+                _powerPopRt.anchoredPosition = new Vector2(0f, 88f + pu * 44f);
+                _powerPopRt.localScale = Vector3.Lerp(_powerPopRt.localScale, Vector3.one, Mathf.Clamp01(dt * 14f));
+                if (_powerPopCg != null)
+                    _powerPopCg.alpha = pu < 0.72f ? 1f : Mathf.Clamp01(1f - (pu - 0.72f) / 0.28f);
+                if (_powerPopTimer <= 0f)
+                {
+                    _powerPopAccPw = _powerPopAccAtk = _powerPopAccHp = 0;
+                    _powerPopRt.gameObject.SetActive(false);
                 }
             }
 
