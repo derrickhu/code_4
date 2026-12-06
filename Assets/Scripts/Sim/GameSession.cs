@@ -426,6 +426,9 @@ namespace ShadowForge.Sim
 
         static int FindStageClearQuestIndex(int stageIndex)
         {
+            // 仅对新手启蒙前 2 关（炎魔牛王、玄甲石魔将）施加主线前置门控，确保新玩家完成穿装/世界之树/强化/破境启蒙后再打王；
+            // 第 3 关起不再被世界之树倒计时或支线殿堂硬锁，满 5 波即可自由迎战，且主线 ClearStage(3→4→5→…) 仍按 +1 循序渐进并自动累计完成！
+            if (stageIndex > 2) return -1;
             for (int i = 0; i < MetaConfig.MainQuests.Length; i++)
             {
                 var q = MetaConfig.MainQuests[i];
@@ -611,6 +614,7 @@ namespace ShadowForge.Sim
             Profile.ForgeLevel = Math.Min(MetaConfig.MaxForgeLevel, Profile.ForgeLevel + 1);
             Battle.SetForgeLevel(Profile.ForgeLevel);
             ApplyAutoSettingsToBattle();
+            SyncStageMilestoneUnlocks(true);
             RefreshCumulativeQuestProgress();
             SaveDirty = true;
         }
@@ -736,7 +740,8 @@ namespace ShadowForge.Sim
                     if (def.IsKeystone) canUpgradeKeystone = true;
                 }
             }
-            dots[0] = specTotalLv < 4 ? (upgradeableNodes >= 1) : (upgradeableNodes >= 2 || canUpgradeKeystone);
+            bool questNeedsTalent = CurrentQuest != null && CurrentQuest.GoalType == QuestGoalType.StudyTalent && !CanClaimCurrentQuest();
+            dots[0] = (specTotalLv < 4 || questNeedsTalent) ? (upgradeableNodes >= 1) : (upgradeableNodes >= 2 || canUpgradeKeystone);
 
             // 1. 技能符文：专属符文碎片足够升级必亮；用残卷升级技能仅在心法无需残卷且未刚查看过符文页时温和提示
             bool runeScrollCooldown = (Clock.UtcNowSeconds - _lastRuneTabVisitUtcSec) < 60;
@@ -751,8 +756,9 @@ namespace ShadowForge.Sim
             }
             // 2. 符文刻印：今日有免费刻印
             dots[2] = Profile.DailyFreeEngravingLeft > 0;
-            // 3. 经脉赐福：积累 >= 3 点再提示（克制降噪）
-            dots[3] = GetFreeBlessingPoints() >= 3;
+            // 3. 经脉赐福：积累 >= 3 点再提示（主线明确要求赐福时有 1 点即亮）
+            bool questNeedsBlessing = CurrentQuest != null && CurrentQuest.GoalType == QuestGoalType.AllocateBlessing && !CanClaimCurrentQuest();
+            dots[3] = GetFreeBlessingPoints() >= (questNeedsBlessing ? 1 : 3);
 
             // 4. 槽位强化：新手引导期即时响应；持续刷怪期采用「成组 3 连强/全身共鸣 + 45s 离开静默窗」彻底根治高频红点疲劳！
             bool isEnhanceTutorial = Profile.TotalEnhances < 2
@@ -899,6 +905,7 @@ namespace ShadowForge.Sim
             Battle.RecalcStats(false);
             CheckPowerChange();
             AdvanceQuestByDelta(QuestGoalType.EnhanceAnySlot, 1);
+            RefreshCumulativeQuestProgress();
             EmitMeta(MetaEventType.SlotEnhanced, idx, lv + 1);
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
@@ -935,9 +942,54 @@ namespace ShadowForge.Sim
 
         // ==================== 主线任务链 & 功能渐进解锁 ====================
 
-        public QuestDef CurrentQuest => Profile.CurrentQuestIndex < MetaConfig.MainQuests.Length
-            ? MetaConfig.MainQuests[Profile.CurrentQuestIndex]
-            : null;
+        public QuestDef CurrentQuest => MetaConfig.GetQuestDef(Profile.CurrentQuestIndex);
+
+        /// <summary>
+        /// 主线任务「一键直达」唯一路由真源（供主界面任务条点击与各殿堂智能落点子页签共用，零硬编码分散）：
+        /// drawerId 对应 DrawerKind（0None 1Sect 2Spirit 3Martial 4WorldTree 5Dungeon 6Realm 7Shop 8AutoSettings 9Guild 10Arena）。
+        /// </summary>
+        public static bool GetQuestTargetRoute(QuestDef q, out int reqFeatureId, out int drawerId, out int subTab)
+        {
+            reqFeatureId = -1;
+            drawerId = 0;
+            subTab = -1;
+            if (q == null) return false;
+            switch (q.GoalType)
+            {
+                case QuestGoalType.UpgradeForgeLevel:
+                    reqFeatureId = (int)FeatureId.Furnace; drawerId = 4; return true;
+                case QuestGoalType.EnhanceAnySlot:
+                    reqFeatureId = (int)FeatureId.MartialHall; drawerId = 3; subTab = 4; return true;
+                case QuestGoalType.StudyTalent:
+                    reqFeatureId = (int)FeatureId.MartialHall; drawerId = 3; subTab = 0; return true;
+                case QuestGoalType.UpgradeRuneTotal:
+                    reqFeatureId = (int)FeatureId.MartialHall; drawerId = 3; subTab = 1; return true;
+                case QuestGoalType.AllocateBlessing:
+                    reqFeatureId = (int)FeatureId.MartialHall; drawerId = 3; subTab = 3; return true;
+                case QuestGoalType.RealmBreakthrough:
+                    reqFeatureId = (int)FeatureId.Realm; drawerId = 6; return true;
+                case QuestGoalType.ClaimShopGift:
+                    reqFeatureId = (int)FeatureId.Shop; drawerId = 7; subTab = 0; return true;
+                case QuestGoalType.ClearDungeon:
+                    reqFeatureId = (int)FeatureId.Dungeon; drawerId = 5; subTab = 0; return true;
+                case QuestGoalType.ExploreCavern:
+                    reqFeatureId = (int)FeatureId.Dungeon; drawerId = 5; subTab = 1; return true;
+                case QuestGoalType.SummonSpirit:
+                    reqFeatureId = (int)FeatureId.SpiritCabinet; drawerId = 2; subTab = 2; return true;
+                case QuestGoalType.UpgradeSpirit:
+                    reqFeatureId = (int)FeatureId.SpiritCabinet; drawerId = 2; subTab = 1; return true;
+                case QuestGoalType.SectSignIn:
+                    reqFeatureId = (int)FeatureId.SectHall; drawerId = 1; return true;
+                case QuestGoalType.ArenaChallenge:
+                    reqFeatureId = (int)FeatureId.Arena; drawerId = 10; subTab = 0; return true;
+                case QuestGoalType.GuildDonate:
+                    reqFeatureId = (int)FeatureId.Guild; drawerId = 9; subTab = 0; return true;
+                case QuestGoalType.GuildTech:
+                    reqFeatureId = (int)FeatureId.Guild; drawerId = 9; subTab = 1; return true;
+                default:
+                    return false;
+            }
+        }
 
         public int GetCurrentQuestProgress()
         {
@@ -1033,7 +1085,7 @@ namespace ShadowForge.Sim
             return true;
         }
 
-        /// <summary>按任务/关卡/炉阶同步渐进式解锁（每个节点最多解锁 1 项核心系统，前期聚焦做任务/手动换装/过关打首领，解锁剑灵阁即送首发剑灵跑起来！）。</summary>
+        /// <summary>按任务/关卡/炉阶同步渐进式解锁（每个节点最多解锁 1 项核心系统，与主线链/提示文案 100% 单一真源对齐！）。</summary>
         public void SyncStageMilestoneUnlocks(bool emitEvents)
         {
             int qi = Profile.CurrentQuestIndex;
@@ -1044,12 +1096,12 @@ namespace ShadowForge.Sim
             if (qi >= 7 || st >= 1) UnlockFeature(FeatureId.MartialHall, emitEvents);
             if (qi >= 8 || st >= 2) UnlockFeature(FeatureId.Realm, emitEvents);
             if (qi >= 11 || st >= 2) UnlockFeature(FeatureId.AutoBattle, emitEvents);
-            if (qi >= 12 || st >= 3) UnlockFeature(FeatureId.Shop, emitEvents);
-            if (qi >= 13 || st >= 3) UnlockFeature(FeatureId.Dungeon, emitEvents);
-            if (qi >= 14 || st >= 4 || Profile.OwnedSpiritIds.Count > 0) UnlockFeature(FeatureId.SpiritCabinet, emitEvents);
-            if (qi >= 15 || st >= 5) UnlockFeature(FeatureId.SectHall, emitEvents);
-            if (qi >= 17 || st >= 6) UnlockFeature(FeatureId.Arena, emitEvents);
-            if (st >= 7) UnlockFeature(FeatureId.Guild, emitEvents);
+            if (qi >= 13 || st >= 3) UnlockFeature(FeatureId.Shop, emitEvents);
+            if (qi >= 17 || st >= 3) UnlockFeature(FeatureId.Dungeon, emitEvents);
+            if (qi >= 20 || flv >= 4 || st >= 4 || Profile.OwnedSpiritIds.Count > 0) UnlockFeature(FeatureId.SpiritCabinet, emitEvents);
+            if (qi >= 23 || st >= 4) UnlockFeature(FeatureId.SectHall, emitEvents);
+            if (qi >= 29 || st >= 5) UnlockFeature(FeatureId.Arena, emitEvents);
+            if (qi >= 34 || st >= 6) UnlockFeature(FeatureId.Guild, emitEvents);
 
             // 兼容老存档：已解锁剑灵阁但尚未领取开阁首赠的账号自动补发首发剑灵与唤灵符
             if (IsFeatureUnlocked(FeatureId.SpiritCabinet) && !Profile.StarterSpiritGifted)
@@ -1104,7 +1156,7 @@ namespace ShadowForge.Sim
                     bullet2 = "每次破境另赠 +5 经脉赐福点";
                     break;
                 case FeatureId.Shop:
-                    name = "江湖坊市"; unlockHint = "完成主线 12"; iconKey = "nav_shop"; targetDrawerId = 7;
+                    name = "江湖坊市"; unlockHint = "完成主线 13"; iconKey = "nav_shop"; targetDrawerId = 7;
                     bullet1 = "每日领灵玉、魂晶与加速符";
                     bullet2 = "铜钱坊按日上新残卷与精铁";
                     break;
@@ -1114,22 +1166,22 @@ namespace ShadowForge.Sim
                     bullet2 = "灵脉掘晶打磨，激活五座共鸣灵阵";
                     break;
                 case FeatureId.Arena:
-                    name = "演武场"; unlockHint = "通关第 6 关"; iconKey = "badge_arena"; targetDrawerId = 10;
+                    name = "演武场"; unlockHint = "通关第 5 关"; iconKey = "badge_arena"; targetDrawerId = 10;
                     bullet1 = "切磋侠客升段，赢荣誉与魂晶";
                     bullet2 = "荣誉宝阁每日兑换残卷、唤灵符";
                     break;
                 case FeatureId.SectHall:
-                    name = "宗门仙山"; unlockHint = "通关第 5 关"; iconKey = "nav_sect"; targetDrawerId = 1;
+                    name = "宗门仙山"; unlockHint = "通关第 4 关"; iconKey = "nav_sect"; targetDrawerId = 1;
                     bullet1 = "每日签到、七日豪礼与神兵图鉴";
                     bullet2 = "离线聚灵自动积攒铜钱、红晶、魂晶";
                     break;
                 case FeatureId.Guild:
-                    name = "仙盟"; unlockHint = "通关第 7 关"; iconKey = "nav_guild"; targetDrawerId = 9;
+                    name = "仙盟"; unlockHint = "通关第 6 关"; iconKey = "nav_guild"; targetDrawerId = 9;
                     bullet1 = "香火捐献攒盟贡，研习四系科技";
                     bullet2 = "共讨赤焰魔皇，同享魂晶与红晶";
                     break;
                 default:
-                    name = "剑灵阁"; unlockHint = "通关第 4 关"; iconKey = "nav_spirit"; targetDrawerId = 2;
+                    name = "剑灵阁"; unlockHint = "树4级或通4关"; iconKey = "nav_spirit"; targetDrawerId = 2;
                     bullet1 = "赠【青霜剑灵】自动出战，附赠唤灵符 ×3";
                     bullet2 = "双灵随行斩妖护法，全图鉴常驻 30% 加成";
                     break;
@@ -1167,6 +1219,79 @@ namespace ShadowForge.Sim
                 case QuestGoalType.ClearStage: return Profile.HighestStageCleared;
                 case QuestGoalType.RealmBreakthrough: return Profile.RealmLevel;
                 case QuestGoalType.ReachPower: return Battle.Stats.TotalPower;
+                case QuestGoalType.StudyTalent:
+                {
+                    int sum = 0;
+                    for (int i = 0; i < Profile.TalentNodeLevels.Length; i++)
+                        sum += Math.Max(0, Profile.TalentNodeLevels[i]);
+                    return sum;
+                }
+                case QuestGoalType.AllocateBlessing:
+                    return GetSpentBlessingPoints();
+                case QuestGoalType.ClaimShopGift:
+                {
+                    int fallback = CountSetBits(Profile.DailyFreeShopClaimedMask);
+                    for (int i = 0; i < Profile.DailyShopBought.Length; i++)
+                        fallback += Math.Max(0, Profile.DailyShopBought[i]);
+                    return Math.Max(Profile.TotalShopClaims, fallback);
+                }
+                case QuestGoalType.ClearDungeon:
+                {
+                    int fallback = Math.Max(0, 2 - Profile.DailyDungeonLeft[0])
+                                 + Math.Max(0, 2 - Profile.DailyDungeonLeft[1])
+                                 + Math.Max(0, Profile.EndlessTowerFloor);
+                    return Math.Max(Profile.TotalDungeonRuns, fallback);
+                }
+                case QuestGoalType.ExploreCavern:
+                {
+                    int fallback = Math.Max(0, (Profile.CavernLevel - 1) * 3 + Profile.CavernExp);
+                    for (int i = 0; i < Profile.CrystalQueueRarity.Length; i++)
+                        if (Profile.CrystalQueueRarity[i] > 0) fallback = Math.Max(fallback, 1);
+                    for (int i = 0; i < Profile.ResonatedCrystalTier.Length; i++)
+                        if (Profile.ResonatedCrystalTier[i] > 0) fallback = Math.Max(fallback, 1);
+                    return Math.Max(Profile.TotalCavernExplores, fallback);
+                }
+                case QuestGoalType.SummonSpirit:
+                {
+                    int fallback = Math.Max(0, Profile.OwnedSpiritIds.Count - (Profile.StarterSpiritGifted ? 1 : 0))
+                                 + Math.Max(0, Profile.SpiritPityCounter);
+                    return Math.Max(Profile.TotalSpiritSummons, fallback);
+                }
+                case QuestGoalType.UpgradeSpirit:
+                {
+                    int sum = 0;
+                    for (int i = 0; i < Profile.OwnedSpiritLevels.Count; i++)
+                        sum += Math.Max(0, Profile.OwnedSpiritLevels[i] - 1);
+                    return sum;
+                }
+                case QuestGoalType.SectSignIn:
+                    return Math.Max(Profile.SignInDaysClaimed, Profile.SignedInToday ? 1 : 0);
+                case QuestGoalType.ArenaChallenge:
+                {
+                    int fallback = Math.Max(0, 5 - Profile.DailyDungeonLeft[3])
+                                 + (Profile.ArenaScore != 1000 ? 1 : 0);
+                    return Math.Max(Profile.TotalArenaBattles, fallback);
+                }
+                case QuestGoalType.GuildDonate:
+                {
+                    int fallback = Math.Max(0, 3 - Profile.DailyGuildDonateLeft)
+                                 + (Profile.GuildLevel > 1 || Profile.GuildExp > 0 ? 1 : 0);
+                    return Math.Max(Profile.TotalGuildDonates, fallback);
+                }
+                case QuestGoalType.GuildTech:
+                {
+                    int sum = 0;
+                    for (int i = 0; i < Profile.GuildTechLevels.Length; i++)
+                        sum += Math.Max(0, Profile.GuildTechLevels[i]);
+                    return sum;
+                }
+                case QuestGoalType.UpgradeRuneTotal:
+                {
+                    int sum = 0;
+                    for (int i = 0; i < Profile.RuneLevels.Length; i++)
+                        sum += Math.Max(0, Profile.RuneLevels[i] - 1);
+                    return sum;
+                }
                 default: return Profile.CurrentQuestProgress;
             }
         }
@@ -1181,6 +1306,7 @@ namespace ShadowForge.Sim
             AddCurrency(r.Cur, r.Amount);
             Profile.SignedInToday = true;
             Profile.SignInDaysClaimed++;
+            RefreshCumulativeQuestProgress();
             EmitMeta(MetaEventType.SignInClaimed, Profile.SignInDaysClaimed, r.Amount, r.Label);
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
@@ -1550,6 +1676,7 @@ namespace ShadowForge.Sim
             Profile.TalentNodeLevels[globalIdx] = lv + 1;
             Battle.RecalcStats(false);
             CheckPowerChange();
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;
@@ -1716,10 +1843,12 @@ namespace ShadowForge.Sim
                 bool isNew = GrantSpiritOrShards(sid);
                 results.Add(new SpiritPullRecord(sid, isNew, isNew ? 0 : 10));
             }
+            Profile.TotalSpiritSummons += pulls;
 
             SyncBattleSkillsAndSpirits();
             Battle.RecalcStats(false);
             CheckPowerChange();
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;
@@ -1845,6 +1974,9 @@ namespace ShadowForge.Sim
                 _ => BattleMode.DungeonArena
             };
             bool ok = Battle.EnterDungeon(mode, Profile.EndlessTowerFloor + 1);
+            if (ok && dungeonIdx != 3) Profile.TotalDungeonRuns++;
+            if (ok && dungeonIdx == 3) Profile.TotalArenaBattles++;
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return ok;
@@ -1855,6 +1987,8 @@ namespace ShadowForge.Sim
             if (dungeonIdx < 0 || dungeonIdx > 3 || dungeonIdx == 2) return false;
             if (Profile.DailyDungeonLeft[dungeonIdx] <= 0) return false;
             Profile.DailyDungeonLeft[dungeonIdx]--;
+            if (dungeonIdx == 3) Profile.TotalArenaBattles++;
+            else Profile.TotalDungeonRuns++;
 
             var mode = dungeonIdx switch
             {
@@ -1863,6 +1997,7 @@ namespace ShadowForge.Sim
                 _ => BattleMode.DungeonArena
             };
             GrantDungeonRewards(mode, true, Battle.Stats.Attack * 80);
+            RefreshCumulativeQuestProgress();
             RedDots = RedDotCalculator.Evaluate(this);
             return true;
         }
@@ -1946,7 +2081,9 @@ namespace ShadowForge.Sim
             if (!SpendCurrency(offer.CostCur, offer.CostAmt)) return false;
 
             Profile.DailyShopBought[slotIdx]++;
+            Profile.TotalShopClaims++;
             AddCurrency(offer.RewardCur, offer.RewardAmt);
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;

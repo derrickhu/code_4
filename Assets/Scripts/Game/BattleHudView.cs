@@ -1023,24 +1023,27 @@ namespace ShadowForge
                 {
                     ProceduralSfx.I?.Play("click", 0.45f);
                     var q = _session?.CurrentQuest;
-                    if (q != null && q.GoalType == QuestGoalType.UpgradeForgeLevel && CheckFeatureUnlockedOrToast(FeatureId.Furnace))
-                        _router?.OpenDrawer(DrawerKind.WorldTree);
-                    else if (q != null && q.GoalType == QuestGoalType.ClearStage)
+                    if (q == null) return;
+                    if (q.GoalType == QuestGoalType.ClearStage)
                     {
                         if (_session.CanChallengeCurrentStageBoss(out string reason))
                             _router?.OpenDrawer(DrawerKind.BossPreview);
                         else
                             TriggerForgeFeed(reason);
                     }
-                    else if (q != null && q.GoalType == QuestGoalType.EnhanceAnySlot && CheckFeatureUnlockedOrToast(FeatureId.MartialHall))
+                    else if (GameSession.GetQuestTargetRoute(q, out int reqFeat, out int drawerId, out _))
                     {
-                        _drawerHost?.PrepareSmartTabForDrawer(DrawerKind.Martial);
-                        _router?.OpenDrawer(DrawerKind.Martial);
+                        if (reqFeat < 0 || CheckFeatureUnlockedOrToast((FeatureId)reqFeat))
+                        {
+                            var kind = (DrawerKind)drawerId;
+                            _drawerHost?.PrepareSmartTabForDrawer(kind);
+                            _router?.OpenDrawer(kind);
+                        }
                     }
-                    else if (q != null && q.GoalType == QuestGoalType.RealmBreakthrough && CheckFeatureUnlockedOrToast(FeatureId.Realm))
-                        _router?.OpenDrawer(DrawerKind.Realm);
-                    else if (q != null)
+                    else
+                    {
                         TriggerForgeFeed($"当前主线：{q.Title}（自动战斗推进中）");
+                    }
                 }
             });
 
@@ -1056,7 +1059,7 @@ namespace ShadowForge
             });
 
             // 右侧 3 枚放大成长纹章（填满右侧空间零空档：演武场/凡胎 120×104 图标 60px < 世界之树 142×110 图标 68px 暖金高亮！）
-            BuildHeraldicBadge(questStrip, "ArenaBadge", 724f, 120f, 104f, 60f, false, "badge_arena", "演武场", "6关", out _, out _arenaCrest, out _arenaBadgeDot, out _, out _arenaLock, out _, () =>
+            BuildHeraldicBadge(questStrip, "ArenaBadge", 724f, 120f, 104f, 60f, false, "badge_arena", "演武场", "5关", out _, out _arenaCrest, out _arenaBadgeDot, out _, out _arenaLock, out _, () =>
             {
                 if (!CheckFeatureUnlockedOrToast(FeatureId.Arena)) return;
                 ProceduralSfx.I?.Play("click", 0.5f);
@@ -1095,7 +1098,7 @@ namespace ShadowForge
             // 6 枚大号满宽主殿堂导航卡（136×150，图标 88×88，28px 醒目大字！）
             string[] navNames = { "宗门", "剑灵", "武学", "秘境", "仙盟", "坊市" };
             string[] navIconKeys = { "nav_sect", "nav_spirit", "nav_martial", "nav_dungeon", "nav_guild", "nav_shop" };
-            string[] navLockTags = { "5关", "4关", "1关", "3关", "7关", "任务12" };
+            string[] navLockTags = { "4关", "树4级", "1关", "3关", "6关", "任务13" };
             FeatureId[] navFeatures = { FeatureId.SectHall, FeatureId.SpiritCabinet, FeatureId.MartialHall, FeatureId.Dungeon, FeatureId.Guild, FeatureId.Shop };
             DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Guild, DrawerKind.Shop };
             float[] navXs = { 74f, 214f, 354f, 726f, 866f, 1006f };
@@ -2498,8 +2501,22 @@ namespace ShadowForge
                     int prog = _session.GetCurrentQuestProgress();
                     bool ready = _session.CanClaimCurrentQuest();
                     _txtQuestTitle.text = q.Title;
-                    _txtQuestProg.text = ready ? "★ 已达成 · 点击领奖" : $"({prog}/{q.TargetValue})";
-                    _txtQuestProg.color = ready ? ArtLib.Hex("12682F") : ArtLib.Hex("A82B24");
+                    if (ready)
+                    {
+                        _txtQuestProg.text = "★ 已达成 · 点击领奖";
+                        _txtQuestProg.color = ArtLib.Hex("12682F");
+                    }
+                    else
+                    {
+                        string suffix = "";
+                        if (q.GoalType == QuestGoalType.ClearStage && _session.CanChallengeCurrentStageBoss(out _))
+                            suffix = " · 挑妖王";
+                        else if (GameSession.GetQuestTargetRoute(q, out int reqF, out _, out _)
+                            && (reqF < 0 || _session.IsFeatureUnlocked((FeatureId)reqF)))
+                            suffix = " · 前往";
+                        _txtQuestProg.text = $"({prog}/{q.TargetValue}){suffix}";
+                        _txtQuestProg.color = ArtLib.Hex("A82B24");
+                    }
                     _questRewardIcon.sprite = UiTokens.UiSprite(UiTokens.CurrencyIconKey(q.RewardCurrency));
                     _txtQuestRewardAmt.text = q.RewardAmount.ToString();
                     _questBarBg.sprite = UiTokens.UiSprite(ready ? "ui_quest_ribbon_ready" : "ui_quest_ribbon");

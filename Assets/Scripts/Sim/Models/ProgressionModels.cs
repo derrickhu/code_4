@@ -116,7 +116,19 @@ namespace ShadowForge.Sim
         EnhanceAnySlot = 6,
         RealmBreakthrough = 7,
         ReachPower = 8,
-        EnableAutoBattle = 9
+        EnableAutoBattle = 9,
+        StudyTalent = 10,
+        AllocateBlessing = 11,
+        ClaimShopGift = 12,
+        ClearDungeon = 13,
+        ExploreCavern = 14,
+        SummonSpirit = 15,
+        UpgradeSpirit = 16,
+        SectSignIn = 17,
+        ArenaChallenge = 18,
+        GuildDonate = 19,
+        GuildTech = 20,
+        UpgradeRuneTotal = 21
     }
 
     public sealed class QuestDef

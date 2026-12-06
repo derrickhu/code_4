@@ -714,26 +714,35 @@ namespace ShadowForge.UI
             }
         }
 
-        /// <summary>打开多页签系统前按主线引导/红点智能直达最相关子页签，杜绝「进了武学殿却找不到强化」的引导断层。</summary>
+        /// <summary>打开多页签系统前按主线任务唯一路由/红点智能直达最相关子页签，杜绝「进了殿堂却找不到任务入口」的引导断层。</summary>
         public void PrepareSmartTabForDrawer(DrawerKind kind)
         {
             if (_session == null) return;
+
+            var q = _session.CurrentQuest;
+            int questSubTab = -1;
+            if (q != null && !_session.CanClaimCurrentQuest()
+                && GameSession.GetQuestTargetRoute(q, out _, out int qDrawerId, out int qSubTab)
+                && qDrawerId == (int)kind && qSubTab >= 0)
+            {
+                questSubTab = qSubTab;
+            }
+
             if (kind == DrawerKind.Spirit)
             {
                 _session.GrantStarterSpiritGiftIfEligible(true);
-                _spiritTab = 0;
                 if (_session.Profile.EquippedSpiritIds[0] >= 0)
                     _selectedSpiritId = _session.Profile.EquippedSpiritIds[0];
                 else if (_session.Profile.OwnedSpiritIds.Count > 0)
                     _selectedSpiritId = _session.Profile.OwnedSpiritIds[0];
+                _spiritTab = questSubTab >= 0 ? questSubTab : 0;
                 return;
             }
             if (kind == DrawerKind.Martial)
             {
-                var q = _session.CurrentQuest;
-                if (q != null && q.GoalType == QuestGoalType.EnhanceAnySlot && !_session.CanClaimCurrentQuest())
+                if (questSubTab >= 0)
                 {
-                    _martialTab = 4; // 主线引导强化装备槽 -> 强制直达【强化】页签！
+                    _martialTab = questSubTab;
                     return;
                 }
                 bool[] dots = ComputeMartialTabRedDots();
@@ -745,7 +754,12 @@ namespace ShadowForge.UI
                         if (dots[prio[k]]) { _martialTab = prio[k]; break; }
                     }
                 }
+                return;
             }
+            if (kind == DrawerKind.Dungeon && questSubTab >= 0) { _dungeonTab = questSubTab; return; }
+            if (kind == DrawerKind.Shop && questSubTab >= 0) { _shopTab = questSubTab; return; }
+            if (kind == DrawerKind.Guild && questSubTab >= 0) { _guildTab = questSubTab; return; }
+            if (kind == DrawerKind.Arena && questSubTab >= 0) { _arenaTab = questSubTab; return; }
         }
 
         /// <summary>在弹窗/系统殿堂内部延续 FTUE 引导目标（保证多步引导不断线）。</summary>

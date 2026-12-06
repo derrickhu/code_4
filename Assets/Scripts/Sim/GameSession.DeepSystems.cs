@@ -125,6 +125,7 @@ namespace ShadowForge.Sim
 
             Battle.RecalcStats(false);
             CheckPowerChange();
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;
@@ -262,6 +263,7 @@ namespace ShadowForge.Sim
             Profile.RuneLevels[idx] = lv + 1;
             Battle.RecalcStats(false);
             CheckPowerChange();
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;
@@ -372,6 +374,7 @@ namespace ShadowForge.Sim
 
             Battle.RecalcStats(false);
             CheckPowerChange();
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;
@@ -438,7 +441,9 @@ namespace ShadowForge.Sim
             }
 
             if (foundCount == 0) return false;
+            Profile.TotalCavernExplores += foundCount;
             AddCurrency(CurrencyType.ArcaneDust, totalDustGained);
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;
@@ -574,8 +579,10 @@ namespace ShadowForge.Sim
             if (IsDailyFreeGiftClaimed(idx)) return false;
             var def = DailyFreeGifts[idx];
             Profile.DailyFreeShopClaimedMask |= (1 << idx);
+            Profile.TotalShopClaims++;
             if (def.RequireAd) RecordAdWatched("shop_daily_gift_" + idx);
             AddCurrency(def.Reward, def.Amount);
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;
@@ -680,6 +687,7 @@ namespace ShadowForge.Sim
             }
 
             Profile.DailyGuildDonateLeft--;
+            Profile.TotalGuildDonates++;
             Profile.GuildContrib += contribGain;
             Profile.GuildExp += expGain;
             while (Profile.GuildExp >= GetGuildExpNeed())
@@ -688,6 +696,7 @@ namespace ShadowForge.Sim
                 Profile.GuildLevel++;
                 PushLog($"【{Profile.GuildName}】晋升至 Lv.{Profile.GuildLevel}，仙盟气运大涨！");
             }
+            RefreshCumulativeQuestProgress();
             PushLog($"仙盟捐献成功，获仙盟贡献 +{contribGain}！");
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
@@ -707,6 +716,7 @@ namespace ShadowForge.Sim
             Battle.ForgeLuckBoost = Math.Clamp(Profile.GuildTechLevels[3], 0, 20) * 0.03f;
             Battle.RecalcStats(false);
             CheckPowerChange();
+            RefreshCumulativeQuestProgress();
             PushLog($"仙盟科技【{GuildTechNames[techIdx]}】升至 Lv.{lv + 1}！");
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
@@ -825,6 +835,7 @@ namespace ShadowForge.Sim
             var rivals = GetArenaRivals();
             var r = rivals[rivalIdx];
             Profile.DailyDungeonLeft[3]--;
+            Profile.TotalArenaBattles++;
 
             int myPwr = Battle.Stats.TotalPower;
             // 战力相近允许武学暴击翻盘，保证爽快与策略感
@@ -848,6 +859,7 @@ namespace ShadowForge.Sim
                 Profile.ArenaHonor += honorGain;
                 PushLog($"演武场惜败【{r.Name}】，获励志演武荣誉 +20");
             }
+            RefreshCumulativeQuestProgress();
             SaveDirty = true;
             RedDots = RedDotCalculator.Evaluate(this);
             return true;

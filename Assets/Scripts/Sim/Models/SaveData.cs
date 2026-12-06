@@ -87,6 +87,12 @@ namespace ShadowForge.Sim
         public int TotalSalvages = 0;
         public int TotalCrafts = 0;
         public int TotalEnhances = 0;
+        public int TotalShopClaims = 0;
+        public int TotalDungeonRuns = 0;
+        public int TotalCavernExplores = 0;
+        public int TotalSpiritSummons = 0;
+        public int TotalArenaBattles = 0;
+        public int TotalGuildDonates = 0;
 
         // 8. 宗门图鉴、妖魔图鉴、签到、7 日目标、成就、副本每日次数与坊市状态
         public List<string> UnlockedCodexKeys = new List<string>();
@@ -274,6 +280,12 @@ namespace ShadowForge.Sim
             winner.TotalAdWatches = Math.Max(winner.TotalAdWatches, other.TotalAdWatches);
             winner.SpeedPrivilegeUntilUtcSec = Math.Max(winner.SpeedPrivilegeUntilUtcSec, other.SpeedPrivilegeUntilUtcSec);
             winner.GuildBossBestDamage = Math.Max(winner.GuildBossBestDamage, other.GuildBossBestDamage);
+            winner.TotalShopClaims = Math.Max(winner.TotalShopClaims, other.TotalShopClaims);
+            winner.TotalDungeonRuns = Math.Max(winner.TotalDungeonRuns, other.TotalDungeonRuns);
+            winner.TotalCavernExplores = Math.Max(winner.TotalCavernExplores, other.TotalCavernExplores);
+            winner.TotalSpiritSummons = Math.Max(winner.TotalSpiritSummons, other.TotalSpiritSummons);
+            winner.TotalArenaBattles = Math.Max(winner.TotalArenaBattles, other.TotalArenaBattles);
+            winner.TotalGuildDonates = Math.Max(winner.TotalGuildDonates, other.TotalGuildDonates);
             if (winner.UnlockedBestiaryIds == null) winner.UnlockedBestiaryIds = new List<int>();
             if (other.UnlockedBestiaryIds != null)
             {
