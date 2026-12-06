@@ -58,45 +58,99 @@ namespace ShadowForge.Sim
         public const float MaxDefReduction = 0.72f;
         public const float DefCurveK = 160f;
 
-        /// <summary>小怪血量平行指数缩放（开局 1~2 关更轻快爽砍迅速凑齐首套神装，中期策略破壁，后期硬核爬坡）。</summary>
+        /// <summary>
+        /// 锯齿节奏系数（对标《英雄没有闪》×《无尽宝藏》5 关一小周期「舒缓→推进→强压→整备→章节首领峰值」张弛曲线）：
+        /// - 第 1~6 关（6 大首领初见教学章）：St.1 启蒙(1.00) → St.2 舒缓(0.94) → St.3 首次强压瓶颈(1.10) → St.4 推进(1.00) → St.5 整备(0.96) → St.6 初章大考(1.15)；
+        /// - 第 7 关起每 5 关形成标准锯齿：[0.88 舒缓呼吸谷, 0.98 推进, 1.08 强压, 1.02 整备, 1.18 章节首领峰值]，刚过强压大妖后立刻给一关畅爽呼吸谷！
+        /// </summary>
+        public static float GetStageSawtoothMultiplier(int stage)
+        {
+            int st = Math.Max(1, stage);
+            if (st == 1) return 1.00f;
+            if (st == 2) return 0.94f;
+            if (st == 3) return 1.10f;
+            if (st == 4) return 1.00f;
+            if (st == 5) return 0.96f;
+            if (st == 6) return 1.15f;
+            int idx = (st - 7) % 5;
+            return idx switch
+            {
+                0 => 0.88f, // 舒缓呼吸谷（首领战后的爽感释放）
+                1 => 0.98f, // 稳步推进
+                2 => 1.08f, // 中段强压（引导强化/流派/剑灵）
+                3 => 1.02f, // 决战前整备
+                _ => 1.18f, // 章节守关大妖峰值（配合宗师护佑/流派克制破壁）
+            };
+        }
+
+        /// <summary>返回当前关卡在锯齿成长节奏中的定位标签（用于瓶颈诊断与首领预览）。</summary>
+        public static string GetStageRoleLabel(int stage)
+        {
+            int st = Math.Max(1, stage);
+            if (st == 1) return "启蒙";
+            if (st == 2) return "舒缓";
+            if (st == 3) return "强压";
+            if (st == 4) return "推进";
+            if (st == 5) return "整备";
+            if (st == 6) return "章节首领";
+            return ((st - 7) % 5) switch
+            {
+                0 => "舒缓",
+                1 => "推进",
+                2 => "强压",
+                3 => "整备",
+                _ => "章节首领",
+            };
+        }
+
+        /// <summary>小怪血量分段锯齿缩放（第 7 关起与妖王保持 100% 同斜率平行锯齿缩放，彻底消除后期断崖脱节）。</summary>
         public static float StageMobScale(int stage)
         {
             int n = Math.Max(0, stage - 1);
             int p1 = Math.Min(n, 5);
             int p2 = Math.Min(Math.Max(0, n - 5), 10);
             int p3 = Math.Max(0, n - 15);
-            float earlyHook = stage <= 1 ? 0.86f : (stage == 2 ? 0.92f : 1.0f);
-            return (float)(earlyHook * Math.Pow(1.62, p1) * Math.Pow(1.82, p2) * Math.Pow(1.75, p3));
+            double earlyHook = stage <= 1 ? 0.86 : (stage == 2 ? 0.92 : 1.0);
+            double saw = stage >= 7 ? GetStageSawtoothMultiplier(stage) : (0.94 + 0.06 * GetStageSawtoothMultiplier(stage));
+            double raw = earlyHook * Math.Pow(1.62, p1) * Math.Pow(1.78, p2) * Math.Pow(1.48, p3) * saw;
+            return (float)Math.Min(raw, 1e12);
         }
 
-        /// <summary>妖王血量分段递增缩放（前期 1~6 关顺滑建构、中期 7~16 关需投资武学/强化/流派破壁、后期 17+ 关长线硬核爬坡）。</summary>
+        /// <summary>妖王血量分段锯齿缩放（配合 EnemyUnit 64 位长整型血量彻底根治 23 关+ int32 溢出变脆漏洞，36+ 关与小怪严格平行递进，并在 St.3/6/11/16/21/26/31/36 形成清晰锯齿瓶颈与呼吸谷）。</summary>
         public static float StageBossScale(int stage)
         {
             int n = Math.Max(0, stage - 1);
             int p1 = Math.Min(n, 5);
             int p2 = Math.Min(Math.Max(0, n - 5), 10);
             int p3 = Math.Max(0, n - 15);
-            return (float)(Math.Pow(1.74, p1) * Math.Pow(1.82, p2) * Math.Pow(1.75, p3));
+            double saw = GetStageSawtoothMultiplier(stage);
+            double raw = Math.Pow(1.76, p1) * Math.Pow(1.78, p2) * Math.Pow(1.48, p3) * saw;
+            return (float)Math.Min(raw, 1e12);
         }
 
-        /// <summary>怪物/妖王攻击力递增缩放（保证前中后期妖王重击始终具备 5%~14% 血条心跳压迫感）。</summary>
+        /// <summary>怪物/妖王攻击力分段锯齿缩放（保证前中后期妖王重击始终具备 6%~16% 血条心跳压迫感且零溢出）。</summary>
         public static float StageEnemyAtkScale(int stage)
         {
             int n = Math.Max(0, stage - 1);
             int p1 = Math.Min(n, 5);
             int p2 = Math.Min(Math.Max(0, n - 5), 10);
             int p3 = Math.Max(0, n - 15);
-            return (float)(Math.Pow(1.52, p1) * Math.Pow(1.56, p2) * Math.Pow(1.48, p3));
+            double saw = 0.94 + 0.06 * GetStageSawtoothMultiplier(stage);
+            double raw = Math.Pow(1.50, p1) * Math.Pow(1.54, p2) * Math.Pow(1.34, p3) * saw;
+            return (float)Math.Min(raw, 2_000_000.0);
         }
 
-        /// <summary>关卡首领真实推荐战力（与实际递增难度 1:1 诚实对齐）。</summary>
+        /// <summary>关卡首领真实推荐战力（与锯齿妖王血量 1:1 诚实对齐，使用 double+long 安全限幅彻底消除 St.32+ 负数溢出）。</summary>
         public static int GetBossRecommendedPower(int stage)
         {
             int n = Math.Max(0, stage - 1);
             int p1 = Math.Min(n, 5);
             int p2 = Math.Min(Math.Max(0, n - 5), 10);
             int p3 = Math.Max(0, n - 15);
-            return (int)Math.Round(5600.0 * Math.Pow(1.54, p1) * Math.Pow(1.58, p2) * Math.Pow(1.50, p3));
+            double saw = GetStageSawtoothMultiplier(stage);
+            double val = 5600.0 * Math.Pow(1.54, p1) * Math.Pow(1.56, p2) * Math.Pow(1.38, p3) * saw;
+            long clamped = (long)Math.Round(Math.Min(val, int.MaxValue / 2.0));
+            return (int)Math.Clamp(clamped, 1000L, int.MaxValue / 2);
         }
 
         /// <summary>

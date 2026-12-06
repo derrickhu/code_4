@@ -30,9 +30,15 @@ namespace ShadowForge
         readonly Dictionary<int, EnemyUnit> _simUnitMap = new Dictionary<int, EnemyUnit>(16);
         readonly List<int> _enemiesToRemove = new List<int>(8);
 
-        // 3 层视差双拼无限循环 + 平滑滚速 + 章节/秘境动态氛围色
+        // 3 层视差双拼无限循环 + 平滑滚速 + 章节/秘境动态氛围色 + 6 大首领专属妖域切场底图
         Transform[] _farTiles, _midTiles, _groundTiles;
         Material _farGradeMat, _midGradeMat, _groundGradeMat;
+        SpriteRenderer _bossArenaSr;
+        SpriteRenderer _bossArenaSkySr;
+        SpriteRenderer _bossArenaUnderSr;
+        int _bossArenaChapter = -1;
+        float _bossArenaAlpha;
+        public event Action<int, EnemyArchetype> OnBossArenaEntered;
         int _lastThemeKey = -1;
         float _farW, _midW, _groundW;
         float _smoothScrollSpeed;
@@ -53,6 +59,7 @@ namespace ShadowForge
         struct AmbientLeaf
         {
             public Transform Tr;
+            public SpriteRenderer Sr;
             public float SpeedX, SpeedY, SwayPhase, SwayAmp, RotSpeed, BaseScale;
         }
 
@@ -470,7 +477,134 @@ namespace ShadowForge
             uSr.color = ArtLib.Hex("231E1A");
             uSr.sortingOrder = -24;
 
+            BuildBossArenaLayer(bgRoot);
             BuildAmbientGinkgoLeaves(bgRoot);
+        }
+
+        void BuildBossArenaLayer(Transform parent)
+        {
+            var arenaRoot = new GameObject("BossArenaLayer").transform;
+            arenaRoot.SetParent(parent, false);
+
+            // 全面屏顶部天幕延伸层（保证 20:9 超长屏顶部毫无接缝）
+            var skyGo = new GameObject("BossArenaSkyCap");
+            skyGo.transform.SetParent(arenaRoot, false);
+            skyGo.transform.localPosition = new Vector3(0f, 6.2f, 0f);
+            skyGo.transform.localScale = new Vector3(18f, 14f, 1f);
+            _bossArenaSkySr = skyGo.AddComponent<SpriteRenderer>();
+            _bossArenaSkySr.sprite = ArtLib.WhiteRect;
+            _bossArenaSkySr.sortingOrder = -22;
+            _bossArenaSkySr.color = new Color(0.10f, 0.06f, 0.07f, 0f);
+
+            // 6 大首领专属国潮水墨妖域主底图（sortingOrder=-20 完整覆盖常规视差，严格位于角色/影子/特效之下）
+            var mainGo = new GameObject("BossArenaBackdrop");
+            mainGo.transform.SetParent(arenaRoot, false);
+            mainGo.transform.localPosition = new Vector3(0f, GroundY + 0.08f, 0f);
+            mainGo.transform.localScale = Vector3.one * 2.46f;
+            _bossArenaSr = mainGo.AddComponent<SpriteRenderer>();
+            _bossArenaSr.sprite = ArtLib.Load("Bg/boss_arena_0");
+            _bossArenaSr.sortingOrder = -20;
+            _bossArenaSr.color = new Color(1f, 1f, 1f, 0f);
+
+            // 底部石台衔接压暗层（顺滑过渡到下半屏羊皮纸面板，零露边）
+            var lowGo = new GameObject("BossArenaUnderFill");
+            lowGo.transform.SetParent(arenaRoot, false);
+            lowGo.transform.localPosition = new Vector3(0f, -4.65f, 0f);
+            lowGo.transform.localScale = new Vector3(18f, 8.2f, 1f);
+            _bossArenaUnderSr = lowGo.AddComponent<SpriteRenderer>();
+            _bossArenaUnderSr.sprite = ArtLib.WhiteRect;
+            _bossArenaUnderSr.sortingOrder = -19;
+            _bossArenaUnderSr.color = new Color(0.08f, 0.07f, 0.07f, 0f);
+        }
+
+        bool IsBossArenaActive(out int chapterIdx)
+        {
+            chapterIdx = 0;
+            if (_sim == null) return false;
+            bool isBossScene = (_sim.Mode == BattleMode.MainCampaign
+                                && (_sim.Phase == BattlePhase.BossIntro || _sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.StageClear))
+                            || _sim.Mode == BattleMode.DungeonBossBounty
+                            || _sim.Mode == BattleMode.DungeonGuildBoss
+                            || (_sim.Mode == BattleMode.DungeonEndlessTower && _sim.DungeonFloor % 5 == 0);
+            if (!isBossScene) return false;
+
+            // 优先取场上真实首领所属章节，确保主线/悬赏/剑塔/仙盟魔尊 100% 匹配专属妖域场景！
+            for (int i = 0; i < _sim.Enemies.Count; i++)
+            {
+                var u = _sim.Enemies[i];
+                if (u != null && u.IsBoss)
+                {
+                    chapterIdx = Mathf.Clamp(EnemyCatalog.Get(u.Type).HomeChapter, 0, EnemyCatalog.TotalChapters - 1);
+                    return true;
+                }
+            }
+            if (_sim.Mode == BattleMode.DungeonGuildBoss)
+            {
+                chapterIdx = 5;
+                return true;
+            }
+            EnemyCatalog.ResolveStageChapter(_sim.StageIndex, out chapterIdx, out _, out _, out _);
+            return true;
+        }
+
+        void ApplyBossArenaTheme(int chIdx)
+        {
+            if (_bossArenaSr == null) return;
+            chIdx = Mathf.Clamp(chIdx, 0, EnemyCatalog.TotalChapters - 1);
+            if (_bossArenaChapter == chIdx) return;
+            _bossArenaChapter = chIdx;
+
+            EnemyCatalog.GetBossArenaInfo(chIdx, out _, out string bgKey);
+            var sp = ArtLib.Load(bgKey) ?? ArtLib.Load("Bg/boss_arena_0");
+            if (sp != null) _bossArenaSr.sprite = sp;
+        }
+
+        static Color GetBossArenaSkyColor(int chIdx) => chIdx switch
+        {
+            0 => ArtLib.Hex("241413"), // 赤炎焚林夜空
+            1 => ArtLib.Hex("1D222D"), // 玄铁古峰雷云
+            2 => ArtLib.Hex("24111A"), // 血月荒殿绯夜
+            3 => ArtLib.Hex("0F1E1A"), // 幽冥骨渊瘴夜
+            4 => ArtLib.Hex("111D2D"), // 寒霜断剑玄空
+            _ => ArtLib.Hex("230E0D"), // 九幽焚天赤冥
+        };
+
+        static Color GetBossClimateParticleColor(int chIdx) => chIdx switch
+        {
+            0 => ArtLib.Hex("FF7E38"), // 炽炎余烬
+            1 => ArtLib.Hex("FFD878"), // 金雷浮尘
+            2 => ArtLib.Hex("FF3D5E"), // 血月绯瓣
+            3 => ArtLib.Hex("5CFF9D"), // 幽冥鬼火
+            4 => ArtLib.Hex("A8F4FF"), // 寒霜冰晶
+            _ => ArtLib.Hex("FF5824"), // 九幽熔星
+        };
+
+        void TickBossArenaTransition(float dt)
+        {
+            if (_bossArenaSr == null) return;
+            bool wantArena = IsBossArenaActive(out int chIdx);
+            if (wantArena) ApplyBossArenaTheme(chIdx);
+
+            float targetAlpha = wantArena ? 1f : 0f;
+            float speed = wantArena ? 2.8f : 2.2f;
+            _bossArenaAlpha = Mathf.MoveTowards(_bossArenaAlpha, targetAlpha, dt * speed);
+
+            float a = _bossArenaAlpha;
+            _bossArenaSr.color = new Color(1.00f, 0.98f, 0.97f, a);
+            if (_bossArenaSkySr != null)
+            {
+                Color sky = GetBossArenaSkyColor(_bossArenaChapter >= 0 ? _bossArenaChapter : 0);
+                sky.a = a;
+                _bossArenaSkySr.color = sky;
+            }
+            if (_bossArenaUnderSr != null)
+                _bossArenaUnderSr.color = new Color(0.08f, 0.07f, 0.07f, a);
+
+            // 切入妖域时附带微妙呼吸镜头构图落位（2.54 -> 2.46 沉稳定焦）
+            float sc = Mathf.Lerp(2.54f, 2.46f, a) + Mathf.Sin(Time.time * 0.7f) * 0.012f * a;
+            _bossArenaSr.transform.localScale = Vector3.one * sc;
+            float swayX = Mathf.Sin(Time.time * 0.45f) * 0.08f * a;
+            _bossArenaSr.transform.localPosition = new Vector3(swayX, GroundY + 0.08f, 0f);
         }
 
         void BuildAmbientGinkgoLeaves(Transform parent)
@@ -494,6 +628,7 @@ namespace ShadowForge
                 _ambientLeaves.Add(new AmbientLeaf
                 {
                     Tr = go.transform,
+                    Sr = sr,
                     SpeedX = 0.55f + (i % 3) * 0.22f,
                     SpeedY = 0.24f + (i % 4) * 0.08f,
                     SwayPhase = i * 1.37f,
@@ -508,22 +643,46 @@ namespace ShadowForge
         {
             float t = Time.time;
             float scrollBoost = _smoothScrollSpeed * 0.28f;
+            bool inBossClimate = _bossArenaAlpha > 0.35f;
+            bool risingEmbers = inBossClimate && (_bossArenaChapter == 0 || _bossArenaChapter == 3 || _bossArenaChapter == 5);
+            Color climateCol = inBossClimate ? GetBossClimateParticleColor(_bossArenaChapter >= 0 ? _bossArenaChapter : 0) : new Color(1f, 0.96f, 0.84f, 1f);
             for (int i = 0; i < _ambientLeaves.Count; i++)
             {
                 var lf = _ambientLeaves[i];
                 var p = lf.Tr.localPosition;
-                p.x -= (lf.SpeedX + scrollBoost) * dt;
-                p.y -= lf.SpeedY * dt;
-                p.y += Mathf.Sin(t * 2.1f + lf.SwayPhase) * lf.SwayAmp * dt;
-                if (p.x < -4.9f || p.y < GroundY - 0.15f)
+                if (risingEmbers)
                 {
-                    p.x = 4.6f + (i % 3) * 0.55f;
-                    p.y = GroundY + 2.6f + (i % 4) * 1.15f;
+                    // 赤炎/幽冥/九幽妖域：飘叶化作向上升腾的火星余烬/鬼火！
+                    p.x -= (lf.SpeedX * 0.45f) * dt;
+                    p.y += (lf.SpeedY * 1.65f) * dt;
+                    p.x += Mathf.Sin(t * 2.6f + lf.SwayPhase) * lf.SwayAmp * dt;
+                    if (p.y > GroundY + 6.4f || p.x < -4.9f)
+                    {
+                        p.x = -3.8f + (i * 0.95f) % 8.2f;
+                        p.y = GroundY + 0.10f + (i % 3) * 0.35f;
+                    }
+                }
+                else
+                {
+                    p.x -= (lf.SpeedX + scrollBoost) * dt;
+                    p.y -= lf.SpeedY * (inBossClimate ? 1.25f : 1f) * dt;
+                    p.y += Mathf.Sin(t * 2.1f + lf.SwayPhase) * lf.SwayAmp * dt;
+                    if (p.x < -4.9f || p.y < GroundY - 0.15f)
+                    {
+                        p.x = 4.6f + (i % 3) * 0.55f;
+                        p.y = GroundY + 2.6f + (i % 4) * 1.15f;
+                    }
                 }
                 lf.Tr.localPosition = p;
                 lf.Tr.Rotate(0f, 0f, lf.RotSpeed * dt);
-                float flip = 0.65f + 0.35f * Mathf.Cos(t * 3.1f + lf.SwayPhase);
-                lf.Tr.localScale = new Vector3(lf.BaseScale, lf.BaseScale * flip, 1f);
+                float flip = risingEmbers ? 0.72f : (0.65f + 0.35f * Mathf.Cos(t * 3.1f + lf.SwayPhase));
+                float scMul = risingEmbers ? 0.62f : 1f;
+                lf.Tr.localScale = new Vector3(lf.BaseScale * scMul, lf.BaseScale * scMul * flip, 1f);
+                if (lf.Sr != null)
+                {
+                    float baseA = (i % 3 == 0) ? 0.90f : 0.78f;
+                    lf.Sr.color = new Color(climateCol.r, climateCol.g, climateCol.b, baseA);
+                }
             }
         }
 
@@ -613,6 +772,7 @@ namespace ShadowForge
 
             TickCameraShake(unscaledDt);
             TickScreenFlash(unscaledDt);
+            TickBossArenaTransition(unscaledDt);
             TickHeroBuffAuras();
             TickAmbientLeaves(unscaledDt);
             TickTransientFx(unscaledDt);
@@ -903,17 +1063,50 @@ namespace ShadowForge
                         }
                         break;
 
+                    case BattleEventType.BossArenaEnter:
+                    {
+                        int chIdx = Mathf.Clamp(ev.IntParam, 0, EnemyCatalog.TotalChapters - 1);
+                        ApplyBossArenaTheme(chIdx);
+                        // 切入专属首领妖域：水墨暗红/寒霜转场闪屏 + 轻震 + BossIntro 仪式飘幅！
+                        TriggerScreenFlash(GetBossClimateParticleColor(chIdx), 0.24f, 0.26f);
+                        AddShake(0.32f);
+                        ProceduralSfx.I?.SetBossIntensity(true);
+                        ProceduralSfx.I?.Play("boss_slam", 0.72f);
+                        if (_sim.Phase == BattlePhase.BossIntro)
+                        {
+                            EnemyCatalog.GetBossArenaInfo(chIdx, out string arenaNm, out _);
+                            string bName = EnemyCatalog.Get((EnemyArchetype)ev.IntParam2).Name;
+                            SpawnFloatingText($"★ {arenaNm} · {bName}降临!", new Vector3(0f, GroundY + 3.45f, 0f), ArtLib.Hex("FFE680"), 1.24f, true);
+                        }
+                        OnBossArenaEntered?.Invoke(chIdx, (EnemyArchetype)ev.IntParam2);
+                        break;
+                    }
+
                     case BattleEventType.BossTelegraph:
                         if (_enemies.TryGetValue(ev.TargetId, out var bossT))
-                            bossT.TriggerTelegraph(ev.FloatParam);
+                        {
+                            var bSkill = (BossSkillKind)ev.IntParam;
+                            bossT.TriggerTelegraph(ev.FloatParam, bSkill, ev.BoolParam);
+                            if (ev.BoolParam)
+                            {
+                                SpawnFloatingText("⚠ 咏唱·可眩晕打断!", bossT.transform.localPosition + Vector3.up * 2.55f, ArtLib.Hex("FFE670"), 1.05f, true);
+                            }
+                        }
                         break;
 
                     case BattleEventType.BossSlam:
                         if (_enemies.TryGetValue(ev.TargetId, out var bossS))
-                            bossS.StopTelegraph();
-                        SpawnShockwave(new Vector3(BattleSim.HeroX + 0.3f, GroundY + 0.15f, 0f), ArtLib.Hex("FF3B30"), 3.0f);
-                        AddShake(0.68f);
+                            bossS.StopTelegraph(playSlamAnim: true);
+                        AddShake(0.58f);
                         ProceduralSfx.I?.Play("boss_slam", 0.88f);
+                        break;
+
+                    case BattleEventType.BossSkillCast:
+                        SpawnBossSkillVfx(ev);
+                        break;
+
+                    case BattleEventType.BossHazardTick:
+                        SpawnHitSparks(new Vector3(BattleSim.HeroX + UnityEngine.Random.Range(-0.35f, 0.35f), GroundY + 0.35f, 0f), ArtLib.Hex("4BF28C"), 3);
                         break;
 
                     case BattleEventType.SpecProc:
@@ -1610,7 +1803,16 @@ namespace ShadowForge
                 var u = _sim.Enemies[i];
                 _simUnitMap[u.Id] = u;
                 if (!u.Dead && !_enemies.ContainsKey(u.Id))
-                    _enemies[u.Id] = EnemyView.Create(transform, u, GroundY);
+                {
+                    var evView = EnemyView.Create(transform, u, GroundY);
+                    if (u.IsBoss)
+                    {
+                        evView.OnBossFootstepStomp += OnBossFootstepStomp;
+                        if (_sim.Phase == BattlePhase.BossIntro)
+                            evView.TriggerBossEntrance();
+                    }
+                    _enemies[u.Id] = evView;
+                }
             }
 
             _enemiesToRemove.Clear();
@@ -1636,6 +1838,277 @@ namespace ShadowForge
             }
             for (int i = 0; i < _enemiesToRemove.Count; i++)
                 _enemies.Remove(_enemiesToRemove[i]);
+        }
+
+        void OnBossFootstepStomp(Vector3 pos, float intensity)
+        {
+            int dustCnt = intensity >= 0.7f ? 6 : 2;
+            SpawnDustPuff(pos, dustCnt, 0.85f + intensity * 0.55f);
+            AddShake(intensity * 0.34f);
+            if (intensity >= 0.7f)
+            {
+                SpawnShockwave(pos, ArtLib.Hex("FF9E48"), 2.4f);
+                AddSlamPunch(0.14f);
+                ProceduralSfx.I?.Play("boss_slam", 0.78f);
+            }
+            else if (intensity >= 0.35f)
+            {
+                ProceduralSfx.I?.Play("hit", 0.24f);
+            }
+        }
+
+        /// <summary>6 大首领 8 套手绘光学技能特效编排（零黑晕双通 AlphaBlend + AdditiveSoft + 顿帧震屏 + 破招打断高光！）。</summary>
+        void SpawnBossSkillVfx(BattleEvent ev)
+        {
+            var skill = (BossSkillKind)ev.IntParam;
+            Vector3 bossPos = new Vector3(BattleSim.HeroX + 2.2f, GroundY + 1.35f, 0f);
+            if (_enemies.TryGetValue(ev.TargetId, out var bView))
+            {
+                bossPos = bView.transform.localPosition + Vector3.up * 1.35f;
+                if (ev.BoolParam)
+                {
+                    bView.StopTelegraph(playSlamAnim: false);
+                    bView.TriggerKnockUp(0.28f);
+                }
+                else
+                {
+                    bView.StopTelegraph(playSlamAnim: true);
+                }
+            }
+
+            // (A) 眩晕破招打断高光反馈！
+            if (ev.BoolParam)
+            {
+                TriggerScreenFlash(ArtLib.Hex("FFE670"), 0.24f, 0.14f);
+                TriggerHitStop(0.065f);
+                AddShake(0.55f);
+                SpawnHandHitBurst(bossPos, 1.40f, true);
+                SpawnShockwave(bossPos, ArtLib.Hex("6BFF8E"), 3.2f);
+                SpawnHitSparks(bossPos, ArtLib.Hex("FFE670"), 10);
+                SpawnFloatingText("★ 破招打断!", bossPos + Vector3.up * 1.15f, ArtLib.Hex("FFE670"), 1.36f, true);
+                ProceduralSfx.I?.Play("crit", 0.94f);
+                return;
+            }
+
+            Vector3 heroFeet = new Vector3(BattleSim.HeroX + 0.12f, GroundY + 0.04f, 0f);
+            Vector3 heroBody = new Vector3(BattleSim.HeroX + 0.18f, GroundY + 1.05f, 0f);
+
+            switch (skill)
+            {
+                case BossSkillKind.MoltenSlam:
+                case BossSkillKind.FlameStompWave:
+                {
+                    // 熔岩裂地爆柱：底端贴地冲天喷发 + 炽热Additive叠加 + 碎石与冲击波！
+                    var pillarSp = ArtLib.Load("Fx/fx_boss_magma_pillar") ?? ArtLib.EarthCleaveFrames[1];
+                    var srCore = CreateFxObj("BossMagmaPillar", heroFeet, 0f, pillarSp, 152, Color.white, FxMatKind.Normal);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srCore.gameObject, Sr = srCore, Life = 0.56f,
+                        StartScale = new Vector3(1.10f, 0.35f, 1f),
+                        EndScale = new Vector3(1.52f, 1.72f, 1f),
+                        ScalePower = 6f, FadeStartU = 0.55f, BaseCol = Color.white
+                    });
+                    var srGlow = CreateFxObj("BossMagmaGlow", heroFeet, 0f, pillarSp, 153, new Color(1f, 0.62f, 0.22f, 0.65f), FxMatKind.AdditiveSoft);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srGlow.gameObject, Sr = srGlow, Life = 0.48f,
+                        StartScale = new Vector3(1.25f, 0.45f, 1f),
+                        EndScale = new Vector3(1.75f, 1.95f, 1f),
+                        ScalePower = 5f, FadeStartU = 0.45f, BaseCol = new Color(1f, 0.62f, 0.22f, 0.65f)
+                    });
+                    SpawnShockwave(heroFeet + Vector3.up * 0.10f, ArtLib.Hex("FF521A"), 3.2f);
+                    SpawnDustPuff(heroFeet, 5, 1.15f);
+                    SpawnHitSparks(heroBody, ArtLib.Hex("FF9828"), 8);
+                    AddSlamPunch(0.22f);
+                    TriggerScreenFlash(ArtLib.Hex("FF5C24"), 0.18f, 0.09f);
+                    SpawnFloatingText(EnemyCatalog.GetBossSkillDisplayName(skill) + "!", bossPos + Vector3.up * 1.15f, ArtLib.Hex("FF9E38"), 1.18f, true);
+                    break;
+                }
+                case BossSkillKind.ShieldCharge:
+                case BossSkillKind.BronzeQuake:
+                {
+                    // 玄铁盾撞冲击波：金色弧形气浪从首领猛推过主角！
+                    var waveSp = ArtLib.Load("Fx/fx_boss_charge_wave") ?? ArtLib.ShockWave;
+                    Vector3 midPos = new Vector3(BattleSim.HeroX + 0.95f, GroundY + 1.05f, 0f);
+                    var srWave = CreateFxObj("BossShieldWave", midPos, 0f, waveSp, 152, Color.white, FxMatKind.Normal);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srWave.gameObject, Sr = srWave, Life = 0.36f,
+                        Vel = new Vector3(-3.8f, 0f, 0f),
+                        StartScale = new Vector3(0.95f, 1.15f, 1f),
+                        EndScale = new Vector3(1.85f, 1.45f, 1f),
+                        ScalePower = 4f, FadeStartU = 0.48f, BaseCol = Color.white
+                    });
+                    var srGlow = CreateFxObj("BossShieldWaveGlow", midPos, 0f, waveSp, 153, new Color(1f, 0.84f, 0.36f, 0.58f), FxMatKind.AdditiveSoft);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srGlow.gameObject, Sr = srGlow, Life = 0.32f,
+                        Vel = new Vector3(-4.1f, 0f, 0f),
+                        StartScale = new Vector3(1.10f, 1.25f, 1f),
+                        EndScale = new Vector3(2.10f, 1.60f, 1f),
+                        ScalePower = 4f, FadeStartU = 0.40f, BaseCol = new Color(1f, 0.84f, 0.36f, 0.58f)
+                    });
+                    SpawnDustPuff(heroFeet, 5, 1.05f);
+                    SpawnHitSparks(heroBody, ArtLib.Hex("FFD258"), 8);
+                    AddSlamPunch(0.16f);
+                    TriggerScreenFlash(ArtLib.Hex("FFD258"), 0.15f, 0.08f);
+                    SpawnFloatingText("镇岳盾撞!", bossPos + Vector3.up * 1.15f, ArtLib.Hex("FFE27A"), 1.18f, true);
+                    break;
+                }
+                case BossSkillKind.BloodLeapClaw:
+                {
+                    // 血影十字利爪斩：巨幅猩红 X 型撕裂抓痕横扫主角！
+                    var clawSp = ArtLib.Load("Fx/fx_boss_blood_claw") ?? ArtLib.SlashArc;
+                    var srClaw = CreateFxObj("BossBloodClaw", heroBody, UnityEngine.Random.Range(-8f, 8f), clawSp, 154, Color.white, FxMatKind.Normal);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srClaw.gameObject, Sr = srClaw, Life = 0.38f,
+                        StartScale = Vector3.one * 0.85f, EndScale = Vector3.one * 1.65f,
+                        ScalePower = 5f, FadeStartU = 0.42f, BaseCol = Color.white
+                    });
+                    var srGlow = CreateFxObj("BossBloodClawGlow", heroBody, 0f, clawSp, 155, new Color(1f, 0.22f, 0.38f, 0.62f), FxMatKind.AdditiveSoft);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srGlow.gameObject, Sr = srGlow, Life = 0.34f,
+                        StartScale = Vector3.one * 0.95f, EndScale = Vector3.one * 1.85f,
+                        ScalePower = 5f, FadeStartU = 0.35f, BaseCol = new Color(1f, 0.22f, 0.38f, 0.62f)
+                    });
+                    SpawnHitSparks(heroBody, ArtLib.Hex("FF2E54"), 9);
+                    TriggerScreenFlash(ArtLib.Hex("FF244C"), 0.18f, 0.09f);
+                    ProceduralSfx.I?.Play("slash_heavy", 0.85f);
+                    SpawnFloatingText("血月扑杀!", bossPos + Vector3.up * 1.15f, ArtLib.Hex("FF5876"), 1.18f, true);
+                    break;
+                }
+                case BossSkillKind.VenomRitualChannel:
+                {
+                    var ringSp = ArtLib.Load("Fx/fx_boss_rune_ring") ?? ArtLib.CircleRing;
+                    Vector3 bFeet = new Vector3(bossPos.x, GroundY + 0.05f, 0f);
+                    var srRing = CreateFxObj("BossVenomRitual", bFeet, 0f, ringSp, 92, ArtLib.Hex("4BF28C"), FxMatKind.AdditiveSoft);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srRing.gameObject, Sr = srRing, Life = 0.72f,
+                        StartScale = new Vector3(1.2f, 0.40f, 1f), EndScale = new Vector3(3.2f, 1.05f, 1f),
+                        ScalePower = 4f, RotSpeed = -120f, FadeStartU = 0.50f, BaseCol = ArtLib.Hex("4BF28C")
+                    });
+                    break;
+                }
+                case BossSkillKind.VenomPool:
+                {
+                    // 腐骨毒潭阵：持续 3.8 秒旋动铺在主角脚下石台的幽绿毒阵！
+                    var poolSp = ArtLib.Load("Fx/fx_boss_venom_pool") ?? ArtLib.CircleRing;
+                    float poolDur = Mathf.Clamp(ev.FloatParam > 0.5f ? ev.FloatParam : 3.8f, 1.5f, 5.0f);
+                    var srPool = CreateFxObj("BossVenomPool", heroFeet, 0f, poolSp, 44, Color.white, FxMatKind.Normal);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srPool.gameObject, Sr = srPool, Life = poolDur,
+                        StartScale = new Vector3(1.15f, 0.42f, 1f), EndScale = new Vector3(2.45f, 0.86f, 1f),
+                        ScalePower = 8f, FadeStartU = 0.80f, BaseCol = Color.white
+                    });
+                    var srPoolGlow = CreateFxObj("BossVenomPoolGlow", heroFeet + Vector3.up * 0.02f, 0f, poolSp, 45, new Color(0.32f, 1f, 0.58f, 0.48f), FxMatKind.AdditiveSoft);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srPoolGlow.gameObject, Sr = srPoolGlow, Life = poolDur,
+                        StartScale = new Vector3(1.20f, 0.45f, 1f), EndScale = new Vector3(2.65f, 0.94f, 1f),
+                        ScalePower = 8f, FadeStartU = 0.76f, BaseCol = new Color(0.32f, 1f, 0.58f, 0.48f)
+                    });
+                    SpawnFloatingText("腐骨毒潭!", bossPos + Vector3.up * 1.15f, ArtLib.Hex("5EFF9E"), 1.16f, true);
+                    ProceduralSfx.I?.Play("upgrade", 0.72f);
+                    break;
+                }
+                case BossSkillKind.FrostSwordVolley:
+                {
+                    Vector3 origin = bossPos + new Vector3(-0.75f, 0.30f, 0f);
+                    for (int k = 0; k < 3; k++)
+                        SpawnEnemyProjectile(origin + new Vector3(0f, (k - 1) * 0.24f, 0f), k * 0.14f, 0.20f, EnemyProjectileKind.FrostBlade, false);
+                    SpawnFloatingText("万冰剑阵!", bossPos + Vector3.up * 1.15f, ArtLib.Hex("7CF4FF"), 1.16f, true);
+                    ProceduralSfx.I?.Play("sword_rain", 0.78f);
+                    break;
+                }
+                case BossSkillKind.FrostNova:
+                {
+                    var novaSp = ArtLib.Load("Fx/fx_boss_frost_nova") ?? ArtLib.ShockWave;
+                    var srNova = CreateFxObj("BossFrostNova", heroBody, 0f, novaSp, 152, Color.white, FxMatKind.Normal);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srNova.gameObject, Sr = srNova, Life = 0.44f,
+                        StartScale = Vector3.one * 0.55f, EndScale = Vector3.one * 2.15f,
+                        ScalePower = 5f, RotSpeed = 65f, FadeStartU = 0.45f, BaseCol = Color.white
+                    });
+                    var srGlow = CreateFxObj("BossFrostNovaGlow", heroBody, 0f, novaSp, 153, new Color(0.45f, 0.94f, 1f, 0.60f), FxMatKind.AdditiveSoft);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srGlow.gameObject, Sr = srGlow, Life = 0.40f,
+                        StartScale = Vector3.one * 0.65f, EndScale = Vector3.one * 2.45f,
+                        ScalePower = 5f, RotSpeed = -75f, FadeStartU = 0.38f, BaseCol = new Color(0.45f, 0.94f, 1f, 0.60f)
+                    });
+                    SpawnHitSparks(heroBody, ArtLib.Hex("8CEEFF"), 10);
+                    TriggerScreenFlash(ArtLib.Hex("72ECFF"), 0.18f, 0.10f);
+                    SpawnFloatingText("极寒霜环!", bossPos + Vector3.up * 1.15f, ArtLib.Hex("8CEEFF"), 1.18f, true);
+                    break;
+                }
+                case BossSkillKind.MeteorBarrage:
+                {
+                    var burstSp = ArtLib.Load("Fx/fx_boss_meteor_burst") ?? ArtLib.ShockWave;
+                    var metSp = ArtLib.Load("Fx/fx_enemy_meteor") ?? ArtLib.SparkStar;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float dly = k * 0.22f;
+                        float tx = BattleSim.HeroX + (k - 1) * 0.55f;
+                        Vector3 skyFrom = new Vector3(tx + 1.8f, GroundY + 4.8f, 0f);
+                        Vector3 impactPos = new Vector3(tx, GroundY + 0.35f, 0f);
+                        var srMet = CreateFxObj("BossMeteor_" + k, skyFrom, -35f, metSp, 153, Color.white, FxMatKind.Normal);
+                        srMet.enabled = dly <= 0f;
+                        _fxList.Add(new TransientFx
+                        {
+                            Go = srMet.gameObject, Sr = srMet, Delay = dly, Life = 0.20f,
+                            Vel = (impactPos - skyFrom) / 0.20f,
+                            StartScale = Vector3.one * 1.15f, EndScale = Vector3.one * 1.35f,
+                            FadeStartU = 0.85f, BaseCol = Color.white
+                        });
+                        var srExp = CreateFxObj("BossMeteorBurst_" + k, impactPos + Vector3.up * 0.35f, UnityEngine.Random.Range(-15f, 15f), burstSp, 154, Color.white, FxMatKind.Normal);
+                        srExp.enabled = false;
+                        _fxList.Add(new TransientFx
+                        {
+                            Go = srExp.gameObject, Sr = srExp, Delay = dly + 0.18f, Life = 0.44f,
+                            StartScale = Vector3.one * 0.55f, EndScale = Vector3.one * 1.85f,
+                            ScalePower = 5f, FadeStartU = 0.48f, BaseCol = Color.white
+                        });
+                    }
+                    AddShake(0.62f);
+                    TriggerScreenFlash(ArtLib.Hex("FF5820"), 0.20f, 0.12f);
+                    ProceduralSfx.I?.Play("boss_slam", 0.90f);
+                    SpawnFloatingText("九幽陨火连轰!", bossPos + Vector3.up * 1.25f, ArtLib.Hex("FF8C32"), 1.22f, true);
+                    break;
+                }
+                case BossSkillKind.InfernoDemonSlash:
+                {
+                    var slashSp = ArtLib.Load("Fx/fx_boss_demon_slash") ?? ArtLib.SlashArc;
+                    Vector3 from = new Vector3(bossPos.x - 0.65f, GroundY + 1.25f, 0f);
+                    var srCore = CreateFxObj("BossDemonSlash", from, 0f, slashSp, 154, Color.white, FxMatKind.Normal);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srCore.gameObject, Sr = srCore, Life = 0.42f,
+                        Vel = new Vector3(-5.2f, 0f, 0f),
+                        StartScale = Vector3.one * 1.15f, EndScale = Vector3.one * 2.05f,
+                        ScalePower = 4f, FadeStartU = 0.55f, BaseCol = Color.white
+                    });
+                    var srGlow = CreateFxObj("BossDemonSlashGlow", from, 0f, slashSp, 155, new Color(1f, 0.28f, 0.20f, 0.65f), FxMatKind.AdditiveSoft);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srGlow.gameObject, Sr = srGlow, Life = 0.38f,
+                        Vel = new Vector3(-5.5f, 0f, 0f),
+                        StartScale = Vector3.one * 1.28f, EndScale = Vector3.one * 2.30f,
+                        ScalePower = 4f, FadeStartU = 0.45f, BaseCol = new Color(1f, 0.28f, 0.20f, 0.65f)
+                    });
+                    SpawnHitSparks(heroBody, ArtLib.Hex("FF4222"), 10);
+                    TriggerHitStop(0.048f);
+                    AddShake(0.68f);
+                    TriggerScreenFlash(ArtLib.Hex("FF3824"), 0.22f, 0.11f);
+                    ProceduralSfx.I?.Play("cleave", 0.92f);
+                    SpawnFloatingText("焚天魔月斩!", bossPos + Vector3.up * 1.25f, ArtLib.Hex("FF6442"), 1.24f, true);
+                    break;
+                }
+            }
         }
 
         /// <summary>全 7 类远程/法系/首领飞行投射物（按真实距离飞行时长与弹道类型差异化呈现，支持二连射！）。</summary>

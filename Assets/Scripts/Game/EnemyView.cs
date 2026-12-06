@@ -44,13 +44,24 @@ namespace ShadowForge
         Transform _hpBarRoot;
         Transform _hpFill;
         SpriteRenderer _telegraphRing;
+        SpriteRenderer _telegraphGlow;
         SpriteRenderer _mechAuraRing;
         SpriteRenderer _mechAuraBack;
         Material _mechShieldFrontMat;
         Material _mechShieldBackMat;
         float _bossShieldHitFlash;
         BossMechanicKind _bossMech;
+        BossSkillKind _telegraphSkill;
+        bool _telegraphInterruptible;
         Color _baseArchetypeTint = Color.white;
+
+        // 霸气 Boss 登场演出 & 重型踏地反馈事件（尘土 + 镜头微震）
+        public event System.Action<Vector3, float> OnBossFootstepStomp;
+        bool _bossIntroActive;
+        float _bossIntroElapsed;
+        float _bossIntroDur;
+        bool _bossIntroImpactFired;
+        int _prevWalkStepHalf = -1;
 
         static readonly int PropShieldBase = Shader.PropertyToID("_BaseColor");
         static readonly int PropShieldRim = Shader.PropertyToID("_RimColor");
@@ -166,12 +177,22 @@ namespace ShadowForge
 
                 var tg = new GameObject("BossTelegraph");
                 tg.transform.SetParent(transform.parent, false);
-                tg.transform.localPosition = new Vector3(BattleSim.HeroX, transform.localPosition.y + 0.05f, 0f);
+                tg.transform.localPosition = new Vector3(BattleSim.HeroX + 0.15f, transform.localPosition.y + 0.05f, 0f);
                 _telegraphRing = tg.AddComponent<SpriteRenderer>();
-                _telegraphRing.sprite = ArtLib.CircleRing;
-                _telegraphRing.color = new Color(1f, 0.16f, 0.16f, 0f);
-                _telegraphRing.sortingOrder = 40;
-                tg.transform.localScale = new Vector3(2.8f, 0.85f, 1f);
+                _telegraphRing.sprite = ArtLib.Load("Fx/fx_boss_rune_ring") ?? ArtLib.CircleRing;
+                _telegraphRing.color = new Color(1f, 0.22f, 0.14f, 0f);
+                _telegraphRing.sortingOrder = 42;
+                tg.transform.localScale = new Vector3(2.8f, 0.92f, 1f);
+
+                var tgGlow = new GameObject("BossTelegraphGlow");
+                tgGlow.transform.SetParent(tg.transform, false);
+                tgGlow.transform.localPosition = Vector3.zero;
+                tgGlow.transform.localScale = Vector3.one * 1.12f;
+                _telegraphGlow = tgGlow.AddComponent<SpriteRenderer>();
+                _telegraphGlow.sprite = ArtLib.Load("Fx/fx_boss_rune_ring") ?? ArtLib.CircleRing;
+                _telegraphGlow.sharedMaterial = ArtLib.VfxAdditiveSoftMat;
+                _telegraphGlow.color = new Color(1f, 0.35f, 0.16f, 0f);
+                _telegraphGlow.sortingOrder = 43;
 
                 // Boss 立体体积护盾/玄铁金身/嗜血狂袭双层结界（与主角同套 VolumetricShield 球面菲涅尔六角晶格！）
                 _mechShieldBackMat = ArtLib.CreateVolumetricShieldMaterial(0, ArtLib.Hex("FF6E1A"), ArtLib.Hex("FFF2B0"), ArtLib.Hex("541004"), ArtLib.Hex("FFB842"), 5.5f);
@@ -386,20 +407,37 @@ namespace ShadowForge
             }
         }
 
-        public void TriggerTelegraph(float duration)
+        /// <summary>触发首领专属霸气登场演出（重装天降震地 / 血影疾掠突袭 / 法系剑尊符阵升空）。</summary>
+        public void TriggerBossEntrance()
+        {
+            if (!IsBoss) return;
+            _bossIntroActive = true;
+            _bossIntroElapsed = 0f;
+            _bossIntroImpactFired = false;
+            _bossIntroDur = IsHoverBoss ? 0.62f : (Archetype == EnemyArchetype.BossBloodWolf ? 0.50f : 0.72f);
+        }
+
+        bool IsHoverBoss => Archetype == EnemyArchetype.BossBoneShaman || Archetype == EnemyArchetype.BossFrostPuppet;
+
+        public void TriggerTelegraph(float duration, BossSkillKind skill = BossSkillKind.MoltenSlam, bool interruptible = false)
         {
             _telegraphing = true;
             _telegraphDur = Mathf.Max(0.2f, duration);
             _telegraphElapsed = 0f;
+            _telegraphSkill = skill;
+            _telegraphInterruptible = interruptible;
         }
 
-        public void StopTelegraph()
+        public void StopTelegraph(bool playSlamAnim = true)
         {
             _telegraphing = false;
+            _telegraphInterruptible = false;
             if (_telegraphRing != null)
                 _telegraphRing.color = new Color(1f, 0.16f, 0.16f, 0f);
-            // Boss 重砸爆发瞬间立即切入双拳暴砸下落帧！
-            if (IsBoss)
+            if (_telegraphGlow != null)
+                _telegraphGlow.color = new Color(1f, 0.16f, 0.16f, 0f);
+            // Boss 技能爆发瞬间立即切入重砸/施法释放帧！
+            if (IsBoss && playSlamAnim)
             {
                 _atkActive = true;
                 _atkIsBossSlam = true;
@@ -431,6 +469,7 @@ namespace ShadowForge
             _atkActive = false;
             _telegraphing = false;
             if (_telegraphRing != null) _telegraphRing.color = new Color(1f, 0.16f, 0.16f, 0f);
+            if (_telegraphGlow != null) _telegraphGlow.color = new Color(1f, 0.16f, 0.16f, 0f);
             if (_hpBarRoot != null) _hpBarRoot.gameObject.SetActive(false);
             if (_shadow != null) _shadow.gameObject.SetActive(false);
         }
@@ -515,11 +554,26 @@ namespace ShadowForge
             {
                 float stepDelta = Mathf.Max(dxLeft / Mathf.Max(0.4f, strideLen), dt * (IsBoss ? 1.15f : 1.55f) * 0.45f);
                 _walkPhase = (_walkPhase + stepDelta) % 1f;
+                // 重装首领每半步触地时派发踏地尘土与微震回调（彻底告别飘忽木头走路！）
+                if (IsBoss && !IsHoverBoss)
+                {
+                    int half = _walkPhase < 0.5f ? 0 : 1;
+                    if (_prevWalkStepHalf != -1 && half != _prevWalkStepHalf)
+                    {
+                        float stompPower = Archetype == EnemyArchetype.BossBloodWolf ? 0.22f : 0.42f;
+                        OnBossFootstepStomp?.Invoke(transform.localPosition + new Vector3(-0.15f, 0.04f, 0f), stompPower);
+                    }
+                    _prevWalkStepHalf = half;
+                }
             }
             else if (_walkBlend > 0.001f)
             {
                 // 停步收脚平滑归位至站姿，避免腿僵在半空
                 _walkPhase = (_walkPhase + dt * 0.85f * _walkBlend) % 1f;
+            }
+            else
+            {
+                _prevWalkStepHalf = -1;
             }
 
             // 推进攻击状态机
@@ -569,18 +623,118 @@ namespace ShadowForge
                 }
             }
 
-            // Boss 蓄力红圈预警
+            // Boss 霸气专属登场演出（重装天降砸坑 / 血狼疾掠急刹 / 巫王剑傀浮空现身）
+            if (_bossIntroActive)
+            {
+                _bossIntroElapsed += dt;
+                float u = Mathf.Clamp01(_bossIntroElapsed / Mathf.Max(0.1f, _bossIntroDur));
+                if (IsHoverBoss)
+                {
+                    float ease = EaseOutCubic(u);
+                    rootY += Mathf.Lerp(-0.45f, 0.24f, ease);
+                    float sc = Mathf.Lerp(0.64f, 1.0f, ease);
+                    sx *= sc;
+                    sy *= sc;
+                    if (!_bossIntroImpactFired && u >= 0.35f)
+                    {
+                        _bossIntroImpactFired = true;
+                        OnBossFootstepStomp?.Invoke(transform.localPosition + Vector3.up * 0.1f, 0.55f);
+                    }
+                }
+                else if (Archetype == EnemyArchetype.BossBloodWolf)
+                {
+                    if (u < 0.60f)
+                    {
+                        float d = EaseOutCubic(u / 0.60f);
+                        rootX += Mathf.Lerp(3.2f, 0f, d);
+                        rootY += Mathf.Sin(d * Mathf.PI) * 0.48f;
+                        sx *= Mathf.Lerp(1.24f, 1.0f, d);
+                        sy *= Mathf.Lerp(0.84f, 1.0f, d);
+                    }
+                    else
+                    {
+                        if (!_bossIntroImpactFired)
+                        {
+                            _bossIntroImpactFired = true;
+                            OnBossFootstepStomp?.Invoke(transform.localPosition + Vector3.up * 0.04f, 0.72f);
+                        }
+                        float rec = (u - 0.60f) / 0.40f;
+                        float sq = Mathf.Sin(rec * Mathf.PI);
+                        sx *= 1f + sq * 0.14f;
+                        sy *= 1f - sq * 0.12f;
+                    }
+                }
+                else // 重装首领（炎魔牛王 / 玄甲石魔将 / 九幽焚天魔尊）：高空蓄势猛坠震地！
+                {
+                    if (u < 0.52f)
+                    {
+                        float fall = u / 0.52f;
+                        float drop = 1f - fall * fall * fall;
+                        rootY += drop * 4.8f;
+                        sx *= Mathf.Lerp(0.86f, 0.94f, fall);
+                        sy *= Mathf.Lerp(1.16f, 1.06f, fall);
+                        if (_shadow != null)
+                        {
+                            float shS = Mathf.Lerp(0.32f, 1.0f, fall);
+                            _shadow.localScale = new Vector3(2.65f * shS, 0.95f * shS, 1f);
+                        }
+                    }
+                    else
+                    {
+                        if (!_bossIntroImpactFired)
+                        {
+                            _bossIntroImpactFired = true;
+                            if (_shadow != null) _shadow.localScale = new Vector3(2.65f, 0.95f, 1f);
+                            OnBossFootstepStomp?.Invoke(transform.localPosition + Vector3.up * 0.04f, 1.0f);
+                        }
+                        float rec = (u - 0.52f) / 0.48f;
+                        float sq = Mathf.Sin((1f - rec) * Mathf.PI);
+                        sx *= 1f + sq * 0.20f;
+                        sy *= 1f - sq * 0.17f;
+                    }
+                }
+                if (u >= 1f)
+                {
+                    _bossIntroActive = false;
+                    if (_shadow != null) _shadow.localScale = new Vector3(2.65f, 0.95f, 1f);
+                }
+            }
+
+            // Boss 手绘妖纹地面预警法阵（按技能属性变色 + 旋转双层脉动 + 可打断金白闪光提示！）
             float teleU = 0f;
             if (_telegraphing && _telegraphRing != null)
             {
                 _telegraphElapsed += dt;
                 teleU = Mathf.Clamp01(_telegraphElapsed / _telegraphDur);
-                rootX += Mathf.Sin(_telegraphElapsed * 56f) * 0.06f;
-                sx *= 1f + teleU * 0.11f;
-                sy *= 1f - teleU * 0.07f;
-                float pulse = 0.55f + 0.45f * Mathf.Sin(_telegraphElapsed * 24f);
-                _telegraphRing.color = new Color(1f, 0.14f, 0.12f, (0.35f + 0.55f * teleU) * pulse);
-                _telegraphRing.transform.localScale = new Vector3(Mathf.Lerp(1.6f, 3.2f, teleU), Mathf.Lerp(0.55f, 1.05f, teleU), 1f);
+                rootX += Mathf.Sin(_telegraphElapsed * 56f) * 0.055f;
+                sx *= 1f + teleU * 0.10f;
+                sy *= 1f - teleU * 0.06f;
+
+                Color ringCol = _telegraphSkill switch
+                {
+                    BossSkillKind.ShieldCharge or BossSkillKind.BronzeQuake => ArtLib.Hex("FFB838"),
+                    BossSkillKind.BloodLeapClaw => ArtLib.Hex("FF244C"),
+                    BossSkillKind.VenomRitualChannel or BossSkillKind.VenomPool => ArtLib.Hex("3CFF82"),
+                    BossSkillKind.FrostSwordVolley or BossSkillKind.FrostNova => ArtLib.Hex("5CEEFF"),
+                    _ => ArtLib.Hex("FF4B1E")
+                };
+                if (_telegraphInterruptible && Mathf.Sin(_telegraphElapsed * 28f) > 0.35f)
+                    ringCol = Color.Lerp(ringCol, ArtLib.Hex("FFF288"), 0.55f);
+
+                bool selfCentered = _telegraphSkill == BossSkillKind.VenomRitualChannel;
+                float ringX = selfCentered ? transform.localPosition.x : (BattleSim.HeroX + 0.22f);
+                _telegraphRing.transform.localPosition = new Vector3(ringX, groundY + 0.05f, 0f);
+                float pulse = 0.62f + 0.38f * Mathf.Sin(_telegraphElapsed * 22f);
+                float alpha = (0.45f + 0.52f * teleU) * pulse;
+                _telegraphRing.color = new Color(ringCol.r, ringCol.g, ringCol.b, alpha);
+                float rx = Mathf.Lerp(1.85f, 3.35f, EaseOutCubic(teleU));
+                float ry = Mathf.Lerp(0.62f, 1.08f, EaseOutCubic(teleU));
+                _telegraphRing.transform.localScale = new Vector3(rx, ry, 1f);
+                if (_telegraphGlow != null)
+                {
+                    _telegraphGlow.color = new Color(ringCol.r, ringCol.g, ringCol.b, alpha * 0.68f);
+                    _telegraphGlow.transform.localRotation = Quaternion.Euler(0f, 0f, -_telegraphElapsed * 95f);
+                }
             }
 
             if (_articulated)
@@ -702,7 +856,7 @@ namespace ShadowForge
 
             if (_hpFill != null)
             {
-                float ratio = unit.MaxHp > 0 ? Mathf.Clamp01((float)unit.Hp / unit.MaxHp) : 0f;
+                float ratio = unit.MaxHp > 0 ? Mathf.Clamp01((float)((double)unit.Hp / unit.MaxHp)) : 0f;
                 _hpFill.localScale = new Vector3(ratio, 1f, 1f);
             }
 
@@ -769,17 +923,24 @@ namespace ShadowForge
                     break;
                 case EnemyRole.BossMelee:
                 case EnemyRole.BossRanged:
-                    // 6 位大妖首领：巨兽/魔王沉重踏地步态（血影狼王偏疾奔）
+                    // 6 位大妖首领三类差异化顶级步态（彻底告别木僵平走！）：
+                    // ① 血影妖狼王：低伏疾掠扑跃步态；
+                    // ② 白骨毒巫王 / 玄冰剑傀主：御风悬浮滑翔（零僵硬剪刀腿！）；
+                    // ③ 炎魔牛王 / 玄甲石魔将 / 九幽焚天魔尊：沉重巨兽踏地顿挫步态（配每步踏尘震地！）
                     if (Archetype == EnemyArchetype.BossBloodWolf)
                     {
-                        frontDeg = 30f; backDeg = 26f; liftH = 0.090f; kneeTuck = 0.12f;
-                        armWalkAmp = 28f; dipAmp = 0.048f; riseAmp = 0.052f; phaseOffsetBack = 0.38f;
+                        frontDeg = 38f; backDeg = 34f; liftH = 0.118f; kneeTuck = 0.16f;
+                        armWalkAmp = 34f; dipAmp = 0.056f; riseAmp = 0.072f; phaseOffsetBack = 0.36f;
+                    }
+                    else if (IsHoverBoss)
+                    {
+                        frontDeg = 8f; backDeg = 14f; liftH = 0.02f; kneeTuck = 0.02f;
+                        armWalkAmp = 10f; dipAmp = 0.01f; riseAmp = 0.01f; phaseOffsetBack = 0.50f;
                     }
                     else
                     {
-                        frontDeg = 20f; backDeg = 18f; liftH = 0.066f; kneeTuck = 0.08f;
-                        armWalkAmp = Role == EnemyRole.BossRanged ? 11f : 20f;
-                        dipAmp = 0.050f; riseAmp = 0.032f; phaseOffsetBack = 0.50f;
+                        frontDeg = 27f; backDeg = 24f; liftH = 0.092f; kneeTuck = 0.14f;
+                        armWalkAmp = 24f; dipAmp = 0.064f; riseAmp = 0.044f; phaseOffsetBack = 0.50f;
                     }
                     break;
                 default:
@@ -803,23 +964,49 @@ namespace ShadowForge
             float lfShiftX = lfShiftRaw * _walkBlend;
             float lbShiftX = lbShiftRaw * _walkBlend;
 
+            // 法系/御剑悬浮首领（白骨毒巫王 / 玄冰剑傀主）：幽灵凌空浮游 + 衣摆/双腿柔和后飘，绝不机械迈步！
+            if (IsHoverBoss)
+            {
+                float hoverWave = Mathf.Sin(_idleTime * 3.1f + _animSeed);
+                rootY += 0.24f + hoverWave * 0.085f;
+                float trail = 12f * _walkBlend + hoverWave * 5.5f;
+                lfRot = trail + 4f;
+                lbRot = trail + 11f;
+                lfLift = 0f;
+                lbLift = 0f;
+                lfSy = 1f;
+                lbSy = 1f;
+                if (_shadow != null && !_bossIntroActive)
+                {
+                    float sh = 0.88f - hoverWave * 0.08f;
+                    _shadow.localScale = new Vector3(2.45f * sh, 0.84f * sh, 1f);
+                }
+            }
+            else if (Archetype == EnemyArchetype.BossBloodWolf && _walkBlend > 0.05f)
+            {
+                // 血影妖狼王疾奔腾跃感：每一步带弹性飞扑弧线！
+                rootY += Mathf.Abs(Mathf.Sin(tau)) * 0.13f * _walkBlend;
+            }
+
             // 骨盆上下律动（接触落脚期最低 contact dip，单腿过中期最高 passing rise；躯干与髋部同幅联动，严禁关节扯缝！）
             float bobWave = -Mathf.Cos(tau * 2f); // -1 at contact (0 / 0.5), +1 at passing (0.25 / 0.75)
-            float pelvisY = (bobWave >= 0f ? bobWave * riseAmp : bobWave * dipAmp) * _walkBlend;
+            float pelvisY = IsHoverBoss ? 0f : (bobWave >= 0f ? bobWave * riseAmp : bobWave * dipAmp) * _walkBlend;
 
             // Boss 与重甲铁卫/石傀儡每一步落脚（bobWave < -0.55）附带真实重量微压扁！
-            if ((IsBoss || Role == EnemyRole.Tank) && _walkBlend > 0.1f && bobWave < -0.45f)
+            if ((IsBoss && !IsHoverBoss || Role == EnemyRole.Tank) && _walkBlend > 0.1f && bobWave < -0.45f)
             {
                 float stomp = Mathf.Clamp01((-bobWave - 0.45f) / 0.55f) * _walkBlend;
-                float stompAmp = IsBoss ? 0.055f : 0.028f;
+                float stompAmp = IsBoss ? 0.072f : 0.028f;
                 sx *= 1f + stomp * stompAmp;
                 sy *= 1f - stomp * stompAmp;
             }
 
             float torsoY = breath * 0.018f + pelvisY;
             float torsoX = 0f;
-            float forwardLean = Role == EnemyRole.Flanker ? 7.5f : (Role == EnemyRole.MeleeFront ? 6.0f : (IsBoss ? 4.2f : 3.8f));
-            float swayRot = Mathf.Sin(tau) * (IsBoss ? 3.8f : 2.6f) * _walkBlend;
+            float forwardLean = Archetype == EnemyArchetype.BossBloodWolf ? 11.5f
+                              : (IsHoverBoss ? 9.5f
+                              : (Role == EnemyRole.Flanker ? 7.5f : (Role == EnemyRole.MeleeFront ? 6.0f : (IsBoss ? 6.2f : 3.8f))));
+            float swayRot = Mathf.Sin(tau) * (IsHoverBoss ? 1.8f : (IsBoss ? 5.2f : 2.6f)) * _walkBlend;
             float torsoRot = forwardLean * _walkBlend + swayRot + breath * 1.3f;
             // 头部滞后二阶惯性跟动，视觉鲜活自然
             float headLag = Mathf.Sin(tau - 0.55f) * 3.0f * _walkBlend;
@@ -834,21 +1021,50 @@ namespace ShadowForge
             float tailRot = Mathf.Sin(_idleTime * 4.8f + _animSeed) * 11f
                           + Mathf.Sin(tau - 0.85f) * ((Archetype == EnemyArchetype.Wolf || Archetype == EnemyArchetype.BossBloodWolf) ? 24f : 14f) * _walkBlend;
 
-            // ---------- 2. Boss 蓄力预警：扎稳马步深蹲 + 双拳高举震颤！ ----------
+            // ---------- 2. Boss 差异化蓄力预警姿态（盾撞伏冲 / 浮空咏唱 / 双拳高举震颤！） ----------
             if (IsBoss && teleU > 0f)
             {
                 float e = Mathf.SmoothStep(0f, 1f, teleU);
-                torsoY -= 0.08f * e;
-                torsoRot -= 11f * e;
-                headRot += 13f * e;
-                afRot = Mathf.Lerp(afRot, -74f, e);
-                abRot = Mathf.Lerp(abRot, 70f, e);
-                afOff += new Vector3(0.05f * e, 0.11f * e, 0f);
-                abOff += new Vector3(-0.05f * e, 0.11f * e, 0f);
-                lfRot = Mathf.Lerp(lfRot, -16f, e);
-                lbRot = Mathf.Lerp(lbRot, 18f, e);
-                lfSy = Mathf.Lerp(lfSy, 0.92f, e);
-                lbSy = Mathf.Lerp(lbSy, 0.92f, e);
+                if (_telegraphSkill == BossSkillKind.ShieldCharge || _telegraphSkill == BossSkillKind.BloodLeapClaw)
+                {
+                    // 盾撞 / 狼王扑杀：极致下蹲低伏蓄势，随时炮弹般暴射而出！
+                    torsoY -= 0.11f * e;
+                    torsoRot += 14f * e;
+                    headRot -= 10f * e;
+                    afRot = Mathf.Lerp(afRot, -48f, e);
+                    abRot = Mathf.Lerp(abRot, 44f, e);
+                    rootX += 0.24f * e;
+                    lfRot = Mathf.Lerp(lfRot, 22f, e);
+                    lbRot = Mathf.Lerp(lbRot, -24f, e);
+                    lfSy = Mathf.Lerp(lfSy, 0.86f, e);
+                    lbSy = Mathf.Lerp(lbSy, 0.86f, e);
+                }
+                else if (IsHoverBoss || _telegraphSkill == BossSkillKind.MeteorBarrage)
+                {
+                    // 毒巫王/剑傀主/魔尊陨火：凌空抬升张开双臂召唤天地法阵！
+                    rootY += 0.22f * e;
+                    torsoRot -= 9f * e;
+                    headRot += 12f * e;
+                    afRot = Mathf.Lerp(afRot, -66f, e);
+                    abRot = Mathf.Lerp(abRot, 66f, e);
+                    afOff += new Vector3(0.06f * e, 0.12f * e, 0f);
+                    abOff += new Vector3(-0.06f * e, 0.12f * e, 0f);
+                }
+                else
+                {
+                    // 炎魔牛王 / 焚天魔斩：扎稳马步深蹲 + 双拳高举震颤！
+                    torsoY -= 0.08f * e;
+                    torsoRot -= 11f * e;
+                    headRot += 13f * e;
+                    afRot = Mathf.Lerp(afRot, -74f, e);
+                    abRot = Mathf.Lerp(abRot, 70f, e);
+                    afOff += new Vector3(0.05f * e, 0.11f * e, 0f);
+                    abOff += new Vector3(-0.05f * e, 0.11f * e, 0f);
+                    lfRot = Mathf.Lerp(lfRot, -16f, e);
+                    lbRot = Mathf.Lerp(lbRot, 18f, e);
+                    lfSy = Mathf.Lerp(lfSy, 0.92f, e);
+                    lbSy = Mathf.Lerp(lbSy, 0.92f, e);
+                }
             }
 
             // ---------- 3. 四拍扎地重量感攻击（蓄力 [0..1] → 爆发挥击 [1..1.55] → 打击滞留 [1.55..1.85] → 收招回位 [1.85..3]） ----------

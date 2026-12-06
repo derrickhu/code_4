@@ -32,16 +32,21 @@ namespace ShadowForge.UI
             _modalCard.sizeDelta = new Vector2(876f, 1272f);
             _txtModalTitle.text = EnemyCatalog.FormatStageBadge(st);
 
-            // 1. 血月妖山 Boss 展示舞台（6 大独立章节首领真实立绘 + 专属机制色光 + 底部推荐战力！）
+            // 1. 专属首领妖域 Boss 展示舞台（实景妖域底图 + 6 大独立章节首领真实立绘 + 锯齿节奏标签 + 底部推荐战力！）
+            EnemyCatalog.ResolveStageChapter(st, out int chIdx, out _, out _, out _);
+            EnemyCatalog.GetBossArenaInfo(chIdx, out string arenaName, out string arenaBgKey);
+            string stageRole = SimBalance.GetStageRoleLabel(st);
+
             var stageFrame = UiTokens.MakeRect("BossStage", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(794f, 396f));
             UiTokens.AddImage(stageFrame, UiTokens.UiSprite("ui_slot_frame"), Color.white);
             var stageBg = UiTokens.MakeStretch("Bg", stageFrame, 6f, 6f, 6f, 6f);
-            UiTokens.AddImage(stageBg, UiTokens.UiSprite("ui_boss_preview_bg"), Color.white, false, Image.Type.Simple);
+            var arenaSp = ArtLib.Load(arenaBgKey) ?? UiTokens.UiSprite("ui_boss_preview_bg");
+            UiTokens.AddImage(stageBg, arenaSp, Color.white, false, Image.Type.Simple);
 
-            // 首领名牌 + 职能标签
-            var nameTag = UiTokens.MakeRect("BossName", stageFrame, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(520f, 46f));
+            // 首领名牌 + 专属妖域与节奏定位标签
+            var nameTag = UiTokens.MakeRect("BossName", stageFrame, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(610f, 46f));
             UiTokens.AddImage(nameTag, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.05f, 0.06f, 0.90f));
-            UiTokens.AddText(nameTag, $"{bossName} · {roleLabel}", 23, ArtLib.Hex("FFE6B0"), TextAnchor.MiddleCenter, true, true);
+            UiTokens.AddText(nameTag, $"{bossName} · {arenaName} ({stageRole})", 22, ArtLib.Hex("FFE6B0"), TextAnchor.MiddleCenter, true, true);
 
             // 按 6 大 Boss 机制专属色光烘托氛围（立绘本身保持 100% 原始独立水墨色彩，绝不假染色！）
             Color auraCol = mech switch
@@ -312,7 +317,8 @@ namespace ShadowForge.UI
 
             var stage = UiTokens.MakeRect("GuildBossStage", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(980f, 520f));
             UiTokens.AddImage(stage, UiTokens.UiSprite("ui_slot_frame"), Color.white);
-            UiTokens.AddImage(UiTokens.MakeStretch("Bg", stage, 6f, 6f, 6f, 6f), UiTokens.UiSprite("ui_boss_preview_bg"), Color.white, false, Image.Type.Simple);
+            var guildArenaSp = ArtLib.Load("Bg/boss_arena_5") ?? UiTokens.UiSprite("ui_boss_preview_bg");
+            UiTokens.AddImage(UiTokens.MakeStretch("Bg", stage, 6f, 6f, 6f, 6f), guildArenaSp, Color.white, false, Image.Type.Simple);
 
             var title = UiTokens.MakeRect("T", stage, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(640f, 54f));
             UiTokens.AddImage(title, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.04f, 0.05f, 0.88f));

@@ -61,6 +61,8 @@ namespace ShadowForge.Sim
     {
         public readonly int Index;
         public readonly string Name;
+        public readonly string BossArenaName;
+        public readonly string BossArenaBgKey;
         public readonly EnemyArchetype BossType;
         public readonly BossMechanicKind BossMechanic;
         public readonly EnemyArchetype[] FrontPool;
@@ -69,11 +71,14 @@ namespace ShadowForge.Sim
         public readonly EnemyArchetype[] ElitePool;
 
         public BiomeChapterDef(
-            int index, string name, EnemyArchetype bossType, BossMechanicKind bossMech,
+            int index, string name, string bossArenaName, string bossArenaBgKey,
+            EnemyArchetype bossType, BossMechanicKind bossMech,
             EnemyArchetype[] frontPool, EnemyArchetype[] midPool, EnemyArchetype[] backPool, EnemyArchetype[] elitePool)
         {
             Index = index;
             Name = name;
+            BossArenaName = bossArenaName;
+            BossArenaBgKey = bossArenaBgKey;
             BossType = bossType;
             BossMechanic = bossMech;
             FrontPool = frontPool;
@@ -181,37 +186,37 @@ namespace ShadowForge.Sim
 
         public static readonly BiomeChapterDef[] Chapters =
         {
-            new BiomeChapterDef(0, "墨韵竹林", EnemyArchetype.BossTreant, BossMechanicKind.MoltenShield,
+            new BiomeChapterDef(0, "墨韵竹林", "赤炎焚林妖坛", "Bg/boss_arena_0", EnemyArchetype.BossTreant, BossMechanicKind.MoltenShield,
                 new[] { EnemyArchetype.Goblin, EnemyArchetype.Wolf },
                 new[] { EnemyArchetype.BoneSpearman, EnemyArchetype.VenomToad },
                 new[] { EnemyArchetype.Archer },
                 new[] { EnemyArchetype.Knight }),
 
-            new BiomeChapterDef(1, "银杏孤峰", EnemyArchetype.BossIronGolem, BossMechanicKind.IronArmor,
+            new BiomeChapterDef(1, "银杏孤峰", "玄铁古峰天坛", "Bg/boss_arena_1", EnemyArchetype.BossIronGolem, BossMechanicKind.IronArmor,
                 new[] { EnemyArchetype.Goblin, EnemyArchetype.Wolf },
                 new[] { EnemyArchetype.BoneSpearman },
                 new[] { EnemyArchetype.CrossbowGuard, EnemyArchetype.Archer },
                 new[] { EnemyArchetype.StoneGolem, EnemyArchetype.Knight }),
 
-            new BiomeChapterDef(2, "伏妖古刹", EnemyArchetype.BossBloodWolf, BossMechanicKind.FrenzyAssault,
+            new BiomeChapterDef(2, "伏妖古刹", "血月伏妖荒殿", "Bg/boss_arena_2", EnemyArchetype.BossBloodWolf, BossMechanicKind.FrenzyAssault,
                 new[] { EnemyArchetype.Wolf, EnemyArchetype.ShadowAssassin },
                 new[] { EnemyArchetype.BoneSpearman },
                 new[] { EnemyArchetype.TalismanMage, EnemyArchetype.SoulShaman },
                 new[] { EnemyArchetype.Knight, EnemyArchetype.StoneGolem }),
 
-            new BiomeChapterDef(3, "幽冥沼泽", EnemyArchetype.BossBoneShaman, BossMechanicKind.VenomSummon,
+            new BiomeChapterDef(3, "幽冥沼泽", "幽冥骨渊祭坛", "Bg/boss_arena_3", EnemyArchetype.BossBoneShaman, BossMechanicKind.VenomSummon,
                 new[] { EnemyArchetype.Goblin, EnemyArchetype.ShadowAssassin },
                 new[] { EnemyArchetype.VenomToad, EnemyArchetype.BoneSpearman },
                 new[] { EnemyArchetype.Archer, EnemyArchetype.SoulShaman },
                 new[] { EnemyArchetype.StoneGolem, EnemyArchetype.Knight }),
 
-            new BiomeChapterDef(4, "寒霜剑冢", EnemyArchetype.BossFrostPuppet, BossMechanicKind.FrostThorns,
+            new BiomeChapterDef(4, "寒霜剑冢", "寒霜断剑冰渊", "Bg/boss_arena_4", EnemyArchetype.BossFrostPuppet, BossMechanicKind.FrostThorns,
                 new[] { EnemyArchetype.ShadowAssassin, EnemyArchetype.Wolf },
                 new[] { EnemyArchetype.BoneSpearman },
                 new[] { EnemyArchetype.CrossbowGuard, EnemyArchetype.TalismanMage },
                 new[] { EnemyArchetype.Knight, EnemyArchetype.StoneGolem }),
 
-            new BiomeChapterDef(5, "赤焰妖窟", EnemyArchetype.BossInfernoLord, BossMechanicKind.InfernoPhase,
+            new BiomeChapterDef(5, "赤焰妖窟", "九幽焚天魔殿", "Bg/boss_arena_5", EnemyArchetype.BossInfernoLord, BossMechanicKind.InfernoPhase,
                 new[] { EnemyArchetype.FlameBrute, EnemyArchetype.ShadowAssassin },
                 new[] { EnemyArchetype.VenomToad, EnemyArchetype.BoneSpearman },
                 new[] { EnemyArchetype.TalismanMage, EnemyArchetype.CrossbowGuard, EnemyArchetype.SoulShaman },
@@ -301,41 +306,68 @@ namespace ShadowForge.Sim
                 case BossMechanicKind.MoltenShield:
                     bossType = EnemyArchetype.BossTreant;
                     title = "炎魔牛王";
-                    mechTag = "炎魔护盾";
-                    mechDesc = "举盾减伤 50% · 破盾晕眩易伤 +55%";
+                    mechTag = "炎魔护盾·裂地";
+                    mechDesc = "炎魔护盾减伤50% + 熔岩裂地爆柱 · 狂刃破盾虚弱+55%";
                     break;
                 case BossMechanicKind.IronArmor:
                     bossType = EnemyArchetype.BossIronGolem;
                     title = "玄甲石魔将";
-                    mechTag = "玄铁金身";
-                    mechDesc = "金身减直伤 64% · 墨焰真伤穿透";
+                    mechTag = "玄铁金身·盾撞";
+                    mechDesc = "玄铁金身减直伤64% + 镇岳巨盾冲撞 · 墨风真伤穿透";
                     break;
                 case BossMechanicKind.FrenzyAssault:
                     bossType = EnemyArchetype.BossBloodWolf;
                     title = "血影妖狼王";
-                    mechTag = "嗜血四连袭";
-                    mechDesc = "高频四连扑杀 · 霸体玄甲反震";
+                    mechTag = "血月连袭·扑杀";
+                    mechDesc = "嗜血四连袭 + 血月十字扑杀吸血 · 霸体玄甲反震克制";
                     break;
                 case BossMechanicKind.VenomSummon:
                     bossType = EnemyArchetype.BossBoneShaman;
                     title = "白骨毒巫王";
-                    mechTag = "幽冥召魂";
-                    mechDesc = "远程毒雾弹幕 · 召唤骨卒并吟唱回血";
+                    mechTag = "冥毒召魂·毒潭";
+                    mechDesc = "可打断冥毒咏唱(眩晕破招!) + 腐骨毒潭 · 墨风清场";
                     break;
                 case BossMechanicKind.FrostThorns:
                     bossType = EnemyArchetype.BossFrostPuppet;
                     title = "玄冰剑傀主";
-                    mechTag = "寒霜荆棘";
-                    mechDesc = "中远程飞剑齐射 · 寒霜反伤压制刮痧";
+                    mechTag = "寒霜荆棘·剑阵";
+                    mechDesc = "寒霜荆棘反伤 + 万冰御剑齐射 + 极寒霜环 · 狂刃爆发";
                     break;
                 default:
                     bossType = EnemyArchetype.BossInfernoLord;
                     title = "九幽焚天魔尊";
-                    mechTag = "焚天二阶段";
-                    mechDesc = "全屏陨火轰击 · 半血激活护盾狂暴";
+                    mechTag = "焚天二阶·陨火";
+                    mechDesc = "九幽陨火连轰 + 焚天魔月斩 + 半血狂暴护盾 · 霸体硬抗";
                     break;
             }
             artKey = Get(bossType).ArtKey;
+        }
+
+        /// <summary>获取首领妖域场景名称、贴图路径与主题氛围色（主线与悬赏/仙盟副本共用单一真相）。</summary>
+        public static void GetBossArenaInfo(int chapterIdx, out string arenaName, out string bgKey)
+        {
+            int idx = Math.Clamp(chapterIdx, 0, Chapters.Length - 1);
+            arenaName = Chapters[idx].BossArenaName;
+            bgKey = Chapters[idx].BossArenaBgKey;
+        }
+
+        public static string GetBossSkillDisplayName(BossSkillKind skill)
+        {
+            return skill switch
+            {
+                BossSkillKind.MoltenSlam => "熔岩裂地爆柱",
+                BossSkillKind.FlameStompWave => "烈焰践踏波",
+                BossSkillKind.ShieldCharge => "镇岳盾撞",
+                BossSkillKind.BronzeQuake => "玄铁震岳击",
+                BossSkillKind.BloodLeapClaw => "血月十字扑杀",
+                BossSkillKind.VenomRitualChannel => "冥毒唤骨咏唱",
+                BossSkillKind.VenomPool => "腐骨毒潭阵",
+                BossSkillKind.FrostSwordVolley => "万冰御剑齐射",
+                BossSkillKind.FrostNova => "极寒碎冰环",
+                BossSkillKind.MeteorBarrage => "九幽陨火连轰",
+                BossSkillKind.InfernoDemonSlash => "焚天魔月斩",
+                _ => "妖王绝技"
+            };
         }
 
         public static string FormatAffixPrefix(EnemyAffixFlags affixes)

@@ -485,7 +485,7 @@ namespace ShadowForge
 
             // 10 管清晰逐管退血（一条一条从右往左顺滑扣完再切换下一管色，配同管暖白尾迹 + 独立下方金盾条，零叠色串色！）
             const int totalBars = 10;
-            float actualRatio = boss.MaxHp > 0 ? Mathf.Clamp01((float)boss.Hp / boss.MaxHp) : 0f;
+            float actualRatio = boss.MaxHp > 0 ? Mathf.Clamp01((float)((double)boss.Hp / boss.MaxHp)) : 0f;
             if (boss.Id != _bossVisualBossId || actualRatio > _bossVisualRatio + 0.001f)
             {
                 _bossVisualBossId = boss.Id;
@@ -530,14 +530,26 @@ namespace ShadowForge
             if (_bossShieldTrackGo != null)
                 _bossShieldTrackGo.SetActive(hasBossShield);
             if (_bossShieldFill != null)
-                _bossShieldFill.fillAmount = hasBossShield ? Mathf.Clamp01((float)boss.Shield / boss.ShieldMax) : 0f;
+                _bossShieldFill.fillAmount = hasBossShield ? Mathf.Clamp01((float)((double)boss.Shield / boss.ShieldMax)) : 0f;
 
             if (_txtBossMech != null && _bossMechBg != null)
             {
                 string burnSuffix = boss.BurnStacks > 0 ? $" · 墨焰×{boss.BurnStacks}" : "";
                 string blessSuffix = _session != null && _session.HasActiveBossBlessing ? " · 护佑+25%" : "";
                 burnSuffix += blessSuffix;
-                if (boss.ShieldBreakWeakTimer > 0f)
+                if (boss.IsTelegraphing && boss.ActiveBossSkill != BossSkillKind.None)
+                {
+                    string skName = EnemyCatalog.GetBossSkillDisplayName(boss.ActiveBossSkill);
+                    bool blink = Mathf.Sin(Time.time * 18f) > 0f;
+                    _bossMechBg.color = boss.BossSkillInterruptible
+                        ? (blink ? new Color(0.62f, 0.36f, 0.06f, 0.96f) : new Color(0.42f, 0.22f, 0.06f, 0.96f))
+                        : (blink ? new Color(0.68f, 0.12f, 0.10f, 0.96f) : new Color(0.48f, 0.08f, 0.08f, 0.96f));
+                    _txtBossMech.color = boss.BossSkillInterruptible ? ArtLib.Hex("FFF288") : ArtLib.Hex("FFE2C8");
+                    _txtBossMech.text = boss.BossSkillInterruptible
+                        ? $"⚠ {skName} · 可打断!"
+                        : $"⚠ 蓄力 · {skName}!";
+                }
+                else if (boss.ShieldBreakWeakTimer > 0f)
                 {
                     _bossMechBg.color = new Color(0.12f, 0.44f, 0.22f, 0.94f);
                     _txtBossMech.color = ArtLib.Hex("C4FFD2");
@@ -545,7 +557,7 @@ namespace ShadowForge
                 }
                 else if (boss.Shield > 0 && boss.ShieldMax > 0)
                 {
-                    int spct = Mathf.CeilToInt(100f * boss.Shield / boss.ShieldMax);
+                    int spct = Mathf.CeilToInt((float)(100.0 * boss.Shield / boss.ShieldMax));
                     _bossMechBg.color = new Color(0.58f, 0.22f, 0.08f, 0.95f);
                     _txtBossMech.color = ArtLib.Hex("FFE696");
                     _txtBossMech.text = $"炎魔护盾 {spct}% · 减伤50%{burnSuffix}";
@@ -598,7 +610,16 @@ namespace ShadowForge
             if (_session != null && _txtHeroTitle != null)
                 _txtHeroTitle.text = _session.CurrentRealm.Name.Replace("·", "");
 
-            _txtStageName.text = EnemyCatalog.FormatStageBadge(_sim.StageIndex);
+            if (_sim.Mode == BattleMode.MainCampaign && (_sim.Phase == BattlePhase.BossIntro || _sim.Phase == BattlePhase.BossFight))
+            {
+                EnemyCatalog.ResolveStageChapter(_sim.StageIndex, out int bossChIdx, out _, out _, out _);
+                EnemyCatalog.GetBossArenaInfo(bossChIdx, out string arenaNm, out _);
+                _txtStageName.text = $"[{arenaNm}] 第 {_sim.StageIndex} 关";
+            }
+            else
+            {
+                _txtStageName.text = EnemyCatalog.FormatStageBadge(_sim.StageIndex);
+            }
 
             for (int i = 0; i < _waveDots.Length; i++)
                 _waveDots[i].color = i < _sim.WaveInStage ? ArtLib.Hex("FFAA24") : ArtLib.Hex("594E43");

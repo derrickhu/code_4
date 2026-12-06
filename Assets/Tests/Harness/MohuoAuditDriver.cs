@@ -1229,6 +1229,13 @@ namespace Mohuo.TestHarness
             Hud.OpenDrawerForInspect(DrawerKind.None);
             Sim.DebugEquipFullSet(2);
             Sim.DebugStartBossStageForInspect(stage, spec, 0.08f);
+            // 巡检前置场景已把槽位强化拉高，此处抬高首领演示血量避免 0.35s 结算前被一刀秒杀，完整展示 10 管血条+金盾+妖纹预警阵！
+            if (Sim.Enemies.Count > 0)
+            {
+                long demoHp = System.Math.Max(Sim.Enemies[0].MaxHp, System.Math.Max(500_000L, Sim.Stats.Attack * 260L));
+                Sim.Enemies[0].MaxHp = demoHp;
+                Sim.Enemies[0].Hp = demoHp;
+            }
             // 同步激活主角 5 层立体金钟护盾（让 22_boss_battle 实机截图同时展示主角与妖王的双立体护盾表现！）
             if (spec == 0)
             {

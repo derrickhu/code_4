@@ -83,6 +83,23 @@ namespace ShadowForge.Sim
         InfernoPhase = 5,  // 焚天二阶段（九幽焚天魔尊）：全屏陨火 + 半血护盾狂暴变身（克制：霸体护盾反震）
     }
 
+    /// <summary>6 大首领差异化主动技能枚举（每位首领均拥有 2~3 套轮换招式 + 地面妖纹预警 + 专属手绘光学特效）。</summary>
+    public enum BossSkillKind
+    {
+        None = 0,
+        MoltenSlam = 1,         // 炎魔牛王 · 熔岩裂地爆柱
+        FlameStompWave = 2,     // 炎魔牛王 · 烈焰践踏波
+        ShieldCharge = 3,       // 玄甲石魔将 · 镇岳巨盾冲撞
+        BronzeQuake = 4,        // 玄甲石魔将 · 玄铁震岳击
+        BloodLeapClaw = 5,      // 血影妖狼王 · 血月十字扑杀（附吸血）
+        VenomRitualChannel = 6, // 白骨毒巫王 · 冥毒唤骨咏唱（可眩晕打断触发破招易伤！）
+        VenomPool = 7,          // 白骨毒巫王 · 腐骨毒潭阵（持续地表毒区跳伤）
+        FrostSwordVolley = 8,   // 玄冰剑傀主 · 万冰御剑齐射（3 剑错峰齐射）
+        FrostNova = 9,          // 玄冰剑傀主 · 极寒碎冰环
+        MeteorBarrage = 10,     // 九幽焚天魔尊 · 九幽陨火连轰（3 陨石连炸）
+        InfernoDemonSlash = 11, // 九幽焚天魔尊 · 焚天魔月斩（巨型暗红魔刃波）
+    }
+
     public enum BattleMode
     {
         MainCampaign = 0,        // 主线推关
@@ -122,8 +139,8 @@ namespace ShadowForge.Sim
 
         public float X;
         public float Y;
-        public int MaxHp;
-        public int Hp;
+        public long MaxHp;
+        public long Hp;
         public int Attack;
         public float MoveSpeed;
         public float AttackRange;
@@ -133,8 +150,8 @@ namespace ShadowForge.Sim
 
         // Boss 蓄力重击预警、六大机制状态与异常层数
         public BossMechanicKind BossMechanic;
-        public int ShieldMax;
-        public int Shield;
+        public long ShieldMax;
+        public long Shield;
         public float ShieldBreakWeakTimer; // 破盾虚弱(+55%受伤害)
         public float IronArmorTimer;       // 玄铁金身(直伤减免64%，持续异常真伤穿透+55%)
         public float StoneSkinTimer;       // 青石傀儡石肤(直伤减免30%)
@@ -150,6 +167,12 @@ namespace ShadowForge.Sim
         public float SpecialTelegraphTimer;
         public bool IsTelegraphing;
         public float SpecialChargeDuration;
+        public BossSkillKind ActiveBossSkill;  // 当前蓄力/施放的首领技能类型
+        public int BossSkillStep;              // 首领双/三技能轮换步进计数器
+        public bool BossSkillInterruptible;    // 当前蓄力是否可被主角眩晕技能打断（破招易伤！）
+        public float HazardPoolTimer;          // 持续地表毒潭/火域剩余秒数
+        public float HazardPoolTickTimer;      // 地表危域跳伤节拍
+        public int HazardPoolDmg;              // 地表危域单跳伤害
         public float SupportCooldown;      // 招魂祭司治疗/护盾冷却、再生词缀计时
         public float RegenTimer;
         public float StunTimer;
@@ -201,6 +224,9 @@ namespace ShadowForge.Sim
         BurnTick,         // 墨焰灼烧真伤跳字（TargetId, IntParam: damage, FloatParam: stacks）
         HeroShieldHit,    // 主角护盾吸收伤害（IntParam: absorbed, BoolParam: brokenAfterHit）
         EnemySupportCast, // 怪物辅助技能（TargetId: casterId, IntParam: allyId, IntParam2: 0治疗/1护盾/2自爆, FloatParam: amount）
+        BossArenaEnter,   // 切入专属首领妖域场景（IntParam: chapterIdx 0..5, IntParam2: EnemyArchetype, BoolParam: isDungeonRaid）
+        BossSkillCast,    // 首领主动技能施放或被打断（TargetId: bossId, IntParam: BossSkillKind, FloatParam: dmgOrVal, BoolParam: interrupted）
+        BossHazardTick,   // 首领地表毒潭/危域持续跳伤（TargetId: bossId, IntParam: dmg, IntParam2: BossSkillKind）
     }
 
     public struct BattleEvent

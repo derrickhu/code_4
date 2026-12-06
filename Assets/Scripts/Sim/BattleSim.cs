@@ -770,6 +770,14 @@ namespace ShadowForge.Sim
                 boss.Hp = boss.MaxHp;
                 boss.Attack = Math.Max(18, (int)(Stats.MaxHp * 0.09f));
                 Enemies.Add(boss);
+                Emit(new BattleEvent
+                {
+                    Type = BattleEventType.BossArenaEnter,
+                    TargetId = boss.Id,
+                    IntParam = chIdx,
+                    IntParam2 = (int)ch.BossType,
+                    BoolParam = true
+                });
             }
             else if (mode == BattleMode.DungeonEndlessTower)
             {
@@ -783,9 +791,17 @@ namespace ShadowForge.Sim
                         EnemyCatalog.RollAffixes(StageIndex + DungeonFloor, true, EnemyCatalog.Get(ch.BossType).Projectile != EnemyProjectileKind.None, _rng),
                         ch.BossMechanic);
                     boss.Name = $"剑塔首领·{EnemyCatalog.Get(ch.BossType).Name}";
-                    boss.MaxHp = Math.Max(1100, (int)(boss.MaxHp * 1.15f));
+                    boss.MaxHp = Math.Max(1100L, (long)Math.Round(boss.MaxHp * 1.15));
                     boss.Hp = boss.MaxHp;
                     Enemies.Add(boss);
+                    Emit(new BattleEvent
+                    {
+                        Type = BattleEventType.BossArenaEnter,
+                        TargetId = boss.Id,
+                        IntParam = ch.Index,
+                        IntParam2 = (int)ch.BossType,
+                        BoolParam = true
+                    });
 
                     var backType = ch.BackPool[_rng.Next(ch.BackPool.Length)];
                     Enemies.Add(CreateEnemy(backType, tScale * 0.85f, HeroX + 4.35f, tScale * 0.55f));
@@ -822,8 +838,16 @@ namespace ShadowForge.Sim
                 raidBoss.MaxHp = int.MaxValue / 4;
                 raidBoss.Hp = raidBoss.MaxHp;
                 raidBoss.Attack = Math.Max(14, (int)Math.Round(Stats.MaxHp * 0.06f));
-                raidBoss.SpecialCooldown = 4.2f;
+                raidBoss.SpecialCooldown = 3.2f;
                 Enemies.Add(raidBoss);
+                Emit(new BattleEvent
+                {
+                    Type = BattleEventType.BossArenaEnter,
+                    TargetId = raidBoss.Id,
+                    IntParam = 5,
+                    IntParam2 = (int)EnemyArchetype.BossInfernoLord,
+                    BoolParam = true
+                });
             }
             return true;
         }
@@ -921,7 +945,7 @@ namespace ShadowForge.Sim
             BlazingMarkStacks = 0;
             BulwarkShieldCooldown = ActiveSpecIndex == 2 ? 0.35f : 0f;
             Phase = BattlePhase.BossIntro;
-            _phaseTimer = 0.60f;
+            _phaseTimer = 0.92f;
             BossTimerLeft = BossTimeLimit;
             HeroHp = Stats.MaxHp;
             HeroShield = 0;
@@ -944,6 +968,14 @@ namespace ShadowForge.Sim
                 : EnemyCatalog.RollAffixes(StageIndex, isBoss: true, isRanged: def.Projectile != EnemyProjectileKind.None, _rng);
             var boss = CreateEnemy(bossType, stageScale, HeroX + 3.45f, atkScale, affixes, mech);
             Enemies.Add(boss);
+            Emit(new BattleEvent
+            {
+                Type = BattleEventType.BossArenaEnter,
+                TargetId = boss.Id,
+                IntParam = Math.Clamp(def.HomeChapter, 0, EnemyCatalog.TotalChapters - 1),
+                IntParam2 = (int)bossType,
+                BoolParam = false
+            });
         }
 
         /// <summary>GM 调试专用：直接跳转至指定主线关卡第 1 波并满状态进入推图。</summary>
@@ -971,7 +1003,8 @@ namespace ShadowForge.Sim
                 var e = Enemies[i];
                 if (e == null || e.Dead || e.IsDummy) continue;
                 e.Shield = 0;
-                ApplyDamageToEnemy(e, e.Hp + 9999999, isCrit: true, isTrueDot: true, shieldShredMult: 1f, emitDamageEvent: false);
+                e.Hp = 0;
+                OnEnemyKilled(e);
                 killed++;
             }
             return killed;
@@ -1072,16 +1105,20 @@ namespace ShadowForge.Sim
                 var bMech = overrideMech ?? EnemyCatalog.GetStageBossMechanic(StageIndex);
                 e.BossMechanic = bMech;
                 e.Name = $"{affixPrefix}{def.Name} Lv.{StageIndex * 5}";
-                e.MaxHp = Math.Max(100, (int)Math.Round(def.BaseHp * scale * Math.Clamp(LiveOpsBossHpMult, 0.6f, 2.0f)));
-                e.Attack = Math.Max(10, (int)Math.Round(def.BaseAtk * effAtkScale));
+                double rawBossHp = (double)def.BaseHp * scale * Math.Clamp(LiveOpsBossHpMult, 0.6f, 2.0f);
+                e.MaxHp = (long)Math.Clamp(Math.Round(rawBossHp), 100.0, 1e15);
+                double rawBossAtk = (double)def.BaseAtk * effAtkScale;
+                e.Attack = (int)Math.Clamp((long)Math.Round(rawBossAtk), 10L, 200_000_000L);
                 e.SpecialCooldown = 0.45f;
-                e.SpecialChargeDuration = 0.85f;
+                e.SpecialChargeDuration = 0.90f;
             }
             else
             {
                 e.Name = $"{affixPrefix}{def.Name}";
-                e.MaxHp = Math.Max(20, (int)Math.Round(def.BaseHp * scale));
-                e.Attack = Math.Max(3, (int)Math.Round(def.BaseAtk * effAtkScale));
+                double rawMobHp = (double)def.BaseHp * scale;
+                e.MaxHp = (long)Math.Clamp(Math.Round(rawMobHp), 20.0, 1e14);
+                double rawMobAtk = (double)def.BaseAtk * effAtkScale;
+                e.Attack = (int)Math.Clamp((long)Math.Round(rawMobAtk), 3L, 100_000_000L);
             }
 
             // 应用 8 种高周目/精英机制词缀
@@ -1096,7 +1133,7 @@ namespace ShadowForge.Sim
             }
             if ((affixes & EnemyAffixFlags.Shielded) != 0)
             {
-                e.ShieldMax = Math.Max(80, (int)Math.Round(e.MaxHp * 0.28f));
+                e.ShieldMax = Math.Max(80L, (long)Math.Round(e.MaxHp * 0.28));
                 e.Shield = e.ShieldMax;
             }
             if ((affixes & EnemyAffixFlags.Multishot) != 0)
@@ -1433,7 +1470,30 @@ namespace ShadowForge.Sim
                 if (!e.Dead)
                 {
                     if (applyVulnerable) e.VulnerableTimer = Math.Max(e.VulnerableTimer, 5.0f);
-                    if (stunSec > 0f && !e.IsDummy) e.StunTimer = Math.Max(e.StunTimer, e.IsBoss ? stunSec * 0.5f : stunSec);
+                    if (stunSec > 0f && !e.IsDummy)
+                    {
+                        e.StunTimer = Math.Max(e.StunTimer, e.IsBoss ? stunSec * 0.5f : stunSec);
+                        // 破招打断：眩晕命中正在咏唱「可打断技能」的首领，立即打断蓄力并施加 4 秒破招易伤！
+                        if (e.IsBoss && e.IsTelegraphing && e.BossSkillInterruptible)
+                        {
+                            var brokenSkill = e.ActiveBossSkill;
+                            e.IsTelegraphing = false;
+                            e.BossSkillInterruptible = false;
+                            e.ActiveBossSkill = BossSkillKind.None;
+                            e.SpecialTelegraphTimer = 0f;
+                            e.SpecialCooldown = Math.Max(e.SpecialCooldown, 5.8f);
+                            e.VulnerableTimer = Math.Max(e.VulnerableTimer, 4.0f);
+                            e.ShieldBreakWeakTimer = Math.Max(e.ShieldBreakWeakTimer, 2.4f);
+                            Emit(new BattleEvent
+                            {
+                                Type = BattleEventType.BossSkillCast,
+                                TargetId = e.Id,
+                                IntParam = (int)brokenSkill,
+                                FloatParam = 0f,
+                                BoolParam = true
+                            });
+                        }
+                    }
 
                     if (!e.IsBoss && !e.IsDummy)
                         e.X = Math.Min(MaxKnockbackX, e.X + knockback * (e.IsElite ? 0.30f : 0.72f));
@@ -1512,10 +1572,13 @@ namespace ShadowForge.Sim
             if (e.Shield > 0)
             {
                 float effShred = isTrueDot ? Math.Min(shieldShredMult, 0.35f) : shieldShredMult;
-                int shieldHit = Math.Max(1, (int)Math.Round(dmg * effShred));
-                e.Shield = Math.Max(0, e.Shield - shieldHit);
+                long shieldHit = Math.Max(1L, (long)Math.Round((double)dmg * effShred));
+                e.Shield = Math.Max(0L, e.Shield - shieldHit);
                 if (e.Shield <= 0)
                 {
+                    e.IsTelegraphing = false;
+                    e.BossSkillInterruptible = false;
+                    e.ActiveBossSkill = BossSkillKind.None;
                     e.StunTimer = Math.Max(e.StunTimer, 1.15f);
                     e.ShieldBreakWeakTimer = 3.6f;
                     e.SpecialCooldown = Math.Max(e.SpecialCooldown, 5.8f);
@@ -1530,7 +1593,7 @@ namespace ShadowForge.Sim
                 }
             }
 
-            e.Hp = Math.Max(0, e.Hp - dmg);
+            e.Hp = Math.Max(0L, e.Hp - dmg);
             if (Mode != BattleMode.MainCampaign && dmg > 0)
                 DungeonDamageDealt += dmg;
 
@@ -1643,6 +1706,26 @@ namespace ShadowForge.Sim
                     if (e.BurnTimer <= 0f) e.BurnStacks = 0;
                 }
 
+                // 首领已落地的持续毒潭/危域独立结算（即使首领被控或走位，已展开的地表毒阵仍按节拍跳伤）
+                if (e.HazardPoolTimer > 0f)
+                {
+                    e.HazardPoolTimer = Math.Max(0f, e.HazardPoolTimer - dt);
+                    e.HazardPoolTickTimer -= dt;
+                    if (e.HazardPoolTickTimer <= 0f)
+                    {
+                        e.HazardPoolTickTimer = 0.95f;
+                        int hDmg = Math.Max(4, e.HazardPoolDmg);
+                        ApplyDamageToHero(hDmg, e.Id, false);
+                        Emit(new BattleEvent
+                        {
+                            Type = BattleEventType.BossHazardTick,
+                            TargetId = e.Id,
+                            IntParam = hDmg,
+                            IntParam2 = (int)BossSkillKind.VenomPool
+                        });
+                    }
+                }
+
                 if (e.StunTimer > 0f)
                 {
                     e.StunTimer = Math.Max(0f, e.StunTimer - dt);
@@ -1657,7 +1740,7 @@ namespace ShadowForge.Sim
                     if (e.RegenTimer <= 0f)
                     {
                         e.RegenTimer = 2.6f;
-                        int healAmt = Math.Max(8, (int)Math.Round(e.MaxHp * 0.045f));
+                        long healAmt = Math.Max(8L, (long)Math.Round(e.MaxHp * 0.045));
                         e.Hp = Math.Min(e.MaxHp, e.Hp + healAmt);
                     }
                 }
@@ -1686,15 +1769,15 @@ namespace ShadowForge.Sim
                             {
                                 var ally = Enemies[k];
                                 if (ally.Dead || ally.Id == e.Id || ally.IsDummy) continue;
-                                float pct = ally.MaxHp > 0 ? (float)ally.Hp / ally.MaxHp : 1f;
+                                float pct = ally.MaxHp > 0 ? (float)((double)ally.Hp / ally.MaxHp) : 1f;
                                 if (pct < lowestPct) { lowestPct = pct; injured = ally; }
                             }
                             if (injured != null)
                             {
                                 e.SupportCooldown = 4.2f;
-                                int heal = Math.Max(14, (int)Math.Round(injured.MaxHp * 0.14f));
+                                long heal = Math.Max(14L, (long)Math.Round(injured.MaxHp * 0.14));
                                 injured.Hp = Math.Min(injured.MaxHp, injured.Hp + heal);
-                                Emit(new BattleEvent { Type = BattleEventType.EnemySupportCast, TargetId = injured.Id, IntParam = e.Id, IntParam2 = 0, FloatParam = heal });
+                                Emit(new BattleEvent { Type = BattleEventType.EnemySupportCast, TargetId = injured.Id, IntParam = e.Id, IntParam2 = 0, FloatParam = (float)Math.Min(heal, int.MaxValue) });
                             }
                             else
                             {
@@ -1706,152 +1789,8 @@ namespace ShadowForge.Sim
 
                 if (e.IsBoss)
                 {
-                    if (e.BossMechanic == BossMechanicKind.MoltenShield)
-                    {
-                        if (e.IsTelegraphing)
-                        {
-                            e.SpecialTelegraphTimer -= dt;
-                            if (e.SpecialTelegraphTimer <= 0f)
-                            {
-                                e.IsTelegraphing = false;
-                                e.SpecialCooldown = 5.6f;
-                                Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id });
-                                float slamDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
-                                int rawSlam = Math.Max((int)Math.Round(e.Attack * 2.6f), (int)Math.Round(Stats.MaxHp * 0.45f));
-                                int slamDmg = Math.Max(16, (int)Math.Round(rawSlam * (1f - slamDr * 0.16f)));
-                                ApplyDamageToHero(slamDmg, e.Id, true);
-                            }
-                            continue;
-                        }
-                        else
-                        {
-                            e.SpecialCooldown -= dt;
-                            if (e.SpecialCooldown <= 0f && e.X - HeroX <= e.AttackRange + 0.5f)
-                            {
-                                e.IsTelegraphing = true;
-                                e.SpecialTelegraphTimer = e.SpecialChargeDuration;
-                                if (e.Shield <= 0)
-                                {
-                                    e.ShieldMax = Math.Max(260, (int)Math.Round(e.MaxHp * 0.30f));
-                                    e.Shield = e.ShieldMax;
-                                    Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 0, FloatParam = e.ShieldMax });
-                                }
-                                Emit(new BattleEvent { Type = BattleEventType.BossTelegraph, TargetId = e.Id, FloatParam = e.SpecialChargeDuration });
-                                continue;
-                            }
-                        }
-                    }
-                    else if (e.BossMechanic == BossMechanicKind.IronArmor)
-                    {
-                        if (e.IronArmorTimer <= 0f)
-                        {
-                            e.SpecialCooldown -= dt;
-                            if (e.SpecialCooldown <= 0f && e.X - HeroX <= e.AttackRange + 0.5f)
-                            {
-                                e.IronArmorTimer = 4.6f;
-                                e.SpecialCooldown = 7.4f;
-                                Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 2, FloatParam = e.IronArmorTimer });
-                            }
-                        }
-                    }
-                    else if (e.BossMechanic == BossMechanicKind.FrenzyAssault)
-                    {
-                        if (e.FrenzyHitsLeft > 0)
-                        {
-                            e.FrenzyHitTimer -= dt;
-                            if (e.FrenzyHitTimer <= 0f)
-                            {
-                                e.FrenzyHitsLeft--;
-                                e.FrenzyHitTimer = 0.42f;
-                                float defDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
-                                int fDmg = Math.Max(6, (int)Math.Round(e.Attack * 1.05f * (1f - defDr)));
-                                Emit(new BattleEvent
-                                {
-                                    Type = BattleEventType.EnemyAttackStart,
-                                    TargetId = e.Id,
-                                    IntParam = (int)e.Type,
-                                    FloatParam = 0.16f,
-                                    BoolParam = false
-                                });
-                                _pendingEnemyStrikes.Add(new PendingEnemyStrike
-                                {
-                                    EnemyId = e.Id,
-                                    Type = e.Type,
-                                    Delay = 0.16f,
-                                    Damage = fDmg
-                                });
-                            }
-                            continue;
-                        }
-                        else
-                        {
-                            e.SpecialCooldown -= dt;
-                            if (e.SpecialCooldown <= 0f && e.X - HeroX <= e.AttackRange + 0.5f)
-                            {
-                                e.FrenzyHitsLeft = 4;
-                                e.FrenzyHitTimer = 0.14f;
-                                e.SpecialCooldown = 6.6f;
-                                Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 3, FloatParam = 4f });
-                                continue;
-                            }
-                        }
-                    }
-                    else if (e.BossMechanic == BossMechanicKind.VenomSummon)
-                    {
-                        // 白骨毒巫王：周期召唤 2 只骸骨护卫 + 冥毒回血（眩晕打断）
-                        e.SpecialCooldown -= dt;
-                        if (e.SpecialCooldown <= 0f && e.X <= MaxVisibleCombatX)
-                        {
-                            e.SpecialCooldown = 7.2f;
-                            int liveSummons = 0;
-                            for (int k = 0; k < Enemies.Count; k++)
-                                if (!Enemies[k].Dead && Enemies[k].IsSummon) liveSummons++;
-                            int toSpawn = Math.Max(0, 2 - liveSummons);
-                            for (int s = 0; s < toSpawn; s++)
-                            {
-                                var mType = s == 0 ? EnemyArchetype.Goblin : EnemyArchetype.BoneSpearman;
-                                var add = CreateEnemy(mType, SimBalance.StageMobScale(StageIndex) * 0.65f, Math.Min(MaxVisibleCombatX - 0.15f, e.X - 0.55f + s * 0.45f), SimBalance.StageEnemyAtkScale(StageIndex) * 0.7f);
-                                add.IsSummon = true;
-                                add.Name = "白骨召卒";
-                                Enemies.Add(add);
-                            }
-                            int healAmt = Math.Max(30, (int)Math.Round(e.MaxHp * 0.055f));
-                            e.Hp = Math.Min(e.MaxHp, e.Hp + healAmt);
-                            Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 4, FloatParam = healAmt });
-                        }
-                    }
-                    else if (e.BossMechanic == BossMechanicKind.FrostThorns)
-                    {
-                        // 玄冰剑傀主：周期开启寒霜荆棘护体（4.2s 反伤）+ 飞剑连射
-                        if (e.ThornsTimer <= 0f)
-                        {
-                            e.SpecialCooldown -= dt;
-                            if (e.SpecialCooldown <= 0f && e.X <= MaxVisibleCombatX)
-                            {
-                                e.ThornsTimer = 4.2f;
-                                e.SpecialCooldown = 7.2f;
-                                Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 5, FloatParam = e.ThornsTimer });
-                            }
-                        }
-                    }
-                    else // BossMechanicKind.InfernoPhase（九幽焚天魔尊：半血二阶段护盾狂暴 + 周期陨火轰击）
-                    {
-                        if (!e.Phase2Triggered && e.MaxHp < int.MaxValue / 8 && e.Hp <= e.MaxHp / 2)
-                        {
-                            e.Phase2Triggered = true;
-                            e.ShieldMax = Math.Max(280, (int)Math.Round(e.MaxHp * 0.24f));
-                            e.Shield = e.ShieldMax;
-                            e.AttackInterval = Math.Max(0.95f, e.AttackInterval * 0.80f);
-                            Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 6, FloatParam = e.ShieldMax });
-                        }
-                        e.SpecialCooldown -= dt;
-                        if (e.SpecialCooldown <= 0f && e.X <= MaxVisibleCombatX)
-                        {
-                            e.SpecialCooldown = 5.8f;
-                            FireEnemyBasicAttack(e, damageScale: 1.65f, overrideProj: EnemyProjectileKind.InfernoMeteor);
-                            continue;
-                        }
-                    }
+                    if (TickBossMultiSkill(e, dt))
+                        continue;
                 }
 
                 if (e.X <= MaxVisibleCombatX && e.X - HeroX <= e.AttackRange + 0.15f)
@@ -1859,6 +1798,319 @@ namespace ShadowForge.Sim
                     e.AttackTimer -= dt;
                     if (e.AttackTimer <= 0f)
                         FireEnemyBasicAttack(e);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 6 大首领多技能轮换与地面妖纹预警引擎（返回 true 表示当前帧处于连招/蓄力态，跳过普通平 A）：
+        /// 每一位首领均拥有 2~3 套特色技能轮换 + 清晰地面预警圈 + 流派反制/眩晕破招窗口！
+        /// </summary>
+        bool TickBossMultiSkill(EnemyUnit e, float dt)
+        {
+            // (1) 若正在蓄力预警中：推进蓄力倒计时并在归零瞬间结算对应技能爆发
+            if (e.IsTelegraphing)
+            {
+                e.SpecialTelegraphTimer -= dt;
+                if (e.SpecialTelegraphTimer <= 0f)
+                {
+                    var skill = e.ActiveBossSkill;
+                    e.IsTelegraphing = false;
+                    e.BossSkillInterruptible = false;
+                    e.ActiveBossSkill = BossSkillKind.None;
+                    ResolveBossSkillCast(e, skill);
+                }
+                return true;
+            }
+
+            // (2) 血影妖狼王「嗜血四连袭」高速连扑执行段
+            if (e.FrenzyHitsLeft > 0)
+            {
+                e.FrenzyHitTimer -= dt;
+                if (e.FrenzyHitTimer <= 0f)
+                {
+                    e.FrenzyHitsLeft--;
+                    e.FrenzyHitTimer = 0.40f;
+                    float defDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
+                    int fDmg = Math.Max(6, (int)Math.Round(e.Attack * 1.05f * (1f - defDr)));
+                    Emit(new BattleEvent
+                    {
+                        Type = BattleEventType.EnemyAttackStart,
+                        TargetId = e.Id,
+                        IntParam = (int)e.Type,
+                        FloatParam = 0.16f,
+                        BoolParam = false
+                    });
+                    _pendingEnemyStrikes.Add(new PendingEnemyStrike
+                    {
+                        EnemyId = e.Id,
+                        Type = e.Type,
+                        Delay = 0.16f,
+                        Damage = fDmg
+                    });
+                }
+                return true;
+            }
+
+            // (3) 九幽焚天魔尊半血二阶段狂暴检查（仙盟魔尊亦会在剩余 ≤15s 触发二阶段！）
+            if (e.BossMechanic == BossMechanicKind.InfernoPhase && !e.Phase2Triggered)
+            {
+                bool hitHalfHp = Mode != BattleMode.DungeonGuildBoss && e.Hp <= (e.MaxHp >> 1);
+                bool raidPhase2 = Mode == BattleMode.DungeonGuildBoss && DungeonTimerLeft <= 15f;
+                if (hitHalfHp || raidPhase2)
+                {
+                    e.Phase2Triggered = true;
+                    e.ShieldMax = Math.Max(280L, (long)Math.Round(Math.Min(e.MaxHp, 100_000_000_000L) * 0.24));
+                    e.Shield = e.ShieldMax;
+                    e.AttackInterval = Math.Max(0.95f, e.AttackInterval * 0.80f);
+                    e.SpecialCooldown = Math.Min(e.SpecialCooldown, 1.4f);
+                    Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 6, FloatParam = (float)Math.Min(e.ShieldMax, int.MaxValue) });
+                }
+            }
+
+            // (4) 推进技能冷却，到达施放条件时按 BossSkillStep 轮换 2~3 套招牌绝技！
+            e.SpecialCooldown -= dt;
+            if (e.SpecialCooldown > 0f) return false;
+
+            bool inReach = e.IsRanged ? (e.X <= MaxVisibleCombatX) : (e.X - HeroX <= e.AttackRange + 0.65f);
+            if (!inReach) return false;
+
+            int step = e.BossSkillStep++;
+            switch (e.BossMechanic)
+            {
+                case BossMechanicKind.MoltenShield: // 炎魔牛王：炎魔护盾+熔岩裂地爆柱 ↔ 烈焰践踏波
+                    if (step % 2 == 0)
+                    {
+                        if (e.Shield <= 0)
+                        {
+                            e.ShieldMax = Math.Max(260L, (long)Math.Round(e.MaxHp * 0.30));
+                            e.Shield = e.ShieldMax;
+                            Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 0, FloatParam = (float)Math.Min(e.ShieldMax, int.MaxValue) });
+                        }
+                        StartBossTelegraph(e, BossSkillKind.MoltenSlam, 0.90f, interruptible: false);
+                    }
+                    else
+                    {
+                        StartBossTelegraph(e, BossSkillKind.FlameStompWave, 0.95f, interruptible: false);
+                    }
+                    return true;
+
+                case BossMechanicKind.IronArmor: // 玄甲石魔将：玄铁金身 ↔ 镇岳巨盾冲撞（保留首回合必开玄铁金身保墨风克制！）
+                    if (step % 2 == 0)
+                    {
+                        e.IronArmorTimer = 4.6f;
+                        e.SpecialCooldown = 3.8f;
+                        Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 2, FloatParam = e.IronArmorTimer });
+                        return false;
+                    }
+                    else
+                    {
+                        StartBossTelegraph(e, BossSkillKind.ShieldCharge, 1.05f, interruptible: false);
+                        return true;
+                    }
+
+                case BossMechanicKind.FrenzyAssault: // 血影妖狼王：嗜血四连袭 ↔ 血月十字扑杀（首回合必放四连袭保霸体反震克制！）
+                    if (step % 2 == 0)
+                    {
+                        e.FrenzyHitsLeft = 4;
+                        e.FrenzyHitTimer = 0.14f;
+                        e.SpecialCooldown = 4.6f;
+                        Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 3, FloatParam = 4f });
+                        return true;
+                    }
+                    else
+                    {
+                        StartBossTelegraph(e, BossSkillKind.BloodLeapClaw, 0.92f, interruptible: false);
+                        return true;
+                    }
+
+                case BossMechanicKind.VenomSummon: // 白骨毒巫王：可打断冥毒唤骨咏唱 ↔ 腐骨毒潭阵
+                    if (step % 2 == 0)
+                    {
+                        StartBossTelegraph(e, BossSkillKind.VenomRitualChannel, 1.35f, interruptible: true);
+                    }
+                    else
+                    {
+                        StartBossTelegraph(e, BossSkillKind.VenomPool, 0.95f, interruptible: false);
+                    }
+                    return true;
+
+                case BossMechanicKind.FrostThorns: // 玄冰剑傀主：寒霜荆棘+万冰御剑齐射 ↔ 极寒碎冰环
+                    if (step % 2 == 0)
+                    {
+                        if (e.ThornsTimer <= 0f)
+                        {
+                            e.ThornsTimer = 4.2f;
+                            Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 5, FloatParam = e.ThornsTimer });
+                        }
+                        StartBossTelegraph(e, BossSkillKind.FrostSwordVolley, 0.95f, interruptible: false);
+                    }
+                    else
+                    {
+                        StartBossTelegraph(e, BossSkillKind.FrostNova, 1.05f, interruptible: false);
+                    }
+                    return true;
+
+                default: // 九幽焚天魔尊：九幽陨火连轰 ↔ 焚天魔月斩（二阶段冷却更急促！）
+                    if (step % 2 == 0)
+                        StartBossTelegraph(e, BossSkillKind.MeteorBarrage, e.Phase2Triggered ? 0.92f : 1.12f, interruptible: false);
+                    else
+                        StartBossTelegraph(e, BossSkillKind.InfernoDemonSlash, e.Phase2Triggered ? 0.88f : 1.05f, interruptible: false);
+                    return true;
+            }
+        }
+
+        void StartBossTelegraph(EnemyUnit e, BossSkillKind skill, float duration, bool interruptible)
+        {
+            e.IsTelegraphing = true;
+            e.ActiveBossSkill = skill;
+            e.BossSkillInterruptible = interruptible;
+            e.SpecialChargeDuration = duration;
+            e.SpecialTelegraphTimer = duration;
+            Emit(new BattleEvent
+            {
+                Type = BattleEventType.BossTelegraph,
+                TargetId = e.Id,
+                IntParam = (int)skill,
+                FloatParam = duration,
+                BoolParam = interruptible
+            });
+        }
+
+        void ResolveBossSkillCast(EnemyUnit e, BossSkillKind skill)
+        {
+            float defDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
+            float phaseCdMult = e.Phase2Triggered ? 0.78f : 1.0f;
+
+            switch (skill)
+            {
+                case BossSkillKind.MoltenSlam:
+                {
+                    e.SpecialCooldown = 4.8f;
+                    int rawSlam = Math.Max((int)Math.Round(e.Attack * 2.5f), (int)Math.Round(Stats.MaxHp * 0.36f));
+                    int slamDmg = Math.Max(16, (int)Math.Round(rawSlam * (1f - defDr * 0.22f)));
+                    Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id, IntParam = (int)skill });
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = slamDmg });
+                    ApplyDamageToHero(slamDmg, e.Id, true);
+                    break;
+                }
+                case BossSkillKind.FlameStompWave:
+                {
+                    e.SpecialCooldown = 4.8f;
+                    int dmg = Math.Max(14, (int)Math.Round(e.Attack * 1.95f * (1f - defDr * 0.35f)));
+                    Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id, IntParam = (int)skill });
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = dmg });
+                    ApplyDamageToHero(dmg, e.Id, true);
+                    break;
+                }
+                case BossSkillKind.ShieldCharge:
+                case BossSkillKind.BronzeQuake:
+                {
+                    e.SpecialCooldown = 3.2f;
+                    int dmg = Math.Max(14, (int)Math.Round(e.Attack * 2.05f * (1f - defDr * 0.35f)));
+                    Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id, IntParam = (int)skill });
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = dmg });
+                    ApplyDamageToHero(dmg, e.Id, true);
+                    break;
+                }
+                case BossSkillKind.BloodLeapClaw:
+                {
+                    e.SpecialCooldown = 4.4f;
+                    int dmg = Math.Max(14, (int)Math.Round(e.Attack * 1.95f * (1f - defDr * 0.38f)));
+                    long heal = Math.Max(20L, (long)Math.Round(e.MaxHp * 0.025));
+                    e.Hp = Math.Min(e.MaxHp, e.Hp + heal);
+                    Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id, IntParam = (int)skill });
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = dmg });
+                    ApplyDamageToHero(dmg, e.Id, true);
+                    break;
+                }
+                case BossSkillKind.VenomRitualChannel:
+                {
+                    e.SpecialCooldown = 5.4f;
+                    int liveSummons = 0;
+                    for (int k = 0; k < Enemies.Count; k++)
+                        if (!Enemies[k].Dead && Enemies[k].IsSummon) liveSummons++;
+                    int toSpawn = Math.Max(0, 2 - liveSummons);
+                    for (int s = 0; s < toSpawn; s++)
+                    {
+                        var mType = s == 0 ? EnemyArchetype.Goblin : EnemyArchetype.BoneSpearman;
+                        var add = CreateEnemy(mType, SimBalance.StageMobScale(StageIndex) * 0.58f,
+                            Math.Min(MaxVisibleCombatX - 0.15f, e.X - 0.55f + s * 0.45f),
+                            SimBalance.StageEnemyAtkScale(StageIndex) * 0.65f);
+                        add.IsSummon = true;
+                        add.Name = "白骨召卒";
+                        Enemies.Add(add);
+                    }
+                    long healAmt = Math.Max(30L, (long)Math.Round(e.MaxHp * 0.052));
+                    e.Hp = Math.Min(e.MaxHp, e.Hp + healAmt);
+                    Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 4, FloatParam = (float)Math.Min(healAmt, int.MaxValue) });
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = (float)Math.Min(healAmt, int.MaxValue) });
+                    break;
+                }
+                case BossSkillKind.VenomPool:
+                {
+                    e.SpecialCooldown = 5.0f;
+                    e.HazardPoolTimer = 3.8f;
+                    e.HazardPoolTickTimer = 0.25f;
+                    e.HazardPoolDmg = Math.Max(8, (int)Math.Round(e.Attack * 0.62f * (1f - defDr * 0.45f)));
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = e.HazardPoolTimer });
+                    break;
+                }
+                case BossSkillKind.FrostSwordVolley:
+                {
+                    e.SpecialCooldown = 4.6f;
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = 3f });
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int dmg = Math.Max(8, (int)Math.Round(e.Attack * 0.80f * (1f - defDr * 0.40f)));
+                        _pendingEnemyStrikes.Add(new PendingEnemyStrike
+                        {
+                            EnemyId = e.Id,
+                            Type = e.Type,
+                            Projectile = EnemyProjectileKind.FrostBlade,
+                            IsProjectile = true,
+                            Delay = 0.16f + k * 0.14f,
+                            Damage = dmg
+                        });
+                    }
+                    break;
+                }
+                case BossSkillKind.FrostNova:
+                {
+                    e.SpecialCooldown = 4.8f;
+                    int dmg = Math.Max(14, (int)Math.Round(e.Attack * 1.98f * (1f - defDr * 0.35f)));
+                    Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id, IntParam = (int)skill });
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = dmg });
+                    ApplyDamageToHero(dmg, e.Id, true);
+                    break;
+                }
+                case BossSkillKind.MeteorBarrage:
+                {
+                    e.SpecialCooldown = 4.8f * phaseCdMult;
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = 3f });
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int dmg = Math.Max(10, (int)Math.Round(e.Attack * 0.90f * (1f - defDr * 0.38f)));
+                        _pendingEnemyStrikes.Add(new PendingEnemyStrike
+                        {
+                            EnemyId = e.Id,
+                            Type = e.Type,
+                            Projectile = EnemyProjectileKind.InfernoMeteor,
+                            IsProjectile = true,
+                            Delay = 0.20f + k * 0.22f,
+                            Damage = dmg
+                        });
+                    }
+                    break;
+                }
+                case BossSkillKind.InfernoDemonSlash:
+                {
+                    e.SpecialCooldown = 4.8f * phaseCdMult;
+                    int dmg = Math.Max(18, (int)Math.Round(e.Attack * 2.25f * (1f - defDr * 0.28f)));
+                    Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id, IntParam = (int)skill });
+                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)skill, FloatParam = dmg });
+                    ApplyDamageToHero(dmg, e.Id, true);
+                    break;
                 }
             }
         }
