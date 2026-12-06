@@ -77,33 +77,33 @@ namespace ShadowForge.UI
                 UiTokens.AddImage(shade, ArtLib.WhiteRect, new Color(0.08f, 0.06f, 0.05f, 0.62f));
 
                 // 左上次数/门票墨玉徽牌（免费次数用尽且持有秘境令时清晰显示可消耗秘境令！）
-                var ticketTag = UiTokens.MakeRect("TickTag", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -16f), new Vector2(268f, 44f));
+                var ticketTag = UiTokens.MakeRect("TickTag", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -16f), new Vector2(316f, 48f));
                 UiTokens.AddImage(ticketTag, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.07f, 0.05f, 0.90f));
                 string tagText = leftCnt < 0 ? "★ 不限次数"
                     : (leftCnt > 0 ? $"今日余 {leftCnt} 次"
                     : (useTicket ? $"秘境令入场 (余{_session.GetCurrency(CurrencyType.DungeonTicket)})" : "今日余 0 次"));
-                UiTokens.AddText(ticketTag, tagText, 22,
+                UiTokens.AddText(ticketTag, tagText, 26,
                     canRun ? (useTicket ? ArtLib.Hex("FFE98A") : ArtLib.Hex("8AFFA6")) : ArtLib.Hex("FF968A"), TextAnchor.MiddleCenter, true, true);
 
-                // 右上标题与副标题（28px 大题 + 23px 精简一句通收益！）
-                var tRt = UiTokens.MakeRect("Title", card, new Vector2(0.48f, 1f), new Vector2(1f, 1f), new Vector2(12f, -16f), new Vector2(-24f, 102f));
+                // 右上标题与副标题（30px 大题 + 26px 精简一句通收益！）
+                var tRt = UiTokens.MakeRect("Title", card, new Vector2(0.46f, 1f), new Vector2(1f, 1f), new Vector2(14f, -14f), new Vector2(-24f, 112f));
                 tRt.pivot = new Vector2(0f, 1f);
-                UiTokens.AddText(tRt, $"{titles[i]}\n<size=23><color=#EFE6D5>{descs[i]}</color></size>",
-                    28, ArtLib.Hex("FFE99A"), TextAnchor.UpperLeft, true, true);
+                UiTokens.AddText(tRt, $"{titles[i]}\n<size=26><color=#EFE6D5>{descs[i]}</color></size>",
+                    30, ArtLib.Hex("FFE99A"), TextAnchor.UpperLeft, true, true);
 
                 // 中下奖励预览方框图标
                 for (int r = 0; r < rewardIcons[i].Length; r++)
                 {
-                    var rBox = UiTokens.MakeRect($"Rew_{r}", card, new Vector2(0.48f, 0f), new Vector2(0.48f, 0f), new Vector2(16f + r * 72f, 22f), new Vector2(62f, 62f));
+                    var rBox = UiTokens.MakeRect($"Rew_{r}", card, new Vector2(0.46f, 0f), new Vector2(0.46f, 0f), new Vector2(14f + r * 70f, 22f), new Vector2(62f, 62f));
                     rBox.pivot = new Vector2(0f, 0f);
                     UiTokens.AddImage(UiTokens.MakeStretch("Bg", rBox), UiTokens.UiSprite("ui_slot_equipped"), UiTokens.RaritySlotColors[r == 0 ? 3 : 4]);
                     UiTokens.AddIcon(rBox, "Ic", UiTokens.UiSprite(rewardIcons[i][r]), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46f, 46f));
                     UiTokens.AddImage(UiTokens.MakeStretch("Fr", rBox), UiTokens.UiSprite("ui_slot_frame"), Color.white);
                 }
 
-                // 右下双漫画大钮：进本挑战 + 一键扫荡
-                UiTokens.MakeComicButton(card, "EnterBtn", new Vector2(1f, 0f), new Vector2(allowSweep[i] ? -194f : -20f, 18f), new Vector2(174f, 76f),
-                    useTicket ? "秘境令进" : "进本挑战", canRun ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
+                // 右下双漫画大钮：挑战 + 扫荡（32px 精简两字动词大钮！）
+                UiTokens.MakeComicButton(card, "EnterBtn", new Vector2(1f, 0f), new Vector2(allowSweep[i] ? -200f : -18f, 16f), new Vector2(180f, 84f),
+                    useTicket ? "令进" : "挑 战", canRun ? UiBtnStyle.Gold : UiBtnStyle.Stone, 32, () =>
                     {
                         if (_session.TryEnterDungeon(idx))
                         {
@@ -115,8 +115,8 @@ namespace ShadowForge.UI
 
                 if (allowSweep[i])
                 {
-                    UiTokens.MakeComicButton(card, "SweepBtn", new Vector2(1f, 0f), new Vector2(-16f, 18f), new Vector2(166f, 76f),
-                        useTicket ? "秘境令扫" : "一键扫荡", canRun ? UiBtnStyle.Jade : UiBtnStyle.Stone, 24, () =>
+                    UiTokens.MakeComicButton(card, "SweepBtn", new Vector2(1f, 0f), new Vector2(-14f, 16f), new Vector2(174f, 84f),
+                        useTicket ? "令扫" : "扫 荡", canRun ? UiBtnStyle.Jade : UiBtnStyle.Stone, 32, () =>
                         {
                             if (_session.TrySweepDungeon(idx))
                             {
@@ -136,17 +136,17 @@ namespace ShadowForge.UI
             var p = _session.Profile;
 
             // 顶部一句通功能标 + 体力补给按钮
-            var topCard = UiTokens.MakeRect("CavTop", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(996f, 108f));
+            var topCard = UiTokens.MakeRect("CavTop", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(1004f, 116f));
             UiTokens.AddImage(topCard, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.14f, 0.16f, 0.90f));
-            var tInfo = UiTokens.MakeRect("Info", topCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(26f, 0f), new Vector2(704f, 88f));
+            var tInfo = UiTokens.MakeRect("Info", topCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(704f, 96f));
             tInfo.pivot = new Vector2(0f, 0.5f);
-            UiTokens.AddText(tInfo, $"探脉 Lv.{p.CavernLevel}（{p.CavernExp}/{_session.GetCavernExpNeed()}）\n<size=23><color=#D8FBFF>灵脉体力 {p.CavernStamina}/30 · 掘出原晶供打磨入阵</color></size>",
-                25, ArtLib.Hex("FFE99A"), TextAnchor.MiddleLeft, true, true);
+            UiTokens.AddText(tInfo, $"探脉 Lv.{p.CavernLevel}（{p.CavernExp}/{_session.GetCavernExpNeed()}）\n<size=26><color=#D8FBFF>体力 {p.CavernStamina}/30 · 掘出原晶供打磨</color></size>",
+                28, ArtLib.Hex("FFE99A"), TextAnchor.MiddleLeft, true, true);
 
             bool canAdRefill = p.DailyCavernRefillLeft > 0;
-            UiTokens.MakeComicButton(topCard, "RefillSta", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(236f, 72f),
-                canAdRefill ? $"▶ 补体力 ({p.DailyCavernRefillLeft})" : "30玉补体力",
-                canAdRefill ? UiBtnStyle.Jade : UiBtnStyle.Gold, 23, () =>
+            UiTokens.MakeComicButton(topCard, "RefillSta", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(246f, 78f),
+                canAdRefill ? $"▶ 补体力({p.DailyCavernRefillLeft})" : "30玉补体",
+                canAdRefill ? UiBtnStyle.Jade : UiBtnStyle.Gold, 28, () =>
                 {
                     if (canAdRefill)
                     {
@@ -182,17 +182,17 @@ namespace ShadowForge.UI
             UiTokens.AddIcon(_fullBody, "StageCrystal", UiTokens.UiSprite($"ic_crystal_{Mathf.Clamp(bestQ > 0 ? bestQ : 1, 1, 5)}"),
                 new Vector2(0.5f, 0.57f), Vector2.zero, new Vector2(216f, 216f));
 
-            var noticeBar = UiTokens.MakeRect("Notice", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 286f), new Vector2(960f, 84f));
+            var noticeBar = UiTokens.MakeRect("Notice", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 290f), new Vector2(980f, 88f));
             UiTokens.AddImage(noticeBar, UiTokens.UiSprite("ui_parchment_card"), Color.white);
             UiTokens.AddText(noticeBar, string.IsNullOrEmpty(_cavernNotice)
                 ? $"待打磨灵晶：{queuedCount} / 6"
-                : _cavernNotice, 24, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+                : _cavernNotice, 28, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
             // 6 槽紧凑预览条
             for (int s = 0; s < 6; s++)
             {
                 int rar = p.CrystalQueueRarity[s];
-                var box = UiTokens.MakeRect($"QPrev_{s}", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-325f + s * 130f, 178f), new Vector2(106f, 94f));
+                var box = UiTokens.MakeRect($"QPrev_{s}", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-325f + s * 130f, 182f), new Vector2(106f, 94f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Bg", box), UiTokens.UiSprite(rar > 0 ? "ui_slot_equipped" : "ui_slot_empty"),
                     rar > 0 ? UiTokens.RaritySlotColors[Mathf.Clamp(rar + 1, 1, 6)] : Color.white);
                 if (rar > 0)
@@ -202,9 +202,9 @@ namespace ShadowForge.UI
 
             // 底部双漫画大钮：单次探索 / 一键探索
             bool canExplore = p.CavernStamina >= 5 && queuedCount < 6;
-            UiTokens.MakeComicButton(_fullBody, "Explore1", new Vector2(0.5f, 0f), new Vector2(-216f, 44f), new Vector2(390f, 96f),
-                queuedCount >= 6 ? "打磨队列已满" : "探 索 灵 脉 (-5体)",
-                canExplore ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
+            UiTokens.MakeComicButton(_fullBody, "Explore1", new Vector2(0.5f, 0f), new Vector2(-228f, 38f), new Vector2(424f, 102f),
+                queuedCount >= 6 ? "队列已满" : "探索灵脉 (-5体)",
+                canExplore ? UiBtnStyle.Gold : UiBtnStyle.Stone, 32, () =>
                 {
                     if (_session.TryExploreCavern(false, out int rar, out int dust))
                     {
@@ -215,9 +215,9 @@ namespace ShadowForge.UI
                     }
                 }, canExplore);
 
-            UiTokens.MakeComicButton(_fullBody, "ExploreAll", new Vector2(0.5f, 0f), new Vector2(216f, 44f), new Vector2(390f, 96f),
-                queuedCount >= 6 ? "前往灵晶打磨 →" : "一 键 探 索",
-                queuedCount >= 6 ? UiBtnStyle.Jade : (canExplore ? UiBtnStyle.Jade : UiBtnStyle.Stone), 24, () =>
+            UiTokens.MakeComicButton(_fullBody, "ExploreAll", new Vector2(0.5f, 0f), new Vector2(228f, 38f), new Vector2(424f, 102f),
+                queuedCount >= 6 ? "前往打磨 →" : "一 键 探 索",
+                queuedCount >= 6 ? UiBtnStyle.Jade : (canExplore ? UiBtnStyle.Jade : UiBtnStyle.Stone), 34, () =>
                 {
                     if (queuedCount >= 6)
                     {
@@ -250,10 +250,10 @@ namespace ShadowForge.UI
             int prog = p.CrystalQueueProgress[_selectedCrystalSlot];
 
             // 顶部一句通信息牌
-            var hdr = UiTokens.MakeRect("PolHdr", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(980f, 82f));
+            var hdr = UiTokens.MakeRect("PolHdr", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(990f, 86f));
             UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.14f, 0.16f, 0.90f));
             UiTokens.AddText(hdr, $"灵晶打磨 Lv.{p.PolishLevel} · 满 40 自动共鸣",
-                25, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+                28, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
 
             // 中央巨型待打磨灵晶 + 进度条
             if (rar > 0)
@@ -261,26 +261,26 @@ namespace ShadowForge.UI
                 var pGlow = UiTokens.MakeRect("ActiveCrGlow", _fullBody, new Vector2(0.5f, 0.61f), new Vector2(0.5f, 0.61f), Vector2.zero, new Vector2(310f, 310f));
                 UiTokens.AddImage(pGlow, ArtLib.CircleSoft, new Color(0.32f, 0.92f, 0.85f, 0.36f), false, Image.Type.Simple);
                 UiTokens.AddIcon(_fullBody, "ActiveCr", UiTokens.UiSprite($"ic_crystal_{rar}"), new Vector2(0.5f, 0.61f), Vector2.zero, new Vector2(222f, 222f));
-                UiTokens.AddText(UiTokens.MakeRect("CrName", _fullBody, new Vector2(0.5f, 0.45f), new Vector2(0.5f, 0.45f), Vector2.zero, new Vector2(460f, 44f)),
-                    $"{GameSession.CrystalNames[rar]}（槽位 {_selectedCrystalSlot + 1}）", 27, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
+                UiTokens.AddText(UiTokens.MakeRect("CrName", _fullBody, new Vector2(0.5f, 0.45f), new Vector2(0.5f, 0.45f), Vector2.zero, new Vector2(520f, 48f)),
+                    $"{GameSession.CrystalNames[rar]}（槽位 {_selectedCrystalSlot + 1}）", 30, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
 
-                var bar = UiTokens.MakeRect("PolProg", _fullBody, new Vector2(0.5f, 0.39f), new Vector2(0.5f, 0.39f), Vector2.zero, new Vector2(560f, 40f));
+                var bar = UiTokens.MakeRect("PolProg", _fullBody, new Vector2(0.5f, 0.39f), new Vector2(0.5f, 0.39f), Vector2.zero, new Vector2(600f, 46f));
                 UiTokens.AddImage(bar, UiTokens.UiSprite("ui_bar_frame"), Color.white);
                 var inner = UiTokens.MakeStretch("In", bar, 4f, 4f, 4f, 4f);
                 UiTokens.AddImage(inner, ArtLib.WhiteRect, ArtLib.Hex("2B3438"));
                 var fill = UiTokens.AddImage(UiTokens.MakeStretch("Fill", inner), UiTokens.UiSprite("ui_bar_fill"), ArtLib.Hex("38E2C8"), false, Image.Type.Filled);
                 fill.fillMethod = Image.FillMethod.Horizontal;
                 fill.fillAmount = Mathf.Clamp01(prog / 40f);
-                UiTokens.AddText(bar, $"打磨进度：{prog} / 40", 24, Color.white, TextAnchor.MiddleCenter, true, true, false);
+                UiTokens.AddText(bar, $"打磨进度：{prog} / 40", 26, Color.white, TextAnchor.MiddleCenter, true, true, false);
             }
             else
             {
-                UiTokens.AddText(UiTokens.MakeRect("Empty", _fullBody, new Vector2(0.5f, 0.56f), new Vector2(0.5f, 0.56f), Vector2.zero, new Vector2(720f, 120f)),
-                    "当前无待打磨原晶\n请先前往【灵脉探矿】挖掘稀有灵晶！", 25, ArtLib.Hex("D8FBFF"), TextAnchor.MiddleCenter, true, true);
+                UiTokens.AddText(UiTokens.MakeRect("Empty", _fullBody, new Vector2(0.5f, 0.56f), new Vector2(0.5f, 0.56f), Vector2.zero, new Vector2(760f, 128f)),
+                    "当前无待打磨原晶\n请先前往【灵脉探矿】挖掘稀有灵晶！", 28, ArtLib.Hex("D8FBFF"), TextAnchor.MiddleCenter, true, true);
             }
 
             // 下方 6 个可点击队列槽
-            var deck = UiTokens.MakeRect("QueueDeck", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1004f, 340f));
+            var deck = UiTokens.MakeRect("QueueDeck", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1004f, 344f));
             UiTokens.AddImage(deck, UiTokens.UiSprite("ui_parchment_panel"), Color.white, true);
 
             for (int s = 0; s < 6; s++)
@@ -290,18 +290,18 @@ namespace ShadowForge.UI
                 int sProg = p.CrystalQueueProgress[s];
                 bool sel = s == _selectedCrystalSlot;
 
-                var box = UiTokens.MakeRect($"QSlot_{s}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-362f + s * 145f, -26f), new Vector2(130f, 138f));
+                var box = UiTokens.MakeRect($"QSlot_{s}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-362f + s * 145f, -24f), new Vector2(130f, 140f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Bg", box), UiTokens.UiSprite(sRar > 0 ? "ui_slot_equipped" : "ui_slot_empty"),
                     sel ? ArtLib.Hex("FFE26A") : (sRar > 0 ? UiTokens.RaritySlotColors[Mathf.Clamp(sRar + 1, 1, 6)] : Color.white));
                 if (sRar > 0)
                 {
-                    UiTokens.AddIcon(box, "Cr", UiTokens.UiSprite($"ic_crystal_{sRar}"), new Vector2(0.5f, 0.60f), Vector2.zero, new Vector2(78f, 78f));
-                    UiTokens.AddText(UiTokens.MakeRect("P", box, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(124f, 30f)),
-                        $"{sProg}/40", 22, Color.white, TextAnchor.MiddleCenter, true, true, true);
+                    UiTokens.AddIcon(box, "Cr", UiTokens.UiSprite($"ic_crystal_{sRar}"), new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(76f, 76f));
+                    UiTokens.AddText(UiTokens.MakeRect("P", box, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(126f, 34f)),
+                        $"{sProg}/40", 26, Color.white, TextAnchor.MiddleCenter, true, true, true);
                 }
                 else
                 {
-                    UiTokens.AddText(box, "空槽", 23, UiTokens.TextSub, TextAnchor.MiddleCenter, false, false);
+                    UiTokens.AddText(box, "空槽", 26, UiTokens.TextSub, TextAnchor.MiddleCenter, false, false);
                 }
                 UiTokens.AddImage(UiTokens.MakeStretch("Fr", box), UiTokens.UiSprite("ui_slot_frame"), Color.white);
                 box.gameObject.AddComponent<Button>().onClick.AddListener(() =>
@@ -313,8 +313,8 @@ namespace ShadowForge.UI
             }
 
             bool canPolish = rar > 0 && p.CavernStamina >= 3;
-            UiTokens.MakeComicButton(deck, "Polish1", new Vector2(0.5f, 0f), new Vector2(-216f, 34f), new Vector2(380f, 92f),
-                rar <= 0 ? "前往探矿" : "精细打磨 (-3体)", canPolish || rar <= 0 ? UiBtnStyle.Jade : UiBtnStyle.Stone, 24, () =>
+            UiTokens.MakeComicButton(deck, "Polish1", new Vector2(0.5f, 0f), new Vector2(-224f, 28f), new Vector2(414f, 100f),
+                rar <= 0 ? "前往探矿" : "精细打磨 (-3体)", canPolish || rar <= 0 ? UiBtnStyle.Jade : UiBtnStyle.Stone, 32, () =>
                 {
                     if (rar <= 0)
                     {
@@ -330,8 +330,8 @@ namespace ShadowForge.UI
                     }
                 }, canPolish || rar <= 0);
 
-            UiTokens.MakeComicButton(deck, "PolishAll", new Vector2(0.5f, 0f), new Vector2(216f, 34f), new Vector2(380f, 92f),
-                "一 键 打 磨 共 鸣", canPolish ? UiBtnStyle.Gold : UiBtnStyle.Stone, 24, () =>
+            UiTokens.MakeComicButton(deck, "PolishAll", new Vector2(0.5f, 0f), new Vector2(224f, 28f), new Vector2(414f, 100f),
+                "一 键 打 磨", canPolish ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () =>
                 {
                     if (_session.TryPolishCrystal(_selectedCrystalSlot, true, out bool done, out int pwr))
                     {
@@ -365,7 +365,7 @@ namespace ShadowForge.UI
                 int pwr = p.ResonatedCrystalPower[a];
                 bool lit = tier > 0 && pwr > 0;
 
-                var node = UiTokens.MakeRect($"Altar_{a}", stage, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), altarPos[a], new Vector2(246f, 200f));
+                var node = UiTokens.MakeRect($"Altar_{a}", stage, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), altarPos[a], new Vector2(262f, 208f));
                 UiTokens.AddImage(node, UiTokens.UiSprite("ui_parchment_card"), lit ? ArtLib.Hex("FFF2CC") : new Color(0.84f, 0.85f, 0.86f, 0.94f));
                 if (lit)
                 {
@@ -375,19 +375,19 @@ namespace ShadowForge.UI
                 {
                     UiTokens.AddIcon(node, "Empty", UiTokens.UiSprite("ui_skill_socket"), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(78f, 78f));
                 }
-                UiTokens.AddText(UiTokens.MakeRect("Nm", node, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(232f, 36f)),
-                    GameSession.CavernAltarNames[a], 24, ArtLib.Hex("231B14"), TextAnchor.MiddleCenter, false, true);
-                UiTokens.AddText(UiTokens.MakeRect("Val", node, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(232f, 32f)),
-                    lit ? $"灵力 {pwr}" : "待共鸣", 22, lit ? ArtLib.Hex("145E2A") : ArtLib.Hex("38312A"), TextAnchor.MiddleCenter, false, true);
+                UiTokens.AddText(UiTokens.MakeRect("Nm", node, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 48f), new Vector2(246f, 40f)),
+                    GameSession.CavernAltarNames[a], 28, ArtLib.Hex("231B14"), TextAnchor.MiddleCenter, false, true);
+                UiTokens.AddText(UiTokens.MakeRect("Val", node, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(246f, 36f)),
+                    lit ? $"灵力 {pwr}" : "待共鸣", 26, lit ? ArtLib.Hex("145E2A") : ArtLib.Hex("38312A"), TextAnchor.MiddleCenter, false, true);
             }
 
             // 底部总属性汇总羊皮纸卡
             _session.GetCavernResonanceSummary(out int atk, out int hp, out int def, out float critPct, out float skillPct);
-            var sumCard = UiTokens.MakeRect("SumCard", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(990f, 224f));
+            var sumCard = UiTokens.MakeRect("SumCard", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(996f, 228f));
             UiTokens.AddImage(sumCard, UiTokens.UiSprite("ui_parchment_panel"), Color.white, true);
             UiTokens.AddText(sumCard,
                 $"★ 灵阵共鸣永久总加成 ★\n攻击 +{atk}   气血 +{hp}   防御 +{def}\n暴击 +{critPct:0.0}%   技能伤害 +{skillPct:0.0}%",
-                26, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true).lineSpacing = 1.28f;
+                28, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true).lineSpacing = 1.28f;
         }
     }
 }

@@ -186,6 +186,8 @@ namespace Studio.TestHarness
         public float minBareTextContrast = 3.2f;
         /// <summary>无描边大号标题最低 WCAG 对比度（>=24px）。</summary>
         public float minLargeTextContrast = 2.65f;
+        /// <summary>可选 v2.5 竖屏大字可读性硬底线（1080p 设计像素；0 表示兼容旧默认 15px，推荐竖屏小游戏设为 26px，启动合规屏自动豁免）。</summary>
+        public float minReadableFontDesignPx = 0f;
     }
 
     [Serializable]

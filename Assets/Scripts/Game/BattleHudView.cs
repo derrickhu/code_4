@@ -184,7 +184,10 @@ namespace ShadowForge
         Image[] _statArrows = new Image[3];
         Image _autoSalvCheckImg;
         GameObject _modalSalvageGo;
+        GameObject _salvagePreviewPillGo;
+        Text _txtSalvagePreview;
         RectTransform _modalEquipRt;
+        RectTransform _autoSalvRowRt;
         Image _modalSalvageBg, _modalEquipBg;
         Text _modalSalvageTxt, _modalEquipTxt;
 
@@ -249,30 +252,30 @@ namespace ShadowForge
             UiTokens.AddImage(dim, ArtLib.WhiteRect, new Color(0.05f, 0.03f, 0.02f, 0.70f), true);
             _liveOpsModal = dim.gameObject;
 
-            var card = UiTokens.MakeRect("Card", dim, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(840f, 640f));
+            var card = UiTokens.MakeRect("Card", dim, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(940f, 680f));
             UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_panel"), Color.white, true);
 
-            var hdr = UiTokens.MakeRect("WoodHeader", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -6f), new Vector2(-16f, 82f));
+            var hdr = UiTokens.MakeRect("WoodHeader", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -6f), new Vector2(-16f, 90f));
             hdr.pivot = new Vector2(0.5f, 1f);
             UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_wood_header"), Color.white);
-            _txtLiveOpsTitle = UiTokens.AddText(hdr, "限时江湖活动", 28, ArtLib.Hex("FFF4CF"), TextAnchor.MiddleCenter, true, true);
+            _txtLiveOpsTitle = UiTokens.AddText(hdr, "限时江湖活动", 38, ArtLib.Hex("FFF4CF"), TextAnchor.MiddleCenter, true, true);
 
-            UiTokens.MakeCloseSeal(card, new Vector2(1f, 1f), new Vector2(-44f, -46f), 64f, () =>
+            UiTokens.MakeCloseSeal(card, new Vector2(1f, 1f), new Vector2(-46f, -50f), 68f, () =>
             {
                 ProceduralSfx.I?.Play("click", 0.5f);
                 _liveOpsModal.SetActive(false);
             });
 
-            var bodyTray = UiTokens.MakeRect("BodyTray", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 22f), new Vector2(746f, 330f));
+            var bodyTray = UiTokens.MakeRect("BodyTray", card, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 22f), new Vector2(856f, 356f));
             UiTokens.AddImage(bodyTray, UiTokens.UiSprite("ui_parchment_card"), new Color(0.93f, 0.88f, 0.78f, 0.96f));
             _txtLiveOpsBody = UiTokens.AddText(UiTokens.MakeStretch("Txt", bodyTray, 28f, 18f, 28f, 18f),
-                "", 22, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
-            _txtLiveOpsBody.lineSpacing = 1.4f;
+                "", 28, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+            _txtLiveOpsBody.lineSpacing = 1.38f;
 
-            var btnRt = UiTokens.MakeRect("ClaimBtn", card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 52f), new Vector2(400f, 88f));
+            var btnRt = UiTokens.MakeRect("ClaimBtn", card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 38f), new Vector2(440f, 96f));
             _imgLiveOpsBtn = UiTokens.AddImage(btnRt, UiTokens.UiSprite("ui_btn_gold"), Color.white, true);
             _imgLiveOpsBtn.type = Image.Type.Sliced;
-            _txtLiveOpsBtn = UiTokens.AddText(btnRt, "领 取 活 动 豪 礼", 26, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+            _txtLiveOpsBtn = UiTokens.AddText(btnRt, "领 取 豪 礼", 36, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
             btnRt.gameObject.AddComponent<UiPressScale>();
             _btnLiveOpsClaim = btnRt.gameObject.AddComponent<Button>();
             _btnLiveOpsClaim.onClick.AddListener(() =>
@@ -327,7 +330,7 @@ namespace ShadowForge
             bool canClaim = _session.CanClaimActiveLiveOpsGift();
             _btnLiveOpsClaim.interactable = canClaim;
             _imgLiveOpsBtn.sprite = UiTokens.UiSprite(canClaim ? "ui_btn_gold" : "ui_btn_jade");
-            _txtLiveOpsBtn.text = canClaim ? "领 取 活 动 豪 礼" : "✓ 已领取本期限时豪礼";
+            _txtLiveOpsBtn.text = canClaim ? "领 取 豪 礼" : "✓ 已领取";
             _txtLiveOpsBtn.color = canClaim ? UiTokens.TextDark : Color.white;
         }
 
@@ -423,8 +426,8 @@ namespace ShadowForge
             if (_bottomPanelRt != null) _bottomPanelRt.sizeDelta = new Vector2(0f, baseBottomH + botSafe);
             if (_bottomDockRt != null) _bottomDockRt.sizeDelta = new Vector2(0f, 172f + botSafe);
             if (_questStripRt != null) _questStripRt.anchoredPosition = new Vector2(0f, 172f + botSafe);
-            // 装备对比弹窗停靠下半屏装备操作区（y=174..838，全面屏亦 <=895），彻底释放整块上半屏实时水墨战场！
-            if (_lootModalContainerRt != null) _lootModalContainerRt.anchoredPosition = new Vector2(0f, 174f + botSafe);
+            // 装备对比弹窗停靠下半屏装备操作区（y=170..832，全面屏亦 <=897 < 900），彻底释放整块上半屏实时水墨战场！
+            if (_lootModalContainerRt != null) _lootModalContainerRt.anchoredPosition = new Vector2(0f, 170f + botSafe);
             if (_forgeFeedRt != null) _forgeFeedRt.anchoredPosition = new Vector2(0f, 880f + botSafe);
 
             float[] navXs = { 74f, 214f, 354f, 726f, 866f, 1006f };

@@ -278,10 +278,10 @@ namespace ShadowForge.UI
             // 右上角常驻「跳过」胶囊（位于微信胶囊正下方安全区，宽大易点 ≥ 64px）
             float topSafe = PortraitViewport.TopSafeDesignPx;
             var skipRt = UiTokens.MakeRect("SkipBtn", _root, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-28f, -(Mathf.Max(92f, topSafe + 24f))), new Vector2(168f, 64f));
+                new Vector2(-24f, -(Mathf.Max(92f, topSafe + 24f))), new Vector2(186f, 68f));
             skipRt.pivot = new Vector2(1f, 1f);
             UiTokens.AddImage(skipRt, UiTokens.UiSprite("ui_res_ribbon") ?? ArtLib.RoundedBox, new Color(0.10f, 0.12f, 0.18f, 0.90f), true);
-            UiTokens.AddText(skipRt, "跳 过  »", 25, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
+            UiTokens.AddText(skipRt, "跳 过  »", 28, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
             skipRt.gameObject.AddComponent<UiPressScale>();
             skipRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
@@ -690,8 +690,8 @@ namespace ShadowForge.UI
 
             // 顶部绝世品阶横幅
             var headRt = UiTokens.MakeRect("SpotHeadline", _spotlightLayer, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -(topSafe + 150f)), new Vector2(880f, 64f));
-            UiTokens.AddText(headRt, TierHeadline(def.Rarity), 38, hiCol, TextAnchor.MiddleCenter, true, true);
+                new Vector2(0f, -(topSafe + 150f)), new Vector2(920f, 68f));
+            UiTokens.AddText(headRt, TierHeadline(def.Rarity), 42, hiCol, TextAnchor.MiddleCenter, true, true);
 
             // 中央巨幅 440×440 2.5D 雕刻立绘（赋能 Spirit25D 立体边缘光与扫光材质 + 活体悬浮！）
             var heroRt = UiTokens.MakeRect("SpotSpiritArt", _spotlightLayer, new Vector2(0.5f, 0.52f), new Vector2(0.5f, 0.52f), Vector2.zero, new Vector2(440f, 440f));
@@ -705,24 +705,24 @@ namespace ShadowForge.UI
 
             // 铭牌 + 新契约/碎片徽章 + 绝技信息卡（留足木纹金框内呼吸边距！）
             var plaqueRt = UiTokens.MakeRect("SpotNamePlaque", _spotlightLayer, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, botSafe + 324f), new Vector2(760f, 136f));
+                new Vector2(0f, botSafe + 324f), new Vector2(820f, 146f));
             UiTokens.AddImage(plaqueRt, UiTokens.UiSprite("ui_plaque_wood") ?? ArtLib.RoundedBox, Color.white);
             string tag = rec.IsNew ? "【新契约】" : $"【碎片 +{rec.GainShards}】";
-            UiTokens.AddText(UiTokens.MakeRect("Nm", plaqueRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(680f, 48f)),
-                $"{def.Name}  <color=#FFE680>{tag}</color>", 34, Color.white, TextAnchor.MiddleCenter, true, true);
+            UiTokens.AddText(UiTokens.MakeRect("Nm", plaqueRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(740f, 52f)),
+                $"{def.Name}  <color=#FFE680>{tag}</color>", 38, Color.white, TextAnchor.MiddleCenter, true, true);
             string roleTag = def.Role == SpiritRole.Burst ? "爆发输出" : (def.Role == SpiritRole.Heal ? "灵疗续航" : "玄盾护体");
-            UiTokens.AddText(UiTokens.MakeRect("Sub", plaqueRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(680f, 38f)),
-                $"{SimBalance.RarityNames[rIdx]} · {roleTag} · 攻+{def.BaseAtk} · 血+{def.BaseHp}", 24, hiCol, TextAnchor.MiddleCenter, true, true);
+            UiTokens.AddText(UiTokens.MakeRect("Sub", plaqueRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(740f, 44f)),
+                $"{SimBalance.RarityNames[rIdx]} · {roleTag} · 攻+{def.BaseAtk} · 血+{def.BaseHp}", 28, hiCol, TextAnchor.MiddleCenter, true, true);
 
             var skillRt = UiTokens.MakeRect("SpotSkillBox", _spotlightLayer, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, botSafe + 206f), new Vector2(780f, 96f));
+                new Vector2(0f, botSafe + 200f), new Vector2(840f, 104f));
             UiTokens.AddImage(skillRt, UiTokens.UiSprite("ui_res_ribbon") ?? ArtLib.RoundedBox, new Color(0.10f, 0.09f, 0.14f, 0.90f));
             UiTokens.AddText(skillRt, $"绝技 · <color=#{def.ColorHex}>{def.SkillName}</color>：{def.SkillDesc}",
-                25, ArtLib.Hex("FFF4DC"), TextAnchor.MiddleCenter, true, true);
+                28, ArtLib.Hex("FFF4DC"), TextAnchor.MiddleCenter, true, true);
 
             var hintRt = UiTokens.MakeRect("SpotTapHint", _spotlightLayer, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, botSafe + 108f), new Vector2(560f, 48f));
-            UiTokens.AddText(hintRt, "—  轻触任意处继续  —", 26, ArtLib.Hex("E6DFC8"), TextAnchor.MiddleCenter, true, true);
+                new Vector2(0f, botSafe + 102f), new Vector2(580f, 52f));
+            UiTokens.AddText(hintRt, "—  轻触任意处继续  —", 28, ArtLib.Hex("E6DFC8"), TextAnchor.MiddleCenter, true, true);
 
             if (interactiveClose)
             {
@@ -776,8 +776,8 @@ namespace ShadowForge.UI
             // 底部点击重温提示 + 双操作按钮坞（再抽一次/十连 + 收下离开）
             float botSafe = PortraitViewport.BottomSafeDesignPx;
             UiTokens.AddText(UiTokens.MakeRect("InspectHint", _stageLayer, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, botSafe + 206f), new Vector2(720f, 38f)),
-                "轻触任意灵卡可赏析 2.5D 剑灵详情", 23, ArtLib.Hex("D6CCB8"), TextAnchor.MiddleCenter, true, true);
+                new Vector2(0f, botSafe + 206f), new Vector2(780f, 44f)),
+                "轻触任意灵卡可赏析 2.5D 剑灵详情", 26, ArtLib.Hex("D6CCB8"), TextAnchor.MiddleCenter, true, true);
 
             bool isTen = count > 1;
             int tickets = _session != null ? _session.GetCurrency(CurrencyType.SummonTicket) : 0;
@@ -790,16 +790,16 @@ namespace ShadowForge.UI
                 : (tickets >= 1 ? "再抽一次 (1符)" : "再抽一次 (120玉)");
 
             UiTokens.MakeComicButton(_stageLayer, "PullAgainBtn", new Vector2(0.5f, 0f),
-                new Vector2(-232f, botSafe + 78f), new Vector2(416f, 98f),
-                againLabel, canAgain ? UiBtnStyle.Gold : UiBtnStyle.Stone, 26, () =>
+                new Vector2(-238f, botSafe + 74f), new Vector2(440f, 104f),
+                againLabel, canAgain ? UiBtnStyle.Gold : UiBtnStyle.Stone, 32, () =>
                 {
                     ProceduralSfx.I?.Play("click", 0.55f);
                     _onPullAgain?.Invoke(isTen);
                 }, canAgain);
 
             UiTokens.MakeComicButton(_stageLayer, "CloseSummaryBtn", new Vector2(0.5f, 0f),
-                new Vector2(232f, botSafe + 78f), new Vector2(416f, 98f),
-                "收 下 离 开", UiBtnStyle.Jade, 26, () =>
+                new Vector2(238f, botSafe + 74f), new Vector2(440f, 104f),
+                "收 下 离 开", UiBtnStyle.Jade, 36, () =>
                 {
                     ProceduralSfx.I?.Play("click", 0.50f);
                     Hide();
@@ -858,18 +858,18 @@ namespace ShadowForge.UI
                 ? "◆  九霄剑阵 · 灵符揭晓  ◆"
                 : (pulls.Count > 1 ? "◆  灵台唤灵 · 十连祥瑞  ◆" : "◆  灵台唤灵 · 仙缘降临  ◆");
             UiTokens.AddText(UiTokens.MakeRect("CeremonyTitle", _stageLayer, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -headTop), new Vector2(860f, 58f)),
-                title, 38, hiCol, TextAnchor.MiddleCenter, true, true);
+                new Vector2(0f, -headTop), new Vector2(920f, 64f)),
+                title, 42, hiCol, TextAnchor.MiddleCenter, true, true);
 
             if (!isRevealing)
             {
                 var pillRt = UiTokens.MakeRect("HarvestPill", _stageLayer, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2(0f, -(headTop + 66f)), new Vector2(680f, 50f));
+                    new Vector2(0f, -(headTop + 72f)), new Vector2(760f, 56f));
                 UiTokens.AddImage(pillRt, UiTokens.UiSprite("ui_res_ribbon") ?? ArtLib.RoundedBox, new Color(0.09f, 0.10f, 0.16f, 0.88f));
                 string sumText = newCnt > 0 && shardTotal > 0
-                    ? $"新结契 {newCnt} 位剑灵  ·  转化剑灵碎片 +{shardTotal}"
+                    ? $"新结契 {newCnt} 位剑灵  ·  转化碎片 +{shardTotal}"
                     : (newCnt > 0 ? $"恭喜新结契 {newCnt} 位 2.5D 剑灵！" : $"灵蕴汇聚 · 共获剑灵碎片 +{shardTotal}");
-                UiTokens.AddText(pillRt, sumText, 24, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
+                UiTokens.AddText(pillRt, sumText, 28, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
             }
 
             return ticker;
@@ -924,35 +924,35 @@ namespace ShadowForge.UI
             }
 
             // 左上角 NEW / +10碎片 醒目胶囊
-            var badgeW = isSingleLarge ? 124f : 86f;
-            var badgeH = isSingleLarge ? 42f : 32f;
+            var badgeW = isSingleLarge ? 132f : 96f;
+            var badgeH = isSingleLarge ? 46f : 36f;
             var badgeRt = UiTokens.MakeRect("TagBadge", slot, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(isSingleLarge ? 22f : 12f, isSingleLarge ? -22f : -12f), new Vector2(badgeW, badgeH));
             badgeRt.pivot = new Vector2(0f, 1f);
             UiTokens.AddImage(badgeRt, ArtLib.RoundedBox, rec.IsNew ? ArtLib.Hex("E84828") : new Color(0.12f, 0.14f, 0.20f, 0.88f));
-            UiTokens.AddText(badgeRt, rec.IsNew ? "NEW" : $"+{rec.GainShards}碎", isSingleLarge ? 24 : 22,
+            UiTokens.AddText(badgeRt, rec.IsNew ? "NEW" : $"+{rec.GainShards}碎", isSingleLarge ? 28 : 26,
                 rec.IsNew ? ArtLib.Hex("FFF6C8") : ArtLib.Hex("B8EEFF"), TextAnchor.MiddleCenter, true, true);
 
             // 底部深墨铭牌（品阶 + 名称；单抽大卡另带绝技简述）
-            float footH = isSingleLarge ? 110f : 62f;
+            float footH = isSingleLarge ? 118f : 70f;
             var footRt = UiTokens.MakeRect("CardFoot", slot, new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(0f, isSingleLarge ? 20f : 12f), new Vector2(isSingleLarge ? -36f : -20f, footH));
+                new Vector2(0f, isSingleLarge ? 18f : 10f), new Vector2(isSingleLarge ? -32f : -16f, footH));
             footRt.pivot = new Vector2(0.5f, 0f);
             UiTokens.AddImage(footRt, ArtLib.RoundedBox, new Color(0.05f, 0.06f, 0.10f, 0.84f));
 
             if (isSingleLarge)
             {
-                UiTokens.AddText(UiTokens.MakeRect("CName", footRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(320f, 44f)),
-                    $"{SimBalance.RarityNames[rIdx]} · {def.Name}", 30, hiCol, TextAnchor.MiddleCenter, true, true);
-                UiTokens.AddText(UiTokens.MakeRect("CSkill", footRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(320f, 38f)),
-                    $"{def.SkillName} · {def.SkillDesc}", 22, ArtLib.Hex("F2EAD8"), TextAnchor.MiddleCenter, true, true);
+                UiTokens.AddText(UiTokens.MakeRect("CName", footRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(332f, 48f)),
+                    $"{SimBalance.RarityNames[rIdx]} · {def.Name}", 34, hiCol, TextAnchor.MiddleCenter, true, true);
+                UiTokens.AddText(UiTokens.MakeRect("CSkill", footRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(332f, 42f)),
+                    $"{def.SkillName} · {def.SkillDesc}", 26, ArtLib.Hex("F2EAD8"), TextAnchor.MiddleCenter, true, true);
             }
             else
             {
-                UiTokens.AddText(UiTokens.MakeRect("CTier", footRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(162f, 26f)),
-                    SimBalance.RarityNames[rIdx], 22, hiCol, TextAnchor.MiddleCenter, true, true);
-                UiTokens.AddText(UiTokens.MakeRect("CName", footRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(162f, 32f)),
-                    def.Name, 22, Color.white, TextAnchor.MiddleCenter, true, true);
+                UiTokens.AddText(UiTokens.MakeRect("CTier", footRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(168f, 32f)),
+                    SimBalance.RarityNames[rIdx], 26, hiCol, TextAnchor.MiddleCenter, true, true);
+                UiTokens.AddText(UiTokens.MakeRect("CName", footRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(168f, 34f)),
+                    def.Name, 26, Color.white, TextAnchor.MiddleCenter, true, true);
             }
         }
 

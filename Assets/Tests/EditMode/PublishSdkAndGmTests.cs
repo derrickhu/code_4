@@ -940,38 +940,58 @@ namespace ShadowForge.Tests
         }
 
         [Test]
-        public void C06_AllDrawersAndHud_Enforce22PxPortraitTypographyFloor()
+        public void C06_AllDrawersAndHud_Enforce26PxPortraitTypographyFloor()
         {
             string root = ResolveRepoRoot();
-            var targets = new List<string>(Directory.GetFiles(Path.Combine(root, "Assets/Scripts/Game/UI"), "MetaDrawerHost*.cs"));
-            targets.Add(Path.Combine(root, "Assets/Scripts/Game/BattleHudView.cs"));
+            string gameDir = Path.Combine(root, "Assets/Scripts/Game");
+            var targets = new List<string>(Directory.GetFiles(gameDir, "*.cs", SearchOption.AllDirectories));
 
             var violations = new List<string>();
             var rxSizeTag = new System.Text.RegularExpressions.Regex(@"<size=(\d+)>");
-            var rxUiCall = new System.Text.RegularExpressions.Regex(@"(?:AddText|MakeComicButton)\([^;]*?,\s*(\d{1,2})\s*,");
+            var rxAddText = new System.Text.RegularExpressions.Regex(@"AddText\([^;]*?,\s*(\d{1,2})\s*,");
+            var rxBtnOrPill = new System.Text.RegularExpressions.Regex(@"(?:MakeComicButton|MakeButton|MakeColoredPill)\([^;]*?,\s*(\d{1,2})\s*(?:,|\))");
+            var rxFontSizeProp = new System.Text.RegularExpressions.Regex(@"\.fontSize\s*=\s*(\d{1,2})\b");
 
             foreach (var file in targets)
             {
                 string rel = Path.GetFileName(file);
+                if (rel == "UiTokens.cs") continue; // Token 定义本身包含 FontLegalMin = 20
                 string[] lines = File.ReadAllLines(file);
                 for (int i = 0; i < lines.Length; i++)
                 {
                     string code = lines[i].Split(new[] { "//" }, StringSplitOptions.None)[0];
+                    // 仅豁免启动页底部合规版权与版本号静态脚标（与微信封面 y=1880 逐像素对齐）
+                    if (rel == "LoadingOverlayView.cs" &&
+                        (code.Contains("_versionTxt") || code.Contains("AgeRatingLabel") || code.Contains("BuildFallbackComplianceBlock") || code.Contains("UiTokens.AddText(rt, txt, 20")))
+                    {
+                        continue;
+                    }
+
                     foreach (System.Text.RegularExpressions.Match m in rxSizeTag.Matches(code))
                     {
                         int sz = int.Parse(m.Groups[1].Value);
-                        if (sz < 22) violations.Add($"{rel}:L{i + 1} <size={sz}> (< 22px)");
+                        if (sz < 26) violations.Add($"{rel}:L{i + 1} <size={sz}> (< 26px)");
                     }
-                    foreach (System.Text.RegularExpressions.Match m in rxUiCall.Matches(code))
+                    foreach (System.Text.RegularExpressions.Match m in rxAddText.Matches(code))
                     {
                         int sz = int.Parse(m.Groups[1].Value);
-                        if (sz >= 10 && sz < 22) violations.Add($"{rel}:L{i + 1} fontSize={sz} (< 22px)");
+                        if (sz >= 10 && sz < 26) violations.Add($"{rel}:L{i + 1} AddText fontSize={sz} (< 26px)");
+                    }
+                    foreach (System.Text.RegularExpressions.Match m in rxBtnOrPill.Matches(code))
+                    {
+                        int sz = int.Parse(m.Groups[1].Value);
+                        if (sz >= 10 && sz < 26) violations.Add($"{rel}:L{i + 1} Button/Pill fontSize={sz} (< 26px)");
+                    }
+                    foreach (System.Text.RegularExpressions.Match m in rxFontSizeProp.Matches(code))
+                    {
+                        int sz = int.Parse(m.Groups[1].Value);
+                        if (sz >= 10 && sz < 26) violations.Add($"{rel}:L{i + 1} .fontSize={sz} (< 26px)");
                     }
                 }
             }
 
             Assert.IsEmpty(violations,
-                "竖屏移动端 1080x1920 可读性字号底线违例（严禁出现 < 22px 微缩蚂蚁字）：\n  - " + string.Join("\n  - ", violations));
+                "竖屏移动端 1080x1920 v2.0 可读性字号硬底线违例（严禁在非启动合规脚标中出现 < 26px 微缩字）：\n  - " + string.Join("\n  - ", violations));
         }
 
         [Test]

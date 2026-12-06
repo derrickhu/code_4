@@ -40,6 +40,7 @@ namespace Mohuo.TestHarness
             minStageLuminanceSpan = 0.36f,
             minStageFigureGroundSep = 0.06f,
             enforceTextContrast = true,
+            minReadableFontDesignPx = 26f,
         };
 
         public IEnumerator WaitUntilGameReady()

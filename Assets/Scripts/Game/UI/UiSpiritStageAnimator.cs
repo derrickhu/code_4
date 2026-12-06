@@ -144,19 +144,19 @@ namespace ShadowForge.UI
                 _sparkImgs[i] = sImg;
             }
 
-            _skillPopRt = UiTokens.MakeRect("SkillCastPop", _stageRoot, new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), new Vector2(0f, 152f), new Vector2(340f, 48f));
-            _skillPopTxt = UiTokens.AddText(_skillPopRt, $"★ {skillName}!", 28, _subCol, TextAnchor.MiddleCenter, true, true);
+            _skillPopRt = UiTokens.MakeRect("SkillCastPop", _stageRoot, new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), new Vector2(0f, 152f), new Vector2(380f, 52f));
+            _skillPopTxt = UiTokens.AddText(_skillPopRt, $"★ {skillName}!", 32, _subCol, TextAnchor.MiddleCenter, true, true);
             _skillPopTxt.raycastTarget = false;
             _skillPopRt.gameObject.SetActive(false);
 
             // 升级/升星局部强感知属性飙升浮标（零 GC、支持长按连升累加！）
-            _powerPopRt = UiTokens.MakeRect("PowerGainPop", _stageRoot, new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), new Vector2(0f, 92f), new Vector2(460f, 52f));
+            _powerPopRt = UiTokens.MakeRect("PowerGainPop", _stageRoot, new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), new Vector2(0f, 92f), new Vector2(540f, 56f));
             _powerPopCg = _powerPopRt.gameObject.AddComponent<CanvasGroup>();
             _powerPopCg.blocksRaycasts = false;
             var popBg = UiTokens.AddImage(_powerPopRt, UiTokens.UiSprite("ui_res_ribbon") ?? ArtLib.RoundedBox, new Color(0.08f, 0.06f, 0.03f, 0.88f));
             popBg.raycastTarget = false;
             _powerPopTxt = UiTokens.AddText(UiTokens.MakeStretch("Txt", _powerPopRt, 14f, 4f, 14f, 4f),
-                "", 24, ArtLib.Hex("FFE97A"), TextAnchor.MiddleCenter, true, true);
+                "", 28, ArtLib.Hex("FFE97A"), TextAnchor.MiddleCenter, true, true);
             _powerPopTxt.raycastTarget = false;
             _powerPopRt.gameObject.SetActive(false);
         }

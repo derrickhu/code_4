@@ -22,7 +22,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const unitySrc = path.resolve(__dirname, '..');
 const repoRoot = path.basename(unitySrc).toLowerCase() === 'unity' ? path.resolve(unitySrc, '..') : unitySrc;
-const shadowRoot = '/tmp/mohuo_audit_shadow';
+const repoBaseName = path.basename(repoRoot);
+const defaultShadow = repoBaseName.startsWith('.wt-')
+  ? `/tmp/mohuo_audit_shadow_${repoBaseName.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+  : '/tmp/mohuo_audit_shadow';
+const shadowRoot = process.env.STUDIO_AUDIT_SHADOW_ROOT || defaultShadow;
 const appOut = path.join(shadowRoot, 'Builds', 'StudioAudit.app');
 const outRoot = path.join(repoRoot, 'tmp', 'ui_audit');
 

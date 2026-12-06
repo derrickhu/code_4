@@ -162,7 +162,7 @@ namespace ShadowForge.UI
             var statusRt = UiTokens.MakeRect("LoadStatus", _stage,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, TextBottomPx), new Vector2(BarW + 160f, TextHeightPx));
             statusRt.pivot = new Vector2(0.5f, 0f);
-            _statusTxt = UiTokens.AddText(statusRt, "正在连接云端存档... 86%", 24, ArtLib.Hex("F5ECD6"),
+            _statusTxt = UiTokens.AddText(statusRt, "正在连接云端存档... 86%", 26, ArtLib.Hex("F5ECD6"),
                 TextAnchor.MiddleCenter, true, false);
         }
 

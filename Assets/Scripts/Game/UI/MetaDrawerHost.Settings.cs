@@ -77,30 +77,30 @@ namespace ShadowForge.UI
             bool bgmOn = ProceduralSfx.I != null ? !ProceduralSfx.I.BgmMuted : !p.AudioMuted;
             bool sfxOn = ProceduralSfx.I != null ? !ProceduralSfx.I.SfxMuted : !p.AudioMuted;
 
-            ShowSubModal("侠客档案 · 设置与账号", 876f, 1152f, body =>
+            ShowSubModal("侠客档案 · 设置与账号", 956f, 1210f, body =>
             {
                 // 1. 顶部侠客档案名片
-                var heroCard = UiTokens.MakeRect("HeroCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(796f, 156f));
+                var heroCard = UiTokens.MakeRect("HeroCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(880f, 166f));
                 UiTokens.AddImage(heroCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
-                var avImg = UiTokens.AddIcon(heroCard, "Av", ArtLib.Load("Icons/hero_avatar") ?? ArtLib.CircleSoft, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(108f, 108f));
+                var avImg = UiTokens.AddIcon(heroCard, "Av", ArtLib.Load("Icons/hero_avatar") ?? ArtLib.CircleSoft, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(114f, 114f));
                 AttachWxProfileOverlayIfNeeded(avImg != null ? avImg.rectTransform : null);
 
-                var hTxt = UiTokens.MakeRect("HTxt", heroCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(148f, 0f), new Vector2(-164f, 130f));
+                var hTxt = UiTokens.MakeRect("HTxt", heroCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(154f, 0f), new Vector2(-170f, 144f));
                 hTxt.pivot = new Vector2(0f, 0.5f);
                 UiTokens.AddText(hTxt,
                     $"{displayHeroName}  Lv.{_session.Battle.HeroLevel}\n" +
                     $"境界：{_session.CurrentRealm.Name} · 战力 {_session.Battle.Stats.TotalPower:N0}\n" +
                     $"第 {_session.Battle.StageIndex} 关 · 累计斩妖 {p.TotalKills:N0}",
-                    22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.24f;
+                    26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.20f;
 
                 // 2. 独立双轨音频开关（背景音乐 BGM / 战斗音效 SFX，分别持久化）
-                var audioRow = UiTokens.MakeRect("AudioRow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -178f), new Vector2(796f, 80f));
+                var audioRow = UiTokens.MakeRect("AudioRow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -184f), new Vector2(880f, 86f));
                 UiTokens.AddImage(audioRow, UiTokens.UiSprite("ui_parchment_card"), new Color(0.96f, 0.93f, 0.86f, 0.92f));
 
-                var bgmLbl = UiTokens.MakeRect("BgmLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(204f, 50f));
+                var bgmLbl = UiTokens.MakeRect("BgmLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(236f, 54f));
                 bgmLbl.pivot = new Vector2(0f, 0.5f);
-                UiTokens.AddText(bgmLbl, $"背景音乐：{(bgmOn ? "开" : "关")}", 23, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
-                UiTokens.MakeToggleSwitch(audioRow, "BgmSwitch", new Vector2(0f, 0.5f), new Vector2(256f, 0f), bgmOn, () =>
+                UiTokens.AddText(bgmLbl, $"背景音乐：{(bgmOn ? "开" : "关")}", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeToggleSwitch(audioRow, "BgmSwitch", new Vector2(0f, 0.5f), new Vector2(292f, 0f), bgmOn, () =>
                 {
                     bool nextMuted = bgmOn;
                     ProceduralSfx.I?.SetBgmMuted(nextMuted);
@@ -111,12 +111,12 @@ namespace ShadowForge.UI
                     OpenSettingsModal();
                 });
 
-                var audioDiv = UiTokens.MakeRect("AudioDiv", audioRow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2f, 44f));
+                var audioDiv = UiTokens.MakeRect("AudioDiv", audioRow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2f, 48f));
                 UiTokens.AddImage(audioDiv, null, new Color(0.56f, 0.45f, 0.34f, 0.35f));
 
-                var sfxLbl = UiTokens.MakeRect("SfxLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(422f, 0f), new Vector2(204f, 50f));
+                var sfxLbl = UiTokens.MakeRect("SfxLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(464f, 0f), new Vector2(236f, 54f));
                 sfxLbl.pivot = new Vector2(0f, 0.5f);
-                UiTokens.AddText(sfxLbl, $"战斗音效：{(sfxOn ? "开" : "关")}", 23, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.AddText(sfxLbl, $"战斗音效：{(sfxOn ? "开" : "关")}", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
                 UiTokens.MakeToggleSwitch(audioRow, "SfxSwitch", new Vector2(1f, 0.5f), new Vector2(-24f, 0f), sfxOn, () =>
                 {
                     bool nextMuted = sfxOn;
@@ -129,14 +129,14 @@ namespace ShadowForge.UI
                 });
 
                 // 3. 云端存档状态 & 立即同步
-                var cloudRow = UiTokens.MakeRect("CloudRow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -270f), new Vector2(796f, 96f));
+                var cloudRow = UiTokens.MakeRect("CloudRow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -280f), new Vector2(880f, 102f));
                 UiTokens.AddImage(cloudRow, UiTokens.UiSprite("ui_parchment_card"), new Color(0.96f, 0.93f, 0.86f, 0.92f));
-                var cLbl = UiTokens.MakeRect("CLbl", cloudRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(528f, 76f));
+                var cLbl = UiTokens.MakeRect("CLbl", cloudRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(600f, 84f));
                 cLbl.pivot = new Vector2(0f, 0.5f);
-                UiTokens.AddText(cLbl, $"云端存档：{CloudSync.StatusSummary}\n<color=#6D5B47>换机自动同步 · 本地双槽防丢档</color>",
-                    22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
-                UiTokens.MakeComicButton(cloudRow, "SyncBtn", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(204f, 62f),
-                    "立即同步", UiBtnStyle.Jade, 22, () =>
+                UiTokens.AddText(cLbl, $"云端存档：{CloudSync.StatusSummary}\n<color=#6D5B47>换机自动同步 · 双槽防丢档</color>",
+                    26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeComicButton(cloudRow, "SyncBtn", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(220f, 70f),
+                    "立即同步", UiBtnStyle.Jade, 28, () =>
                     {
                         ProceduralSfx.I?.Play("click", 0.5f);
                         SaveManager.Save(_session.ExportSave(), touchCloud: true);
@@ -146,14 +146,14 @@ namespace ShadowForge.UI
                     });
 
                 // 4. 玩家 ID 与一键复制（严格中性文案）
-                var idRow = UiTokens.MakeRect("IdRow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -378f), new Vector2(796f, 96f));
+                var idRow = UiTokens.MakeRect("IdRow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -392f), new Vector2(880f, 102f));
                 UiTokens.AddImage(idRow, UiTokens.UiSprite("ui_parchment_card"), new Color(0.96f, 0.93f, 0.86f, 0.92f));
-                var idLbl = UiTokens.MakeRect("IdLbl", idRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(528f, 76f));
+                var idLbl = UiTokens.MakeRect("IdLbl", idRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(600f, 84f));
                 idLbl.pivot = new Vector2(0f, 0.5f);
                 UiTokens.AddText(idLbl, $"玩家 ID：{playerId}\n<color=#6D5B47>反馈问题或找回存档请提供此号</color>",
-                    22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
-                UiTokens.MakeComicButton(idRow, "CopyIdBtn", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(204f, 62f),
-                    "复制 ID", UiBtnStyle.Gold, 22, () =>
+                    26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeComicButton(idRow, "CopyIdBtn", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(220f, 70f),
+                    "复制 ID", UiBtnStyle.Gold, 28, () =>
                     {
                         ProceduralSfx.I?.Play("click", 0.5f);
                         CloudBackend.CopyToClipboard(playerId);
@@ -162,7 +162,7 @@ namespace ShadowForge.UI
                     });
 
                 // 5. 江湖密令（兑换码福利区，2×2 快捷一键兑换）
-                AddSectionHeader(body, -488f, "江湖密令 · 开服福利兑换");
+                AddSectionHeader(body, -506f, "江湖密令 · 福利兑换");
                 for (int i = 0; i < GameSession.GiftCodes.Length; i++)
                 {
                     int idx = i;
@@ -171,17 +171,17 @@ namespace ShadowForge.UI
                     int col = i % 2;
                     int row = i / 2;
                     var gCard = UiTokens.MakeRect($"GiftCode_{i}", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                        new Vector2(col == 0 ? -200f : 200f, -536f - row * 134f), new Vector2(388f, 120f));
+                        new Vector2(col == 0 ? -224f : 224f, -556f - row * 140f), new Vector2(432f, 128f));
                     UiTokens.AddImage(gCard, UiTokens.UiSprite("ui_parchment_card"), redeemed ? new Color(0.86f, 0.82f, 0.75f, 0.88f) : Color.white);
 
-                    var gTxt = UiTokens.MakeRect("T", gCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(16f, 0f), new Vector2(-162f, 98f));
+                    var gTxt = UiTokens.MakeRect("T", gCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(14f, 0f), new Vector2(-178f, 108f));
                     gTxt.pivot = new Vector2(0f, 0.5f);
                     UiTokens.AddText(gTxt,
                         $"{def.Code}\n<color=#6D5B47>{def.Title}</color>",
-                        22, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                        26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
-                    UiTokens.MakeComicButton(gCard, "Redeem", new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(134f, 60f),
-                        redeemed ? "已领取" : "兑 换", redeemed ? UiBtnStyle.Stone : UiBtnStyle.Gold, 22, () =>
+                    UiTokens.MakeComicButton(gCard, "Redeem", new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(150f, 68f),
+                        redeemed ? "已领" : "兑 换", redeemed ? UiBtnStyle.Stone : UiBtnStyle.Gold, 28, () =>
                         {
                             if (_session.TryRedeemGiftCode(def.Code, out string msg))
                             {
@@ -196,24 +196,24 @@ namespace ShadowForge.UI
                 // 提示反馈条
                 if (!string.IsNullOrEmpty(_settingsNotice))
                 {
-                    var nRt = UiTokens.MakeRect("NoticeBar", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 114f), new Vector2(776f, 50f));
+                    var nRt = UiTokens.MakeRect("NoticeBar", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 114f), new Vector2(860f, 54f));
                     UiTokens.AddImage(nRt, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.09f, 0.06f, 0.90f));
-                    UiTokens.AddText(nRt, $"★ {_settingsNotice}", 22, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+                    UiTokens.AddText(nRt, $"★ {_settingsNotice}", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
                 }
 
                 // 6. 底部动态真实版本号行（3秒内连点 5 次触发中性账号诊断信息弹窗，无任何敏感提示）
                 bool showGm = Gm.Allowed;
                 var verRt = UiTokens.MakeRect("VersionBar", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(showGm ? -122f : 0f, 22f), new Vector2(showGm ? 500f : 660f, 72f));
+                    new Vector2(showGm ? -136f : 0f, 18f), new Vector2(showGm ? 584f : 760f, 78f));
                 UiTokens.AddImage(verRt, UiTokens.UiSprite("ui_parchment_card"), new Color(0.92f, 0.88f, 0.78f, 0.85f), true);
                 string footerText = AppVersionInfo.FormatFooter("刷宝大侠");
-                UiTokens.AddText(verRt, footerText, 23, UiTokens.TextSub, TextAnchor.MiddleCenter, false, true);
+                UiTokens.AddText(verRt, footerText, 26, UiTokens.TextSub, TextAnchor.MiddleCenter, false, true);
                 verRt.gameObject.AddComponent<Button>().onClick.AddListener(OnVersionTapped);
 
                 if (showGm)
                 {
-                    UiTokens.MakeComicButton(body, "GmWorkshopBtn", new Vector2(0.5f, 0f), new Vector2(268f, 22f), new Vector2(244f, 72f),
-                        "调试工坊", UiBtnStyle.Crimson, 23, () =>
+                    UiTokens.MakeComicButton(body, "GmWorkshopBtn", new Vector2(0.5f, 0f), new Vector2(304f, 18f), new Vector2(260f, 78f),
+                        "调试工坊", UiBtnStyle.Crimson, 30, () =>
                         {
                             ProceduralSfx.I?.Play("click", 0.5f);
                             OpenGmWorkshopModal();
@@ -262,9 +262,9 @@ namespace ShadowForge.UI
                     ? $"{_lastClaimCode.ClaimCode}（{_lastClaimCode.ExpiresInSec / 60} 分钟内有效）"
                     : (!string.IsNullOrEmpty(_lastClaimCode?.Error) ? _lastClaimCode.Error : "暂不可用"));
 
-            ShowSubModal("账号诊断信息", 840f, 760f, body =>
+            ShowSubModal("账号诊断信息", 940f, 800f, body =>
             {
-                var card = UiTokens.MakeRect("DiagCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(760f, 468f));
+                var card = UiTokens.MakeRect("DiagCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(864f, 500f));
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), Color.white);
 
                 string info =
@@ -274,18 +274,18 @@ namespace ShadowForge.UI
                     $"OpenID：{(string.IsNullOrEmpty(openId) ? "未绑定" : openId)}\n" +
                     $"UnionID：{(string.IsNullOrEmpty(unionId) ? "未绑定" : unionId)}\n" +
                     $"云存档状态：{CloudSync.StatusSummary}";
-                UiTokens.AddText(UiTokens.MakeStretch("T", card, 28f, 22f, 28f, 22f), info, 23, UiTokens.TextDark, TextAnchor.UpperLeft, false, true).lineSpacing = 1.28f;
+                UiTokens.AddText(UiTokens.MakeStretch("T", card, 28f, 22f, 28f, 22f), info, 26, UiTokens.TextDark, TextAnchor.UpperLeft, false, true).lineSpacing = 1.26f;
 
-                UiTokens.MakeComicButton(body, "CopyDiag", new Vector2(0.5f, 0f), new Vector2(-180f, 34f), new Vector2(332f, 80f),
-                    "复制诊断信息", UiBtnStyle.Gold, 22, () =>
+                UiTokens.MakeComicButton(body, "CopyDiag", new Vector2(0.5f, 0f), new Vector2(-202f, 26f), new Vector2(376f, 88f),
+                    "复制诊断信息", UiBtnStyle.Gold, 30, () =>
                     {
                         CloudBackend.CopyToClipboard($"mohuo|{AppVersionInfo.DiagnosticSummary}|{playerCode}|{_lastClaimCode?.ClaimCode ?? ""}|{openId}|{unionId}");
                         _settingsNotice = "已复制账号诊断信息到剪贴板";
                         OpenSettingsModal();
                     });
 
-                UiTokens.MakeComicButton(body, "RefreshDiag", new Vector2(0.5f, 0f), new Vector2(180f, 34f), new Vector2(332f, 80f),
-                    "刷新服务状态", UiBtnStyle.Jade, 22, () =>
+                UiTokens.MakeComicButton(body, "RefreshDiag", new Vector2(0.5f, 0f), new Vector2(202f, 26f), new Vector2(376f, 88f),
+                    "刷新服务状态", UiBtnStyle.Jade, 30, () =>
                     {
                         GameManage.Refresh(true, _ =>
                         {
@@ -300,18 +300,18 @@ namespace ShadowForge.UI
         {
             if (!Gm.Allowed) return;
 
-            ShowSubModal("调试工坊（仅测试授权可见）", 880f, 1180f, body =>
+            ShowSubModal("调试工坊（仅测试授权可见）", 956f, 1230f, body =>
             {
                 // 顶部授权状态栏 + 实时「刷新权限」按钮（同步经分后台远程白名单）
-                var hdr = UiTokens.MakeRect("GmHdr", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(800f, 76f));
+                var hdr = UiTokens.MakeRect("GmHdr", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(880f, 84f));
                 UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.20f, 0.08f, 0.08f, 0.92f));
-                var srcRt = UiTokens.MakeRect("Src", hdr, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(20f, 0f), new Vector2(-224f, 60f));
+                var srcRt = UiTokens.MakeRect("Src", hdr, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(20f, 0f), new Vector2(-236f, 70f));
                 srcRt.pivot = new Vector2(0f, 0.5f);
                 UiTokens.AddText(srcRt, $"授权：{Gm.SourceSummary}\n第 {_session.Battle.StageIndex} 关 · 战力 {_session.Battle.Stats.TotalPower:N0}",
-                    22, ArtLib.Hex("FFE699"), TextAnchor.MiddleLeft, true, true);
+                    26, ArtLib.Hex("FFE699"), TextAnchor.MiddleLeft, true, true);
 
-                UiTokens.MakeComicButton(hdr, "RefreshGm", new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(186f, 54f),
-                    "刷新权限", UiBtnStyle.Jade, 22, () =>
+                UiTokens.MakeComicButton(hdr, "RefreshGm", new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(198f, 62f),
+                    "刷新权限", UiBtnStyle.Jade, 26, () =>
                     {
                         _settingsNotice = "正在同步经分远程 GM 权限...";
                         GameManage.Refresh(true, ok =>
@@ -333,10 +333,10 @@ namespace ShadowForge.UI
                     else OpenGmWorkshopModal();
                 }
 
-                // 6 行 × 2 列 = 12 项全链路 GM 测试工具（严格执行细粒度权限校验！）
-                float rowY = -102f;
-                const float stepY = 98f;
-                const float colX = 198f;
+                // 8 行 × 2 列 = 16 项全链路 GM 测试工具（严格执行细粒度权限校验！）
+                float rowY = -106f;
+                const float stepY = 102f;
+                const float colX = 222f;
 
                 AddGmButton(body, rowY, -colX, "发放全套测试资源", UiBtnStyle.Gold,
                     () => Exec(() => GmCommandService.GrantTestResources(_session, Gm.HasPermission)));
@@ -393,32 +393,32 @@ namespace ShadowForge.UI
 
                 if (!string.IsNullOrEmpty(_settingsNotice))
                 {
-                    var nRt = UiTokens.MakeRect("GmNotice", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 106f), new Vector2(780f, 48f));
+                    var nRt = UiTokens.MakeRect("GmNotice", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 108f), new Vector2(860f, 52f));
                     UiTokens.AddImage(nRt, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.09f, 0.06f, 0.92f));
-                    UiTokens.AddText(nRt, $"★ {_settingsNotice}", 22, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+                    UiTokens.AddText(nRt, $"★ {_settingsNotice}", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
                 }
 
-                UiTokens.MakeComicButton(body, "BackSettings", new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(360f, 72f),
-                    "返回侠客档案", UiBtnStyle.Stone, 22, OpenSettingsModal);
+                UiTokens.MakeComicButton(body, "BackSettings", new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(396f, 80f),
+                    "返回侠客档案", UiBtnStyle.Stone, 30, OpenSettingsModal);
             });
         }
 
         void OpenConfirmWipeModal()
         {
             if (!Gm.Allowed) return;
-            ShowSubModal("确认全量清档（本地 + 云端）", 820f, 540f, body =>
+            ShowSubModal("确认全量清档（本地 + 云端）", 936f, 580f, body =>
             {
-                var card = UiTokens.MakeRect("WipeWarnCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(740f, 260f));
+                var card = UiTokens.MakeRect("WipeWarnCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(856f, 284f));
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), Color.white);
                 UiTokens.AddText(UiTokens.MakeStretch("T", card, 28f, 20f, 28f, 20f),
                     "确认彻底清空当前账号全部档案并从第 1 关重新开始？\n\n将同步删除：本地主备双槽 + 远程云端存档 + 新手引导记录。\n此操作立即生效且不可恢复！",
-                    23, ArtLib.Hex("8A1B12"), TextAnchor.MiddleCenter, false, true).lineSpacing = 1.28f;
+                    27, ArtLib.Hex("8A1B12"), TextAnchor.MiddleCenter, false, true).lineSpacing = 1.26f;
 
-                UiTokens.MakeComicButton(body, "CancelWipe", new Vector2(0.5f, 0f), new Vector2(-178f, 34f), new Vector2(316f, 82f),
-                    "取 消", UiBtnStyle.Stone, 24, OpenGmWorkshopModal);
+                UiTokens.MakeComicButton(body, "CancelWipe", new Vector2(0.5f, 0f), new Vector2(-196f, 26f), new Vector2(356f, 92f),
+                    "取 消", UiBtnStyle.Stone, 34, OpenGmWorkshopModal);
 
-                UiTokens.MakeComicButton(body, "ConfirmWipe", new Vector2(0.5f, 0f), new Vector2(178f, 34f), new Vector2(336f, 82f),
-                    "确认彻底清档", UiBtnStyle.Crimson, 24, () =>
+                UiTokens.MakeComicButton(body, "ConfirmWipe", new Vector2(0.5f, 0f), new Vector2(196f, 26f), new Vector2(376f, 92f),
+                    "确认清档", UiBtnStyle.Crimson, 34, () =>
                     {
                         string freshJson = null;
                         var res = GmCommandService.ResetFreshSave(
@@ -468,15 +468,15 @@ namespace ShadowForge.UI
                     ? "江湖正在停服维护升级中，请稍后再试。"
                     : $"当前版本 {gate.CurrentVersion} 已低于最低要求 {gate.MinVersion}，请退出小游戏重新进入以获取最新版本。");
 
-            ShowSubModal(title, 820f, 520f, body =>
+            ShowSubModal(title, 936f, 560f, body =>
             {
-                var card = UiTokens.MakeRect("GateCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(740f, 250f));
+                var card = UiTokens.MakeRect("GateCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(856f, 276f));
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), Color.white);
                 UiTokens.AddText(UiTokens.MakeStretch("T", card, 28f, 20f, 28f, 20f),
-                    $"{msg}\n\n当前版本：{AppVersionInfo.Display}", 22, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true).lineSpacing = 1.32f;
+                    $"{msg}\n\n当前版本：{AppVersionInfo.Display}", 26, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true).lineSpacing = 1.30f;
 
-                UiTokens.MakeComicButton(body, "RecheckGate", new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(360f, 78f),
-                    "重新检测状态", UiBtnStyle.Gold, 24, () =>
+                UiTokens.MakeComicButton(body, "RecheckGate", new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(400f, 88f),
+                    "重新检测状态", UiBtnStyle.Gold, 32, () =>
                     {
                         GameManage.Refresh(true, _ =>
                         {
@@ -505,8 +505,8 @@ namespace ShadowForge.UI
 
         void AddGmButton(RectTransform parent, float y, float x, string label, UiBtnStyle style, Action onClick)
         {
-            UiTokens.MakeComicButton(parent, "Gm_" + label, new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(376f, 78f),
-                label, style, 22, () =>
+            UiTokens.MakeComicButton(parent, "Gm_" + label, new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(424f, 84f),
+                label, style, 28, () =>
                 {
                     ProceduralSfx.I?.Play("click", 0.55f);
                     onClick?.Invoke();

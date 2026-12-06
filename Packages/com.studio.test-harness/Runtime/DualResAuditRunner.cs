@@ -196,6 +196,9 @@ namespace Studio.TestHarness
                     IsGameplayStage = sc.IsGameplayStage,
                     IsFtueStart = sc.IsFtueStart,
                     IsLoadingScreen = sc.IsLoadingScreen,
+                    MinReadableFontDesignPx = (!sc.IsLoadingScreen && artStyle != null && artStyle.minReadableFontDesignPx > 0f)
+                        ? artStyle.minReadableFontDesignPx
+                        : 15f,
                     EnforceNoDebugUi = true,
                 };
 

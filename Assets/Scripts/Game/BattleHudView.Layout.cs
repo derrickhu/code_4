@@ -30,22 +30,22 @@ namespace ShadowForge
                 _drawerHost?.OpenSettingsModal();
             });
 
-            // 头像下缘称号铭牌（22px 清晰大字）
-            var titlePlate = UiTokens.MakeRect("TitlePlate", avRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -10f), new Vector2(126f, 38f));
+            // 头像下缘称号铭牌（26px 清晰大字）
+            var titlePlate = UiTokens.MakeRect("TitlePlate", avRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -10f), new Vector2(134f, 40f));
             UiTokens.AddImage(titlePlate, UiTokens.UiSprite("ui_bar_frame"), ArtLib.Hex("594A3D"));
-            _txtHeroTitle = UiTokens.AddText(titlePlate, "凡胎初阶", 22, ArtLib.Hex("FFF4D6"), TextAnchor.MiddleCenter, true, true);
+            _txtHeroTitle = UiTokens.AddText(titlePlate, "凡胎初阶", 26, ArtLib.Hex("FFF4D6"), TextAnchor.MiddleCenter, true, true);
 
             // 右侧信息柱（x = 122）
-            var nameRibbon = UiTokens.MakeRect("NameRibbon", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -2f), new Vector2(294f, 40f));
+            var nameRibbon = UiTokens.MakeRect("NameRibbon", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -2f), new Vector2(296f, 42f));
             nameRibbon.pivot = new Vector2(0f, 1f);
             UiTokens.AddImage(nameRibbon, UiTokens.UiSprite("ui_res_ribbon"), Color.white);
-            var nameTxtRt = UiTokens.MakeRect("NameTxt", nameRibbon, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(186f, 38f));
+            var nameTxtRt = UiTokens.MakeRect("NameTxt", nameRibbon, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(188f, 40f));
             nameTxtRt.pivot = new Vector2(0f, 0.5f);
-            UiTokens.AddText(nameTxtRt, "墨羽侠客", 26, ArtLib.Hex("FFF9EC"), TextAnchor.MiddleLeft, true, true);
+            UiTokens.AddText(nameTxtRt, "墨羽侠客", 28, ArtLib.Hex("FFF9EC"), TextAnchor.MiddleLeft, true, true);
 
-            var lvRt = UiTokens.MakeRect("LvTxt", nameRibbon, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(88f, 36f));
+            var lvRt = UiTokens.MakeRect("LvTxt", nameRibbon, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(96f, 38f));
             lvRt.pivot = new Vector2(1f, 0.5f);
-            _txtHeroLv = UiTokens.AddText(lvRt, "Lv.1", 24, ArtLib.Hex("FFE27A"), TextAnchor.MiddleRight, true, true);
+            _txtHeroLv = UiTokens.AddText(lvRt, "Lv.1", 26, ArtLib.Hex("FFE27A"), TextAnchor.MiddleRight, true, true);
 
             // 粗墨血条（带白金延迟扣血条 + 冰蓝护盾叠层 + 顶部漫画高光）
             var hpFrame = UiTokens.MakeRect("HpFrame", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -44f), new Vector2(286f, 26f));
@@ -76,19 +76,19 @@ namespace ShadowForge
             pwTxtRt.pivot = new Vector2(0f, 0.5f);
             _txtPower = UiTokens.AddText(pwTxtRt, "0", 38, ArtLib.Hex("FFCE48"), TextAnchor.MiddleLeft, true, true, true);
 
-            // 左上战力下方紧凑流派蓄能微章（23px 清晰可读）
-            var specPill = UiTokens.MakeRect("SpecGaugePill", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -152f), new Vector2(286f, 38f));
+            // 左上战力下方紧凑流派蓄能微章（26px 硬底线清晰可读）
+            var specPill = UiTokens.MakeRect("SpecGaugePill", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -152f), new Vector2(308f, 42f));
             specPill.pivot = new Vector2(0f, 1f);
             _specStatusBg = UiTokens.AddImage(specPill, UiTokens.UiSprite("ui_bar_frame"), new Color(0.28f, 0.14f, 0.08f, 0.92f));
-            _txtSpecStatus = UiTokens.AddText(specPill, "狂刃 · 炽印 0/4", 23, ArtLib.Hex("FFE5A0"), TextAnchor.MiddleCenter, true, true);
+            _txtSpecStatus = UiTokens.AddText(specPill, "狂刃 · 炽印 0/4", 26, ArtLib.Hex("FFE5A0"), TextAnchor.MiddleCenter, true, true);
             _specStatusPill = specPill.gameObject;
             _specStatusPill.SetActive(false);
 
-            // 左上限时活服活动徽牌（高 56px 达标热区、23px 清晰大字！）
-            var loPill = UiTokens.MakeRect("LiveOpsEventPill", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -196f), new Vector2(260f, 56f));
+            // 左上限时活服活动徽牌（高 58px 达标热区、26px 清晰大字！）
+            var loPill = UiTokens.MakeRect("LiveOpsEventPill", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -200f), new Vector2(286f, 58f));
             loPill.pivot = new Vector2(0f, 1f);
             UiTokens.AddImage(loPill, UiTokens.UiSprite("ui_btn_crimson"), Color.white, true);
-            _txtLiveOpsPill = UiTokens.AddText(loPill, "★ 双倍魂晶 ×2", 23, ArtLib.Hex("FFE99C"), TextAnchor.MiddleCenter, true, true);
+            _txtLiveOpsPill = UiTokens.AddText(loPill, "★ 双倍魂晶 ×2", 26, ArtLib.Hex("FFE99C"), TextAnchor.MiddleCenter, true, true);
             var loDotRt = UiTokens.MakeRect("Dot", loPill, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-4f, -4f), new Vector2(20f, 20f));
             _liveOpsPillDot = UiTokens.AddImage(loDotRt, ArtLib.CircleSoft, ArtLib.Hex("FF3B30"), false, Image.Type.Simple);
             loPill.gameObject.AddComponent<UiPressScale>();
@@ -125,9 +125,9 @@ namespace ShadowForge
             stagePanel.pivot = new Vector2(0f, 1f);
             _stagePanelRt = stagePanel;
 
-            var stNameRt = UiTokens.MakeRect("StageTitle", stagePanel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-48f, -2f), new Vector2(356f, 42f));
+            var stNameRt = UiTokens.MakeRect("StageTitle", stagePanel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-46f, -2f), new Vector2(374f, 44f));
             stNameRt.pivot = new Vector2(0.5f, 1f);
-            _txtStageName = UiTokens.AddText(stNameRt, "[墨韵竹林] 第 1 关", 29, ArtLib.Hex("FFF5CC"), TextAnchor.MiddleCenter, true, true);
+            _txtStageName = UiTokens.AddText(stNameRt, "[墨韵竹林] 第 1 关", 32, ArtLib.Hex("FFF5CC"), TextAnchor.MiddleCenter, true, true);
 
             // 5 节点紧凑暗墨横轨（24px 波次点）+ 右端 Tier 1.5 放大炎魔牛王挑战圆章（96×96！）
             var track = UiTokens.MakeRect("WaveTrack", stagePanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-48f, 30f), new Vector2(256f, 12f));
@@ -158,16 +158,16 @@ namespace ShadowForge
                 _router?.ToggleDrawer(DrawerKind.BossPreview);
             });
 
-            var pctRt = UiTokens.MakeRect("BossPct", bDot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -20f), new Vector2(148f, 38f));
+            var pctRt = UiTokens.MakeRect("BossPct", bDot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -22f), new Vector2(156f, 42f));
             _bossPctBg = UiTokens.AddImage(pctRt, UiTokens.UiSprite("ui_bar_frame"), new Color(0.18f, 0.12f, 0.09f, 0.94f));
-            _txtBossPct = UiTokens.AddText(pctRt, "0%", 23, ArtLib.Hex("FFE69C"), TextAnchor.MiddleCenter, true, true, false);
+            _txtBossPct = UiTokens.AddText(pctRt, "0%", 26, ArtLib.Hex("FFE69C"), TextAnchor.MiddleCenter, true, true, false);
 
-            // 右上授权 GM 快捷入口（放大至 110×56 达标热区、25px 大字，避开微信胶囊，仅 Gm.Allowed 时显现）
-            var gmBtn = UiTokens.MakeRect("GmQuickPill", root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -174f), new Vector2(110f, 56f));
+            // 右上授权 GM 快捷入口（放大至 114×58 达标热区、28px 大字，避开微信胶囊，仅 Gm.Allowed 时显现）
+            var gmBtn = UiTokens.MakeRect("GmQuickPill", root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -174f), new Vector2(114f, 58f));
             gmBtn.pivot = new Vector2(1f, 1f);
             _gmQuickBtnRt = gmBtn;
             UiTokens.AddImage(gmBtn, UiTokens.UiSprite("ui_btn_crimson"), Color.white, true);
-            UiTokens.AddText(gmBtn, "GM", 25, ArtLib.Hex("FFE89E"), TextAnchor.MiddleCenter, true, true);
+            UiTokens.AddText(gmBtn, "GM", 28, ArtLib.Hex("FFE89E"), TextAnchor.MiddleCenter, true, true);
             gmBtn.gameObject.AddComponent<UiPressScale>();
             gmBtn.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
@@ -192,7 +192,7 @@ namespace ShadowForge
                 box.gameObject.AddComponent<UiPressScale>();
                 box.gameObject.AddComponent<Button>().onClick.AddListener(() => onClick());
             }
-            return UiTokens.AddText(txtRt, "0", 28, numCol, TextAnchor.MiddleCenter, true, true, true);
+            return UiTokens.AddText(txtRt, "0", 30, numCol, TextAnchor.MiddleCenter, true, true, true);
         }
 
         // ==================== 2. Boss 20 管分层血条 & 秘境顶栏 ====================
@@ -241,9 +241,9 @@ namespace ShadowForge
             _bossShieldTrackGo.SetActive(false);
 
             // 左端嵌入式 ×10 鎏金数字
-            var barsRt = UiTokens.MakeRect("BarsTxt", frame, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(96f, 34f));
+            var barsRt = UiTokens.MakeRect("BarsTxt", frame, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(102f, 34f));
             barsRt.pivot = new Vector2(0f, 0.5f);
-            _txtBossBars = UiTokens.AddText(barsRt, "×10", 24, ArtLib.Hex("FFE98C"), TextAnchor.MiddleLeft, true, true, true);
+            _txtBossBars = UiTokens.AddText(barsRt, "×10", 26, ArtLib.Hex("FFE98C"), TextAnchor.MiddleLeft, true, true, true);
 
             // 右端骑跨牛王徽章 + 下方斜切黑底名牌
             var bullBadge = UiTokens.MakeRect("BullBadge", frame, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(12f, 4f), new Vector2(88f, 88f));
@@ -251,36 +251,36 @@ namespace ShadowForge
             if (bullSp != null)
                 UiTokens.AddIcon(bullBadge, "Img", bullSp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(88f, 88f));
 
-            var namePlaque = UiTokens.MakeRect("NamePlaque", bullBadge, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -16f), new Vector2(208f, 38f));
+            var namePlaque = UiTokens.MakeRect("NamePlaque", bullBadge, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -18f), new Vector2(226f, 42f));
             UiTokens.AddImage(namePlaque, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.12f, 0.09f, 0.07f, 0.94f));
-            _txtBossName = UiTokens.AddText(namePlaque, "炎魔牛王", 22, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
+            _txtBossName = UiTokens.AddText(namePlaque, "炎魔牛王", 26, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
 
             // 左下 Boss 实时机制与异常状态徽章（留足与上方护盾金条的 14px 呼吸净空！）
-            var mechPill = UiTokens.MakeRect("BossMechPill", panel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-132f, 10f), new Vector2(386f, 44f));
+            var mechPill = UiTokens.MakeRect("BossMechPill", panel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-132f, 10f), new Vector2(420f, 46f));
             _bossMechBg = UiTokens.AddImage(mechPill, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.24f, 0.13f, 0.09f, 0.92f));
-            _txtBossMech = UiTokens.AddText(mechPill, "炎魔护盾 · 狂刃克制", 22, ArtLib.Hex("FFE9B2"), TextAnchor.MiddleCenter, true, true);
+            _txtBossMech = UiTokens.AddText(mechPill, "炎魔护盾 · 狂刃克制", 26, ArtLib.Hex("FFE9B2"), TextAnchor.MiddleCenter, true, true);
 
             // 中右沙漏倒计时（ic_hourglass + 粗墨大号数字）
-            var timerBox = UiTokens.MakeRect("BossTimerBox", panel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(106f, 8f), new Vector2(138f, 44f));
+            var timerBox = UiTokens.MakeRect("BossTimerBox", panel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(118f, 8f), new Vector2(138f, 46f));
             UiTokens.AddIcon(timerBox, "Hourglass", UiTokens.UiSprite("ic_hourglass"), new Vector2(0.5f, 0.5f), new Vector2(-34f, 0f), new Vector2(36f, 36f));
             _txtBossTimer = UiTokens.AddText(
-                UiTokens.MakeRect("Sec", timerBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(20f, 0f), new Vector2(86f, 40f)),
-                "40", 28, ArtLib.Hex("FFF9E6"), TextAnchor.MiddleLeft, true, true, true);
+                UiTokens.MakeRect("Sec", timerBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(20f, 0f), new Vector2(86f, 42f)),
+                "40", 30, ArtLib.Hex("FFF9E6"), TextAnchor.MiddleLeft, true, true, true);
 
             _bossBarPanel.SetActive(false);
 
             // 妖窟秘境顶部横幅（古木横匾 + 漫画朱砂退出钮）
-            var dPanel = UiTokens.MakeRect("DungeonBarPanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -242f), new Vector2(860f, 76f));
+            var dPanel = UiTokens.MakeRect("DungeonBarPanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -242f), new Vector2(920f, 80f));
             dPanel.pivot = new Vector2(0.5f, 1f);
             _dungeonBarRt = dPanel;
             UiTokens.AddImage(dPanel, UiTokens.UiSprite("ui_wood_header"), Color.white);
             _txtDungeonInfo = UiTokens.AddText(
-                UiTokens.MakeRect("DInfo", dPanel, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(26f, 0f), new Vector2(610f, 52f)),
-                "妖窟秘境挑战中", 24, ArtLib.Hex("9CF2FF"), TextAnchor.MiddleLeft, true, true);
+                UiTokens.MakeRect("DInfo", dPanel, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(26f, 0f), new Vector2(656f, 54f)),
+                "妖窟秘境挑战中", 28, ArtLib.Hex("9CF2FF"), TextAnchor.MiddleLeft, true, true);
             _txtDungeonInfo.rectTransform.pivot = new Vector2(0f, 0.5f);
 
-            UiTokens.MakeComicButton(dPanel, "ExitDungeon", new Vector2(1f, 0.5f), new Vector2(-108f, 0f), new Vector2(174f, 54f),
-                "退出秘境", UiBtnStyle.Crimson, 22, () =>
+            UiTokens.MakeComicButton(dPanel, "ExitDungeon", new Vector2(1f, 0.5f), new Vector2(-114f, 0f), new Vector2(194f, 58f),
+                "退出秘境", UiBtnStyle.Crimson, 26, () =>
                 {
                     ProceduralSfx.I?.Play("click", 0.5f);
                     _sim.ExitDungeonToCampaign();
@@ -310,27 +310,27 @@ namespace ShadowForge
             var topStone = UiTokens.MakeStoneTrim(expBand, "TopStoneTrim", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), 12f);
             topStone.rectTransform.pivot = new Vector2(0.5f, 0f);
 
-            // 左侧方章等级牌（64×44，26px 粗体数字）
-            var expLvBox = UiTokens.MakeRect("ExpLv", expBand, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -6f), new Vector2(64f, 44f));
+            // 左侧方章等级牌（64×46，28px 粗体数字）
+            var expLvBox = UiTokens.MakeRect("ExpLv", expBand, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -6f), new Vector2(64f, 46f));
             expLvBox.pivot = new Vector2(0f, 1f);
             UiTokens.AddImage(expLvBox, UiTokens.UiSprite("ui_bar_frame"), ArtLib.Hex("749C42"));
-            _txtExpLv = UiTokens.AddText(expLvBox, "1", 26, ArtLib.Hex("FFFDE6"), TextAnchor.MiddleCenter, true, true, true);
+            _txtExpLv = UiTokens.AddText(expLvBox, "1", 28, ArtLib.Hex("FFFDE6"), TextAnchor.MiddleCenter, true, true, true);
 
-            // 中段粗墨光泽绿色经验条（高 34px，23px 读数，右侧留给 暂停 + 倍速 + 流派快切）
-            var expFrame = UiTokens.MakeRect("ExpFrame", expBand, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -11f), new Vector2(0f, 34f));
+            // 中段粗墨光泽绿色经验条（高 36px，26px 读数，右侧留给 暂停 + 倍速 + 流派快切）
+            var expFrame = UiTokens.MakeRect("ExpFrame", expBand, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -10f), new Vector2(0f, 36f));
             expFrame.pivot = new Vector2(0.5f, 1f);
-            expFrame.offsetMin = new Vector2(86f, expFrame.offsetMin.y);
-            expFrame.offsetMax = new Vector2(-434f, expFrame.offsetMax.y);
+            expFrame.offsetMin = new Vector2(84f, expFrame.offsetMin.y);
+            expFrame.offsetMax = new Vector2(-446f, expFrame.offsetMax.y);
             UiTokens.AddImage(expFrame, UiTokens.UiSprite("ui_bar_frame"), Color.white);
             var expIn = UiTokens.MakeStretch("ExpIn", expFrame, 3f, 3f, 3f, 3f);
             _expFill = MakeGlossFillBar(expIn, "ExpFill", ArtLib.Hex("6AD945"));
-            _txtExpVal = UiTokens.AddText(expFrame, "0/105", 23, Color.white, TextAnchor.MiddleCenter, true, true, true);
+            _txtExpVal = UiTokens.AddText(expFrame, "0/105", 26, Color.white, TextAnchor.MiddleCenter, true, true, true);
 
-            // 右端工具芯片：暂停/继续 + 倍速 ×1/×2 + 流派快切（56px 达标拇指热区 + 23px 大字，底缘齐平石砖饰条之上）
-            var pauseRt = UiTokens.MakeRect("PauseChip", expBand, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-316f, -2f), new Vector2(106f, 56f));
+            // 右端工具芯片：暂停/继续 + 倍速 ×1/×2 + 流派快切（58px 达标拇指热区 + 26px 大字，底缘齐平石砖饰条之上）
+            var pauseRt = UiTokens.MakeRect("PauseChip", expBand, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-328f, -1f), new Vector2(110f, 58f));
             pauseRt.pivot = new Vector2(1f, 1f);
             _imgPauseBg = UiTokens.AddImage(pauseRt, UiTokens.UiSprite("ui_btn_stone"), Color.white, true);
-            _txtPauseBtn = UiTokens.AddText(pauseRt, "暂 停", 23, Color.white, TextAnchor.MiddleCenter, true, true);
+            _txtPauseBtn = UiTokens.AddText(pauseRt, "暂 停", 26, Color.white, TextAnchor.MiddleCenter, true, true);
             pauseRt.gameObject.AddComponent<UiPressScale>();
             pauseRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
@@ -341,10 +341,10 @@ namespace ShadowForge
                 RefreshAll(false);
             });
 
-            var spdRt = UiTokens.MakeRect("SpeedChip", expBand, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-182f, -2f), new Vector2(126f, 56f));
+            var spdRt = UiTokens.MakeRect("SpeedChip", expBand, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-188f, -1f), new Vector2(132f, 58f));
             spdRt.pivot = new Vector2(1f, 1f);
             _imgSpeedBg = UiTokens.AddImage(spdRt, UiTokens.UiSprite("ui_btn_jade"), Color.white, true);
-            _txtSpeedBtn = UiTokens.AddText(spdRt, "×1 速", 23, Color.white, TextAnchor.MiddleCenter, true, true);
+            _txtSpeedBtn = UiTokens.AddText(spdRt, "×1 速", 26, Color.white, TextAnchor.MiddleCenter, true, true);
             spdRt.gameObject.AddComponent<UiPressScale>();
             spdRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
@@ -372,10 +372,10 @@ namespace ShadowForge
                 }
             });
 
-            var preRt = UiTokens.MakeRect("PresetChip", expBand, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -2f), new Vector2(158f, 56f));
+            var preRt = UiTokens.MakeRect("PresetChip", expBand, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -1f), new Vector2(168f, 58f));
             preRt.pivot = new Vector2(1f, 1f);
             _imgPresetBg = UiTokens.AddImage(preRt, UiTokens.UiSprite("ui_btn_crimson"), Color.white, true);
-            _txtPresetBtn = UiTokens.AddText(preRt, "狂刃流派", 23, ArtLib.Hex("FFF6D8"), TextAnchor.MiddleCenter, true, true);
+            _txtPresetBtn = UiTokens.AddText(preRt, "狂刃流派", 26, ArtLib.Hex("FFF6D8"), TextAnchor.MiddleCenter, true, true);
             preRt.gameObject.AddComponent<UiPressScale>();
             preRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
@@ -388,14 +388,14 @@ namespace ShadowForge
                 RefreshAll(false);
             });
 
-            // ----- B. 暖革质感 5 技能大圆章带（140×140 紧密排布消除空档） + 右端双环旋转光圈【自动战斗】章（126×126） -----
+            // ----- B. 1:1 对标《无尽宝藏》极简大圆章技能带（移除嘈杂 22px 技能小字，放大技能圆章 + 36px 冷却大数字！） -----
             var skillRow = UiTokens.MakeRect("SkillRow", bottom, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -70f), new Vector2(0f, 152f));
             skillRow.pivot = new Vector2(0.5f, 1f);
             _skillRowGo = skillRow.gameObject;
             UiTokens.AddImage(skillRow, UiTokens.UiSprite("ui_skill_belt_bg", ArtLib.WhiteRect), Color.white, false, Image.Type.Sliced);
 
-            // 贯穿 5 枚古铜技能座的暗铜连链
-            var chain = UiTokens.MakeRect("SkillChain", skillRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(72f, 13f), new Vector2(686f, 10f));
+            // 贯穿 5 枚古铜技能座的暗铜连链（垂直居中对齐大圆章）
+            var chain = UiTokens.MakeRect("SkillChain", skillRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(686f, 10f));
             chain.pivot = new Vector2(0f, 0.5f);
             UiTokens.AddImage(chain, UiTokens.UiSprite("ui_bar_frame"), ArtLib.Hex("594430"));
 
@@ -413,26 +413,26 @@ namespace ShadowForge
                 var sk = _sim.Skills[i];
                 float cx = 86f + i * 166f;
 
-                var slot = UiTokens.MakeRect($"Skill_{i}", skillRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(cx, 0f), new Vector2(146f, 148f));
+                var slot = UiTokens.MakeRect($"Skill_{i}", skillRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(cx, 0f), new Vector2(148f, 148f));
                 slot.pivot = new Vector2(0.5f, 0.5f);
 
-                // 怒气就绪动态鎏金外晕（聚焦在上半圆章中心 y=+13，底缘留给 23px 技能名零溢出！）
-                var glowRt = UiTokens.MakeRect("Glow", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 13f), new Vector2(134f, 134f));
+                // 就绪动态鎏金外晕（垂直居中大气铺满！）
+                var glowRt = UiTokens.MakeRect("Glow", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(146f, 146f));
                 _skillGlowRings[i] = UiTokens.AddImage(glowRt, ArtLib.CircleSoft, new Color(1f, 0.82f, 0.25f, 0f), false, Image.Type.Simple);
 
-                // 四向尖饰古铜圆章底座（122×122 稳居中上，与底名完全分离零碰撞）
-                var sockRt = UiTokens.MakeRect("Socket", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 13f), new Vector2(122f, 122f));
+                // 四向尖饰古铜圆章底座（放大至 134×134 垂直居中，视觉辨识度媲美《无尽宝藏》！）
+                var sockRt = UiTokens.MakeRect("Socket", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(134f, 134f));
                 UiTokens.AddImage(sockRt, UiTokens.UiSprite("ui_skill_socket"), Color.white, true, Image.Type.Simple);
 
                 // 内嵌圆形遮罩 + 5 枚全手绘国潮回纹技能圆章
-                var maskRt = UiTokens.MakeRect("IconMask", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 13f), new Vector2(98f, 98f));
+                var maskRt = UiTokens.MakeRect("IconMask", slot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(108f, 108f));
                 UiTokens.AddImage(maskRt, ArtLib.CircleSoft, Color.white, false, Image.Type.Simple);
                 maskRt.gameObject.AddComponent<Mask>().showMaskGraphic = false;
 
                 var iconSp = ArtLib.Load(sk.IconKey);
                 if (iconSp != null)
                 {
-                    var icRt = UiTokens.MakeRect("Icon", maskRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(104f, 104f));
+                    var icRt = UiTokens.MakeRect("Icon", maskRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(114f, 114f));
                     var imgIc = UiTokens.AddImage(icRt, iconSp, Color.white, false, Image.Type.Simple);
                     imgIc.preserveAspect = true;
                     _skillIcons[i] = imgIc;
@@ -441,27 +441,22 @@ namespace ShadowForge
                 {
                     var icRt = UiTokens.MakeStretch("IconFallback", maskRt);
                     _skillIcons[i] = UiTokens.AddImage(icRt, ArtLib.WhiteRect, ArtLib.Hex("3B2D22"));
-                    UiTokens.AddText(icRt, sk.Name.Substring(0, 1), 34, ArtLib.Hex("FFE696"), TextAnchor.MiddleCenter, true, true);
+                    UiTokens.AddText(icRt, sk.Name.Substring(0, 1), 38, ArtLib.Hex("FFE696"), TextAnchor.MiddleCenter, true, true);
                 }
 
-                // 冷却暗影遮罩 + 清晰冷却秒数读数（让每个技能的自动轮换节拍一目了然！）
+                // 冷却暗影遮罩 + 36px 大号清晰冷却秒数读数！
                 var cdRt = UiTokens.MakeStretch("CdMask", maskRt);
                 var cdImg = UiTokens.AddImage(cdRt, ArtLib.WhiteRect, new Color(0.06f, 0.04f, 0.02f, 0.72f), false, Image.Type.Filled);
                 cdImg.fillMethod = Image.FillMethod.Vertical;
                 cdImg.fillOrigin = 0;
                 cdImg.fillAmount = 0f;
                 _skillCdOverlays[i] = cdImg;
-                _skillCdTexts[i] = UiTokens.AddText(maskRt, "", 28, ArtLib.Hex("FFF6CC"), TextAnchor.MiddleCenter, true, true, true);
+                _skillCdTexts[i] = UiTokens.AddText(maskRt, "", 36, ArtLib.Hex("FFF6CC"), TextAnchor.MiddleCenter, true, true, true);
                 _skillCdTexts[i].enabled = false;
 
-                // 技能渐进解锁标（未解锁时显示 3级 / 5级 / 2关 / 3关，清晰呈现从零逐步成长梯次！）
+                // 技能渐进解锁标（26px 大字居中，未解锁时一目了然！）
                 GameSession.GetSkillUnlockRequirement(sk.Id, out _, out _, out string skLockTag);
-                _skillLocks[i] = BuildLockPill(slot, string.IsNullOrEmpty(skLockTag) ? "锁定" : skLockTag, new Vector2(0f, 13f));
-
-                // 技能名稳落父框底边内（23px 粗墨描边，0px 溢出！）
-                var nmRt = UiTokens.MakeRect("Name", slot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 1f), new Vector2(146f, 30f));
-                nmRt.pivot = new Vector2(0.5f, 0f);
-                _skillNames[i] = UiTokens.AddText(nmRt, sk.Name, 23, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
+                _skillLocks[i] = BuildLockPill(slot, string.IsNullOrEmpty(skLockTag) ? "锁定" : skLockTag, Vector2.zero);
 
                 slot.gameObject.AddComponent<UiPressScale>();
                 slot.gameObject.AddComponent<Button>().onClick.AddListener(() =>
@@ -479,19 +474,19 @@ namespace ShadowForge
                 });
             }
 
-            // 技能带最右侧：136×148 自动战斗圆章 + 双轨持续旋转流光圈与彗星光点（任意 0~360° 旋转角均与上下标签/芯片 0 碰撞！）
-            var autoSocket = UiTokens.MakeRect("AutoBattleWheel", skillRow, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-84f, 0f), new Vector2(136f, 148f));
+            // 技能带最右侧：138×148 自动战斗圆章 + 双轨持续旋转流光圈与彗星光点（任意 0~360° 旋转角均与 26px 下标 0 碰撞！）
+            var autoSocket = UiTokens.MakeRect("AutoBattleWheel", skillRow, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-84f, 0f), new Vector2(138f, 148f));
             autoSocket.pivot = new Vector2(0.5f, 0.5f);
-            var autoCenterOffset = new Vector2(0f, 19f);
-            var autoGlowRt = UiTokens.MakeRect("AutoGlow", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(124f, 124f));
+            var autoCenterOffset = new Vector2(0f, 20f);
+            var autoGlowRt = UiTokens.MakeRect("AutoGlow", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(120f, 120f));
             _autoWheelGlow = UiTokens.AddImage(autoGlowRt, ArtLib.CircleSoft, new Color(0.35f, 1f, 0.62f, 0.42f), false, Image.Type.Simple);
 
-            // 底圈与图标底座（82×82），外围套 88×88 / 80×80 双轨旋转光环（45° 旋转外包圆仍严格 > AutoLbl 顶缘且远离上方芯片！）
-            var autoBgRt = UiTokens.MakeRect("AutoBg", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(82f, 82f));
+            // 底圈与图标底座（78×78），外围套 84×84 / 76×76 双轨旋转光环（45° 旋转外包圆仍严格 > AutoLbl 顶缘！）
+            var autoBgRt = UiTokens.MakeRect("AutoBg", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(78f, 78f));
             UiTokens.AddImage(autoBgRt, UiTokens.UiSprite("ui_skill_socket"), Color.white, true, Image.Type.Simple);
 
             // 外轨主旋转光环（径向 360° 68% 弧段高速顺时针旋转！）
-            _autoOrbitRingARt = UiTokens.MakeRect("AutoOrbitRingA", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(88f, 88f));
+            _autoOrbitRingARt = UiTokens.MakeRect("AutoOrbitRingA", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(84f, 84f));
             _autoOrbitRingA = UiTokens.AddImage(_autoOrbitRingARt, ArtLib.CircleRing, ArtLib.Hex("5EFFA8"), false, Image.Type.Filled);
             _autoOrbitRingA.fillMethod = Image.FillMethod.Radial360;
             _autoOrbitRingA.fillOrigin = (int)Image.Origin360.Top;
@@ -499,26 +494,26 @@ namespace ShadowForge
             _autoOrbitRingA.fillAmount = 0.68f;
 
             // 内轨反向高亮弧（36% 亮金白弧逆时针交错流转！）
-            _autoOrbitRingBRt = UiTokens.MakeRect("AutoOrbitRingB", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(80f, 80f));
+            _autoOrbitRingBRt = UiTokens.MakeRect("AutoOrbitRingB", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(76f, 76f));
             _autoOrbitRingB = UiTokens.AddImage(_autoOrbitRingBRt, ArtLib.CircleRing, new Color(1f, 0.96f, 0.72f, 0.92f), false, Image.Type.Filled);
             _autoOrbitRingB.fillMethod = Image.FillMethod.Radial360;
             _autoOrbitRingB.fillOrigin = (int)Image.Origin360.Bottom;
             _autoOrbitRingB.fillClockwise = false;
             _autoOrbitRingB.fillAmount = 0.36f;
 
-            // 绕环追逐的高亮彗星光点（内嵌于 88px 环顶缘，360° 全程清晰且零碰撞！）
-            _autoOrbitSparkRt = UiTokens.MakeRect("AutoOrbitSparkHolder", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(88f, 88f));
+            // 绕环追逐的高亮彗星光点（内嵌于 84px 环顶缘，360° 全程清晰且零碰撞！）
+            _autoOrbitSparkRt = UiTokens.MakeRect("AutoOrbitSparkHolder", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(84f, 84f));
             var sparkDotRt = UiTokens.MakeRect("AutoOrbitSpark", _autoOrbitSparkRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -5f), new Vector2(14f, 14f));
             _autoOrbitSpark = UiTokens.AddImage(sparkDotRt, ArtLib.CircleSoft, Color.white, false, Image.Type.Simple);
 
-            _autoWheelRt = UiTokens.MakeRect("GearIcon", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(54f, 54f));
+            _autoWheelRt = UiTokens.MakeRect("GearIcon", autoSocket, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), autoCenterOffset, new Vector2(52f, 52f));
             _autoWheelIcon = UiTokens.AddImage(_autoWheelRt, UiTokens.UiSprite("badge_auto"), Color.white, false, Image.Type.Simple);
             _autoWheelIcon.preserveAspect = true;
             _autoWheelDot = UiTokens.MakeRedDot(autoSocket, new Vector2(-6f, -6f), 22f);
             _autoLock = BuildLockPill(autoSocket, "2关", autoCenterOffset);
-            var autoLblRt = UiTokens.MakeRect("AutoLbl", autoSocket, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 1f), new Vector2(136f, 27f));
+            var autoLblRt = UiTokens.MakeRect("AutoLbl", autoSocket, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 1f), new Vector2(138f, 32f));
             autoLblRt.pivot = new Vector2(0.5f, 0f);
-            _txtAutoWheel = UiTokens.AddText(autoLblRt, "自动中", 22, ArtLib.Hex("7CFFB2"), TextAnchor.MiddleCenter, true, true);
+            _txtAutoWheel = UiTokens.AddText(autoLblRt, "自动中", 26, ArtLib.Hex("7CFFB2"), TextAnchor.MiddleCenter, true, true);
             autoSocket.gameObject.AddComponent<UiPressScale>();
             autoSocket.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
@@ -532,14 +527,14 @@ namespace ShadowForge
             _gearAreaGo = gearArea.gameObject;
             UiTokens.AddImage(gearArea, UiTokens.UiSprite("ui_parchment_gear_bg", ArtLib.WhiteRect), Color.white, false, Image.Type.Sliced);
 
-            // 左侧大重剑纵槽（184 × 336）
-            CreateEquipSlotBox(gearArea, EquipSlot.Weapon, new Vector2(14f, -12f), new Vector2(184f, 336f));
+            // 左侧大重剑纵槽（182 × 336，左右对称 16px/18px 留白，换装脉冲峰值 100% 不越界！）
+            CreateEquipSlotBox(gearArea, EquipSlot.Weapon, new Vector2(16f, -12f), new Vector2(182f, 336f));
 
             EquipSlot[] row1 = { EquipSlot.Helmet, EquipSlot.Chest, EquipSlot.Shoulder, EquipSlot.Gloves, EquipSlot.Boots, EquipSlot.Wing };
             EquipSlot[] row2 = { EquipSlot.Belt, EquipSlot.Necklace, EquipSlot.Ring, EquipSlot.Earring, EquipSlot.Charm };
 
             float startX = 206f;
-            float cellW = 138f;
+            float cellW = 136f;
             float gap = 8f;
             for (int i = 0; i < row1.Length; i++)
                 CreateEquipSlotBox(gearArea, row1[i], new Vector2(startX + i * (cellW + gap), -12f), new Vector2(cellW, 164f));
@@ -566,23 +561,23 @@ namespace ShadowForge
             _questBarBg = UiTokens.AddImage(questBtnRt, UiTokens.UiSprite("ui_quest_ribbon"), Color.white, true);
 
             // 任务左侧奖励图标小格
-            var qIcBox = UiTokens.MakeRect("QRewardBox", questBtnRt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(74f, 74f));
+            var qIcBox = UiTokens.MakeRect("QRewardBox", questBtnRt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(72f, 74f));
             qIcBox.pivot = new Vector2(0f, 0.5f);
             UiTokens.AddImage(qIcBox, UiTokens.UiSprite("ui_slot_empty"), Color.white);
-            _questRewardIcon = UiTokens.AddIcon(qIcBox, "QIcon", UiTokens.UiSprite("ic_soul"), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(42f, 42f));
+            _questRewardIcon = UiTokens.AddIcon(qIcBox, "QIcon", UiTokens.UiSprite("ic_soul"), new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(40f, 40f));
             _txtQuestRewardAmt = UiTokens.AddText(
-                UiTokens.MakeRect("QAmt", qIcBox, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-4f, 1f), new Vector2(64f, 26f)),
-                "4", 22, Color.white, TextAnchor.LowerRight, true, true, true);
+                UiTokens.MakeRect("QAmt", qIcBox, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-4f, 1f), new Vector2(66f, 30f)),
+                "4", 26, Color.white, TextAnchor.LowerRight, true, true, true);
             _txtQuestRewardAmt.rectTransform.pivot = new Vector2(1f, 0f);
 
             _txtQuestTitle = UiTokens.AddText(
-                UiTokens.MakeRect("QTitle", questBtnRt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(88f, -12f), new Vector2(-94f, 40f)),
-                "主线任务加载中...", 24, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeRect("QTitle", questBtnRt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(84f, -10f), new Vector2(-90f, 42f)),
+                "主线任务加载中...", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
             _txtQuestTitle.rectTransform.pivot = new Vector2(0f, 1f);
 
             _txtQuestProg = UiTokens.AddText(
-                UiTokens.MakeRect("QProg", questBtnRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(92f, 10f), new Vector2(-98f, 38f)),
-                "(0/5)", 24, ArtLib.Hex("8B1B15"), TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeRect("QProg", questBtnRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(86f, 10f), new Vector2(-92f, 40f)),
+                "(0/5)", 26, ArtLib.Hex("8B1B15"), TextAnchor.MiddleLeft, false, true);
             _txtQuestProg.rectTransform.pivot = new Vector2(0f, 0f);
             _questRedDot = UiTokens.MakeRedDot(questBtnRt, new Vector2(-4f, -4f), 26f);
 
@@ -662,7 +657,7 @@ namespace ShadowForge
             if (_txtTreeLvBadge != null)
             {
                 _txtTreeLvBadge.color = ArtLib.Hex("FFE97A");
-                _txtTreeLvBadge.fontSize = 24;
+                _txtTreeLvBadge.fontSize = 26;
             }
 
             // ----- E. 雕刻古木石砖 6+1 满宽底部主导航栏（高 172px：6 大殿堂卡 136×150 图标 88px 28px 大字 + 中央魂晶能量核心，彻底消除底栏空隙！） -----
@@ -699,10 +694,10 @@ namespace ShadowForge
                 var glowRt = UiTokens.MakeRect("ActiveGlow", btnRt, new Vector2(0.5f, 0.56f), new Vector2(0.5f, 0.56f), Vector2.zero, new Vector2(136f, 136f));
                 _navGlows[i] = UiTokens.AddImage(glowRt, ArtLib.CircleSoft, new Color(1f, 0.78f, 0.25f, 0f), false, Image.Type.Simple);
 
-                _navIcons[i] = UiTokens.AddIcon(btnRt, "Icon", UiTokens.UiSprite(navIconKeys[i]), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(88f, 88f));
+                _navIcons[i] = UiTokens.AddIcon(btnRt, "Icon", UiTokens.UiSprite(navIconKeys[i]), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(84f, 84f));
                 _navLabels[i] = UiTokens.AddText(
-                    UiTokens.MakeRect("Label", btnRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(130f, 36f)),
-                    navNames[i], 28, ArtLib.Hex("FFF3D6"), TextAnchor.MiddleCenter, true, true);
+                    UiTokens.MakeRect("Label", btnRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(132f, 40f)),
+                    navNames[i], 30, ArtLib.Hex("FFF3D6"), TextAnchor.MiddleCenter, true, true);
                 _navDots[i] = UiTokens.MakeRedDot(btnRt, new Vector2(-8f, -10f), 24f);
                 _navLocks[i] = BuildLockPill(btnRt, FeatureRegistry.GetShortLockTag(feat), new Vector2(0f, 18f));
 
@@ -737,32 +732,32 @@ namespace ShadowForge
             UiTokens.AddImage(UiTokens.MakeStretch("Pedestal", altarRoot), UiTokens.UiSprite("ui_furnace_pedestal"), Color.white, true, Image.Type.Simple).preserveAspect = true;
             _soulNavDot = UiTokens.MakeRedDot(altarRoot, new Vector2(-28f, -24f), 26f);
 
-            // 底座正下方魂晶能量铭牌（208×52、27px 大号读数，真机清晰聚焦！）
-            var cntPill = UiTokens.MakeRect("SoulCountPill", altarRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -2f), new Vector2(208f, 52f));
+            // 底座正下方魂晶能量铭牌（216×54、28px 大号读数，真机清晰聚焦！）
+            var cntPill = UiTokens.MakeRect("SoulCountPill", altarRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -2f), new Vector2(216f, 54f));
             cntPill.pivot = new Vector2(0.5f, 0f);
             _soulPillBg = UiTokens.AddImage(cntPill, UiTokens.UiSprite("ui_bar_frame"), new Color(0.24f, 0.17f, 0.12f, 0.96f));
             UiTokens.AddIcon(cntPill, "PillSoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(36f, 36f));
-            var cntTxtRt = UiTokens.MakeRect("SoulCount", cntPill, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(18f, 0f), new Vector2(-52f, 40f));
+            var cntTxtRt = UiTokens.MakeRect("SoulCount", cntPill, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(18f, 0f), new Vector2(-52f, 42f));
             _txtSoulCount = UiTokens.AddText(
                 cntTxtRt,
-                "魂晶 8", 27, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true, false);
+                "魂晶 8", 28, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true, false);
             _soulCountOutline = _txtSoulCount.GetComponent<Outline>();
 
             altarRoot.gameObject.AddComponent<Button>().onClick.AddListener(OnClickSoulCrystalOrb);
 
-            // 子殿堂态中央返回按钮：【返回战斗】（186×150、27px 大字！）
+            // 子殿堂态中央返回按钮：【返回战斗】（186×150、28px 大字！）
             var retBtn = UiTokens.MakeRect("ReturnBattleDockBtn", dock, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 82f), new Vector2(186f, 150f));
             retBtn.pivot = new Vector2(0.5f, 0.5f);
             _returnBattleRt = retBtn;
             UiTokens.AddImage(retBtn, ArtLib.WhiteRect, new Color(0f, 0f, 0f, 0f), true);
-            var retGlow = UiTokens.MakeRect("RetGlow", retBtn, new Vector2(0.5f, 0.58f), new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(130f, 130f));
+            var retGlow = UiTokens.MakeRect("RetGlow", retBtn, new Vector2(0.5f, 0.60f), new Vector2(0.5f, 0.60f), Vector2.zero, new Vector2(126f, 126f));
             UiTokens.AddImage(retGlow, ArtLib.CircleSoft, new Color(1f, 0.78f, 0.28f, 0.48f), false, Image.Type.Simple);
-            var retSock = UiTokens.MakeRect("RetSocket", retBtn, new Vector2(0.5f, 0.58f), new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(104f, 104f));
+            var retSock = UiTokens.MakeRect("RetSocket", retBtn, new Vector2(0.5f, 0.60f), new Vector2(0.5f, 0.60f), Vector2.zero, new Vector2(98f, 98f));
             UiTokens.AddImage(retSock, UiTokens.UiSprite("ui_skill_socket"), Color.white, false, Image.Type.Simple);
-            UiTokens.AddIcon(retSock, "Swd", UiTokens.UiSprite("ic_power_swords"), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(68f, 68f));
+            UiTokens.AddIcon(retSock, "Swd", UiTokens.UiSprite("ic_power_swords"), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(64f, 64f));
             UiTokens.AddText(
-                UiTokens.MakeRect("Label", retBtn, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(170f, 36f)),
-                "返回战斗", 27, ArtLib.Hex("FFE67C"), TextAnchor.MiddleCenter, true, true);
+                UiTokens.MakeRect("Label", retBtn, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(174f, 40f)),
+                "返回战斗", 28, ArtLib.Hex("FFE67C"), TextAnchor.MiddleCenter, true, true);
             retBtn.gameObject.AddComponent<UiPressScale>();
             retBtn.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
@@ -804,13 +799,13 @@ namespace ShadowForge
             var glowRt = UiTokens.MakeRect("Glow", rt, new Vector2(0.5f, 0.60f), new Vector2(0.5f, 0.60f), Vector2.zero, new Vector2(width * 0.90f, width * 0.90f));
             outGlow = UiTokens.AddImage(glowRt, ArtLib.CircleSoft, new Color(1f, 0.72f, 0.22f, 0f), false, Image.Type.Simple);
 
-            outCrest = UiTokens.AddIcon(rt, "Crest", UiTokens.UiSprite(iconKey), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(iconSize, iconSize));
+            outCrest = UiTokens.AddIcon(rt, "Crest", UiTokens.UiSprite(iconKey), new Vector2(0.5f, 1f), new Vector2(0f, -5f), new Vector2(iconSize - 2f, iconSize - 2f));
             outLabel = UiTokens.AddText(
-                UiTokens.MakeRect("Lbl", rt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(width - 4f, 30f)),
-                label, 23, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
+                UiTokens.MakeRect("Lbl", rt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(width - 4f, 34f)),
+                label, 26, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
             outDot = UiTokens.MakeRedDot(rt, new Vector2(-4f, -4f), 22f);
             // 解锁条件标稳居上半图标区，绝不压盖底部名称！
-            outLock = BuildLockPill(rt, lockTag, new Vector2(0f, 14f));
+            outLock = BuildLockPill(rt, lockTag, new Vector2(0f, 16f));
 
             rt.gameObject.AddComponent<UiPressScale>();
             rt.gameObject.AddComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
@@ -818,9 +813,9 @@ namespace ShadowForge
 
         static GameObject BuildLockPill(RectTransform parent, string hintText, Vector2 offset)
         {
-            var pill = UiTokens.MakeRect("LockPill", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), offset, new Vector2(100f, 36f));
+            var pill = UiTokens.MakeRect("LockPill", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), offset, new Vector2(110f, 40f));
             UiTokens.AddImage(pill, UiTokens.UiSprite("ui_bar_frame"), new Color(0.10f, 0.08f, 0.06f, 0.94f));
-            UiTokens.AddText(pill, hintText, 22, ArtLib.Hex("E8D5B0"), TextAnchor.MiddleCenter, true, true);
+            UiTokens.AddText(pill, hintText, 26, ArtLib.Hex("E8D5B0"), TextAnchor.MiddleCenter, true, true);
             pill.gameObject.SetActive(false);
             return pill.gameObject;
         }
@@ -868,46 +863,46 @@ namespace ShadowForge
             UiTokens.AddText(_ftueArrowRt, "▼", 26, goldEdge, TextAnchor.MiddleCenter, true, true);
             _ftueArrowRt.gameObject.SetActive(false);
 
-            _ftuePillRt = UiTokens.MakeRect("TipPill", _ftueGuideRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 856f), new Vector2(580f, 54f));
+            _ftuePillRt = UiTokens.MakeRect("TipPill", _ftueGuideRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 856f), new Vector2(650f, 58f));
             _ftuePillRt.pivot = new Vector2(0.5f, 0f);
             UiTokens.AddImage(_ftuePillRt, UiTokens.UiSprite("ui_wood_header"), new Color(0.18f, 0.12f, 0.08f, 0.96f));
-            _ftueGuideTxt = UiTokens.AddText(_ftuePillRt, "点击魂晶原地爆神装！", 22, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+            _ftueGuideTxt = UiTokens.AddText(_ftuePillRt, "点击魂晶原地爆神装！", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
             _ftueGuideRoot.gameObject.SetActive(false);
 
-            // 2. 新功能解锁 · 能力展示卡（清晰交代“能干什么 + 有什么收益 + 一键前往体验”，7.5s 无操作自动收起不阻断挂机！）
-            _unlockBannerRt = UiTokens.MakeRect("FeatureUnlockBanner", root, new Vector2(0.5f, 0.58f), new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(920f, 446f));
+            // 2. 新功能解锁 · 能力展示卡（清晰交代“能干什么 + 有什么收益 + 一键前往体验”，自动收起不阻断挂机！）
+            _unlockBannerRt = UiTokens.MakeRect("FeatureUnlockBanner", root, new Vector2(0.5f, 0.58f), new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(960f, 470f));
             _unlockBannerCg = _unlockBannerRt.gameObject.AddComponent<CanvasGroup>();
             _unlockBannerCg.blocksRaycasts = true;
             _unlockBannerCg.interactable = true;
 
-            _unlockRaysRt = UiTokens.MakeRect("Rays", _unlockBannerRt, new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), Vector2.zero, new Vector2(520f, 520f));
+            _unlockRaysRt = UiTokens.MakeRect("Rays", _unlockBannerRt, new Vector2(0.5f, 0.55f), new Vector2(0.5f, 0.55f), Vector2.zero, new Vector2(540f, 540f));
             UiTokens.AddImage(_unlockRaysRt, UiTokens.UiSprite("ui_rayburst"), new Color(1f, 0.86f, 0.36f, 0.46f), false, Image.Type.Simple);
 
-            var card = UiTokens.MakeRect("Card", _unlockBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(852f, 386f));
+            var card = UiTokens.MakeRect("Card", _unlockBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(944f, 436f));
             UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_panel"), Color.white, true);
 
-            var hdr = UiTokens.MakeRect("UnlockHdr", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -6f), new Vector2(-16f, 74f));
+            var hdr = UiTokens.MakeRect("UnlockHdr", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -6f), new Vector2(-16f, 84f));
             hdr.pivot = new Vector2(0.5f, 1f);
             UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_wood_header"), Color.white);
-            _txtUnlockTitle = UiTokens.AddText(hdr, "★ 解锁新功能 · 世界之树 ★", 31, ArtLib.Hex("FFE98A"), TextAnchor.MiddleCenter, true, true);
+            _txtUnlockTitle = UiTokens.AddText(hdr, "★ 解锁新功能 · 世界之树 ★", 38, ArtLib.Hex("FFE98A"), TextAnchor.MiddleCenter, true, true);
 
-            var icBox = UiTokens.MakeRect("IconBox", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -104f), new Vector2(118f, 118f));
+            var icBox = UiTokens.MakeRect("IconBox", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(36f, -112f), new Vector2(124f, 124f));
             icBox.pivot = new Vector2(0f, 1f);
             UiTokens.AddImage(icBox, UiTokens.UiSprite("ui_slot_equipped"), ArtLib.Hex("F2C864"));
-            _unlockIcon = UiTokens.AddIcon(icBox, "FeatIc", UiTokens.UiSprite("badge_worldtree"), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(92f, 92f));
+            _unlockIcon = UiTokens.AddIcon(icBox, "FeatIc", UiTokens.UiSprite("badge_worldtree"), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(96f, 96f));
 
-            var b1Rt = UiTokens.MakeRect("Bullet1", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(174f, -96f), new Vector2(-204f, 72f));
+            var b1Rt = UiTokens.MakeRect("Bullet1", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(180f, -104f), new Vector2(-210f, 78f));
             b1Rt.pivot = new Vector2(0f, 1f);
-            _txtUnlockDesc = UiTokens.AddText(b1Rt, "· 升级世界之树，永久提升紫/橙/红/太古掉率", 23, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+            _txtUnlockDesc = UiTokens.AddText(b1Rt, "· 升级世界之树，永久提升高阶神装掉率", 28, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
             _txtUnlockDesc.lineSpacing = 1.18f;
 
-            var b2Rt = UiTokens.MakeRect("Bullet2", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(174f, -174f), new Vector2(-204f, 72f));
+            var b2Rt = UiTokens.MakeRect("Bullet2", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(180f, -190f), new Vector2(-210f, 78f));
             b2Rt.pivot = new Vector2(0f, 1f);
-            _txtUnlockBullet2 = UiTokens.AddText(b2Rt, "· 升阶冷却可用加速符或免费视频大幅缩短", 22, ArtLib.Hex("5B432C"), TextAnchor.MiddleLeft, false, false);
+            _txtUnlockBullet2 = UiTokens.AddText(b2Rt, "· 升阶冷却可用加速符或免费视频缩短", 26, ArtLib.Hex("5B432C"), TextAnchor.MiddleLeft, false, false);
             _txtUnlockBullet2.lineSpacing = 1.18f;
 
-            UiTokens.MakeComicButton(card, "DismissUnlockBtn", new Vector2(0.5f, 0f), new Vector2(-178f, 30f), new Vector2(280f, 76f),
-                "稍 后 再 看", UiBtnStyle.Stone, 24, () =>
+            UiTokens.MakeComicButton(card, "DismissUnlockBtn", new Vector2(0.5f, 0f), new Vector2(-196f, 28f), new Vector2(336f, 88f),
+                "稍 后 再 看", UiBtnStyle.Stone, 32, () =>
                 {
                     ProceduralSfx.I?.Play("click", 0.45f);
                     _unlockBannerTimer = 0f;
@@ -915,8 +910,8 @@ namespace ShadowForge
                     RefreshLootModal();
                 });
 
-            UiTokens.MakeComicButton(card, "GoUnlockBtn", new Vector2(0.5f, 0f), new Vector2(178f, 30f), new Vector2(310f, 76f),
-                "前 往 体 验", UiBtnStyle.Gold, 26, () =>
+            UiTokens.MakeComicButton(card, "GoUnlockBtn", new Vector2(0.5f, 0f), new Vector2(196f, 28f), new Vector2(356f, 88f),
+                "前 往 体 验", UiBtnStyle.Gold, 34, () =>
                 {
                     ProceduralSfx.I?.Play("levelup", 0.65f);
                     var target = _unlockTargetDrawer;

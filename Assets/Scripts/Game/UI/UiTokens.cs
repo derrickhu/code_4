@@ -42,17 +42,21 @@ namespace ShadowForge.UI
     }
 
     /// <summary>
-    /// 集中式商业 UI Design Token 与组件工厂（100% 对标《无尽宝藏》1_20mb.mp4 顶级上线质感 × 东方水墨武侠灵魂）：
-    /// - 全面替换平庸圆角纯色块为手绘宣纸羊皮卷、古木标题牌、雕刻石砖分隔条、切痕粗墨漫画按钮、真实滑动开关；
-    /// - 全工程最小字号 ≥ 18px，8 向粗墨描边 + 微投影保证在任何水墨明暗背景下锐利清晰。
+    /// 集中式商业 UI Design Token 与组件工厂（对标《无尽宝藏》《英雄没有闪》v2.0 竖屏大字视觉尺度 × 东方水墨武侠灵魂）：
+    /// - 全面使用手绘宣纸羊皮卷、古木标题牌、雕刻石砖分隔条、切痕粗墨漫画按钮、真实滑动开关；
+    /// - 竖屏 1080×1920 黄金 5 级字阶：T0(42–48px 标题) / T1(34–40px 主钮) / T2(28–32px 次钮/卡标) / T3(27–30px 正文) / T4(26px 全游硬底线)。
     /// </summary>
     public static class UiTokens
     {
-        public const int FontMin = 18;
-        public const int FontBody = 21;
-        public const int FontButton = 24;
-        public const int FontTitle = 28;
-        public const int FontHero = 34;
+        public const int FontLegalMin = 20;   // 仅限启动页版权/适龄/版本号合规字
+        public const int FontMin = 26;        // T4 全游正片 HUD 与局外界面绝对字号硬底线（≥9.4pt 真机零费力）
+        public const int FontCaption = 26;    // T4 词条 / 锁标 / 徽章辅助字
+        public const int FontBody = 28;       // T3 核心正文 / 属性名值 / 选项行 / 任务文本
+        public const int FontSubBtn = 30;     // T2 次级按钮 / 页签 / 卡片标题 / 分组标题
+        public const int FontButton = 34;     // T1 标准行动按钮（92–104px 高，2–4 字纯动作词）
+        public const int FontCta = 38;        // T1 焦点核心大钮（替换 / 分解 / 立即提升 / 全部开启）
+        public const int FontTitle = 44;      // T0 居中弹窗木匾主标题
+        public const int FontHero = 48;       // T0 特大焦点数字 / 战力 / 结算大标题
 
         public const float DrawerHeight = 646f; // 覆盖下半屏装备与任务带，严守上半屏 55%+ 战斗实时视野！
         public const float NavBarHeight = 148f;
@@ -184,7 +188,7 @@ namespace ShadowForge.UI
             var t = targetRt.gameObject.AddComponent<Text>();
             t.font = useNumberFont ? ArtLib.FontNumber : (heavy ? ArtLib.FontHeavy : ArtLib.FontBold);
             t.text = content;
-            t.fontSize = Mathf.Max(FontMin, fontSize);
+            t.fontSize = Mathf.Max(FontLegalMin, fontSize);
             t.color = col;
             t.alignment = align;
             t.raycastTarget = false;
@@ -192,7 +196,7 @@ namespace ShadowForge.UI
             t.verticalOverflow = VerticalWrapMode.Overflow;
             if (outline)
             {
-                float d = fontSize >= 34 ? 2.15f : (fontSize >= 24 ? 1.45f : 1.15f);
+                float d = fontSize >= 38 ? 2.45f : (fontSize >= 30 ? 1.85f : 1.45f);
                 AddCrispOutline(targetRt.gameObject, new Color(0.10f, 0.06f, 0.04f, 0.94f), d, true);
             }
             return t;
@@ -218,11 +222,11 @@ namespace ShadowForge.UI
             var img = AddImage(rt, UiSprite(spKey), interactable ? Color.white : new Color(0.76f, 0.72f, 0.66f, 0.96f), true);
             img.type = Image.Type.Sliced;
 
-            var lblRt = MakeStretch("Label", rt, 12f, 6f, 12f, 8f);
+            var lblRt = MakeStretch("Label", rt, 10f, 4f, 10f, 6f);
             var txt = AddText(lblRt, label, fontSize, interactable ? txtCol : new Color(0.90f, 0.86f, 0.78f, 0.92f),
                 TextAnchor.MiddleCenter, outline, true);
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
-            txt.lineSpacing = 1.12f;
+            txt.lineSpacing = 1.10f;
 
             var btn = rt.gameObject.AddComponent<Button>();
             btn.interactable = interactable;
@@ -282,7 +286,7 @@ namespace ShadowForge.UI
 
         /// <summary>商业级彩色亮芯描边徽章胶囊（外层 ui_bar_frame 保持纯白焦墨边 + 内层满亮染色 ui_bar_fill，绝不发黑变脏！）。</summary>
         public static RectTransform MakeColoredPill(RectTransform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size,
-            Color fillColor, string label, int fontSize = 18)
+            Color fillColor, string label, int fontSize = FontCaption)
         {
             var rt = MakeRect(name, parent, anchor, anchor, pos, size);
             AddImage(rt, UiSprite("ui_bar_frame"), Color.white);

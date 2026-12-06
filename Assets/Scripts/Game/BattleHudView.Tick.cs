@@ -257,7 +257,8 @@ namespace ShadowForge
                 if (_slotPulseTimers[i] <= 0f) continue;
                 _slotPulseTimers[i] = Mathf.Max(0f, _slotPulseTimers[i] - dt);
                 float u = 1f - _slotPulseTimers[i] / 0.34f;
-                float sc = 1f + Mathf.Sin(u * Mathf.PI) * 0.10f;
+                float amp = i == (int)EquipSlot.Charm ? 0.06f : 0.08f;
+                float sc = 1f + Mathf.Sin(u * Mathf.PI) * amp;
                 if (_slotRts[i] != null)
                     _slotRts[i].localScale = _slotPulseTimers[i] <= 0f ? Vector3.one : Vector3.one * sc;
             }
@@ -281,8 +282,11 @@ namespace ShadowForge
                     || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf));
 
                 float topBarY = -Mathf.Max(84f, PortraitViewport.TopSafeDesignPx + 12f);
+                var dk = _router != null ? _router.CurrentDrawer : DrawerKind.None;
+                bool isCenterModal = dk == DrawerKind.Furnace || dk == DrawerKind.WorldTree
+                    || dk == DrawerKind.AutoSettings || dk == DrawerKind.Realm || dk == DrawerKind.BossPreview;
                 float targetY = inDrawer
-                    ? (topBarY - 276f)
+                    ? (isCenterModal ? (topBarY - 102f) : (topBarY - 122f))
                     : (hasTopBar ? (_powerBannerBaseY - 94f) : _powerBannerBaseY);
 
                 // 丝滑里程表滚字（EaseOutCubic 0.42s 滚到最新总战力）
