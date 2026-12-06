@@ -3,6 +3,7 @@
     "rootNamespace": "ShadowForge.Tests",
     "references": [
         "ShadowForge.Sim",
+        "Gp.PublishSdk",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

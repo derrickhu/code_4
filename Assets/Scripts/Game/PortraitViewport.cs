@@ -1,7 +1,14 @@
+#if (UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || TUANJIE_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN) && !UNITY_EDITOR
+#define MOHUO_WX_VP
+#endif
+using System;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+#if MOHUO_WX_VP
+using WeChatWASM;
+#endif
 
 namespace ShadowForge
 {
@@ -21,6 +28,24 @@ namespace ShadowForge
         public static RectTransform PhoneRoot { get; private set; }
         public static RectTransform FloatLayer { get; private set; }
         public static Vector3 CamBasePos { get; private set; }
+        /// <summary>全面屏顶部安全区（含刘海与微信右上胶囊底边，已换算为 1080 设计坐标 px；标准 9:16 下为 0）。</summary>
+        public static float TopSafeDesignPx { get; private set; }
+        /// <summary>全面屏底部安全区（iPhone Home Indicator 横条，已换算为 1080 设计坐标 px；标准 9:16 下为 0）。</summary>
+        public static float BottomSafeDesignPx { get; private set; }
+        public static event Action SafeAreaChanged;
+
+        static float _simTopScreenPx;
+        static float _simBottomScreenPx;
+        static float _lastTopSafeDesign = -1f;
+        static float _lastBottomSafeDesign = -1f;
+
+        /// <summary>供自动化双分辨率胶囊体检或开发预览注入模拟的顶部胶囊底边与底部 Home 条物理像素。</summary>
+        public static void SetSimulatedSafeInsets(float topScreenPx, float bottomScreenPx)
+        {
+            _simTopScreenPx = Mathf.Max(0f, topScreenPx);
+            _simBottomScreenPx = Mathf.Max(0f, bottomScreenPx);
+            ApplyFit(true);
+        }
 
         static RectTransform _canvasRt;
         static CanvasScaler _scaler;
@@ -54,7 +79,7 @@ namespace ShadowForge
             _designCamY = camCenterY;
 
             // 静音空场景默认相机
-            foreach (var c in Object.FindObjectsOfType<Camera>())
+            foreach (var c in UnityEngine.Object.FindObjectsOfType<Camera>())
                 c.gameObject.SetActive(false);
 
             // 1. 底层全屏清屏相机（宽屏编辑器左右留深炭桌面边，防止花屏/残影）
@@ -80,7 +105,7 @@ namespace ShadowForge
             camGo.AddComponent<AudioListener>();
 
             // 3. EventSystem
-            if (Object.FindObjectOfType<EventSystem>() == null)
+            if (UnityEngine.Object.FindObjectOfType<EventSystem>() == null)
             {
                 var esGo = new GameObject("EventSystem");
                 esGo.transform.SetParent(host, false);
@@ -187,22 +212,54 @@ namespace ShadowForge
                 PhoneRoot.anchoredPosition = Vector2.zero;
                 float scale = Mathf.Min(canvasSize.x / DesignW, canvasSize.y / DesignH);
                 PhoneRoot.localScale = new Vector3(scale, scale, 1f);
+                UpdateSafeInsets(0f, 0f);
             }
             else
             {
-                // 真机超长屏：宽度锁 1080，高度拉伸铺满安全区，自动避让刘海与底部横条
-                float l = Mathf.Clamp(sa.x * canvasSize.x / Mathf.Max(1f, Screen.width), 0f, canvasSize.x * 0.15f);
-                float b = Mathf.Clamp(sa.y * canvasSize.y / Mathf.Max(1f, Screen.height), 0f, canvasSize.y * 0.10f);
-                float r = Mathf.Clamp((Screen.width - sa.xMax) * canvasSize.x / Mathf.Max(1f, Screen.width), 0f, canvasSize.x * 0.15f);
-                float t = Mathf.Clamp((Screen.height - sa.yMax) * canvasSize.y / Mathf.Max(1f, Screen.height), 0f, canvasSize.y * 0.12f);
-
+                // 真机全面屏（19.5:9 / 20:9 / 21:9）：PhoneRoot 全出血通顶通底（0 黑边空带），
+                // 仅通过 TopSafeDesignPx / BottomSafeDesignPx 下移交互 HUD 与上提底栏按钮，背景无缝漫延至刘海/胶囊/Home条背后！
                 PhoneRoot.anchorMin = Vector2.zero;
                 PhoneRoot.anchorMax = Vector2.one;
                 PhoneRoot.pivot = new Vector2(0.5f, 0.5f);
                 PhoneRoot.localScale = Vector3.one;
                 PhoneRoot.anchoredPosition = Vector2.zero;
-                PhoneRoot.offsetMin = new Vector2(l, b);
-                PhoneRoot.offsetMax = new Vector2(-r, -t);
+                PhoneRoot.offsetMin = Vector2.zero;
+                PhoneRoot.offsetMax = Vector2.zero;
+
+                float physH = Mathf.Max(1f, Screen.height);
+                float topPhys = Mathf.Max(Screen.height - sa.yMax, _simTopScreenPx);
+                float botPhys = Mathf.Max(sa.y, _simBottomScreenPx);
+#if MOHUO_WX_VP
+                try
+                {
+                    var win = WX.GetWindowInfo();
+                    var menu = WX.GetMenuButtonBoundingClientRect();
+                    if (win != null && win.windowHeight > 1)
+                    {
+                        float wxScale = physH / (float)win.windowHeight;
+                        if (menu != null && menu.bottom > 0)
+                            topPhys = Mathf.Max(topPhys, (float)(menu.bottom + 4.0) * wxScale);
+                        if (win.safeArea != null && win.safeArea.bottom > 0)
+                            botPhys = Mathf.Max(botPhys, Mathf.Max(0f, (float)(win.windowHeight - win.safeArea.bottom)) * wxScale);
+                    }
+                }
+                catch { }
+#endif
+                float topDesign = Mathf.Clamp(topPhys * canvasSize.y / physH, 0f, canvasSize.y * 0.14f);
+                float botDesign = Mathf.Clamp(botPhys * canvasSize.y / physH, 0f, canvasSize.y * 0.08f);
+                UpdateSafeInsets(topDesign, botDesign);
+            }
+        }
+
+        static void UpdateSafeInsets(float topDesign, float botDesign)
+        {
+            TopSafeDesignPx = topDesign;
+            BottomSafeDesignPx = botDesign;
+            if (!Mathf.Approximately(_lastTopSafeDesign, topDesign) || !Mathf.Approximately(_lastBottomSafeDesign, botDesign))
+            {
+                _lastTopSafeDesign = topDesign;
+                _lastBottomSafeDesign = botDesign;
+                SafeAreaChanged?.Invoke();
             }
         }
     }

@@ -11,7 +11,26 @@ namespace ShadowForge.EditorTools
     /// </summary>
     public sealed class ArtImporter : AssetPostprocessor
     {
-        public override uint GetVersion() => 13;
+        public override uint GetVersion() => 16;
+
+        void OnPreprocessAudio()
+        {
+            if (!assetPath.Contains("/Resources/Sfx/")) return;
+            var ai = (AudioImporter)assetImporter;
+            string f = System.IO.Path.GetFileNameWithoutExtension(assetPath).ToLowerInvariant();
+            bool isBgm = f.StartsWith("bgm_");
+            bool isCrispUi = f == "click" || f.StartsWith("loot") || f == "soul_summon" || f == "unlock";
+
+            ai.forceToMono = !isBgm;
+            ai.loadInBackground = isBgm;
+            var s = ai.defaultSampleSettings;
+            s.loadType = isBgm ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+            s.compressionFormat = AudioCompressionFormat.Vorbis;
+            s.quality = isBgm ? 0.38f : 0.72f;
+            s.sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate;
+            s.sampleRateOverride = isBgm ? 32000u : (isCrispUi ? 44100u : 22050u);
+            ai.defaultSampleSettings = s;
+        }
 
         void OnPreprocessTexture()
         {
@@ -56,7 +75,7 @@ namespace ShadowForge.EditorTools
         {
             string f = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
             if (f.StartsWith("wp_")) return new Vector2(0.50f, 0.165f);     // 缠绳剑柄正中握持点（贴紧护手下方！）
-            if (f == "hero_head") return new Vector2(0.687f, 0.12f);        // 精确脖颈中心（抵消高马尾向左偏移，头绝不前探！）
+            if (f == "hero_head" || f == "hero_head_helm_base") return new Vector2(0.687f, 0.12f);        // 精确脖颈中心（抵消高马尾向左偏移，头绝不前探！）
             if (f.StartsWith("helm_")) return new Vector2(0.50f, 0.30f);
             if (f.StartsWith("chest_") || f == "hero_body" || f == "hero_shorts" || f == "hero_pelvis_waist")
                 return new Vector2(0.50f, 0.50f);
@@ -92,6 +111,12 @@ namespace ShadowForge.EditorTools
             if (f.StartsWith("ui_btn_")) return new Vector4(54f, 28f, 54f, 28f);
             if (f == "ui_slot_empty" || f == "ui_slot_equipped" || f == "ui_slot_frame") return new Vector4(22f, 22f, 22f, 22f);
             if (f == "ui_bar_frame") return new Vector4(18f, 12f, 18f, 12f);
+            if (f == "ui_bar_fill") return new Vector4(12f, 8f, 12f, 8f);
+            if (f == "ui_power_streak") return new Vector4(48f, 12f, 48f, 12f);
+            if (f == "ui_skill_belt_bg") return new Vector4(24f, 20f, 24f, 20f);
+            if (f == "ui_parchment_gear_bg") return new Vector4(24f, 20f, 24f, 20f);
+            if (f == "ui_quest_strip_bg") return new Vector4(24f, 18f, 24f, 18f);
+            if (f == "ui_dock_bg") return new Vector4(24f, 20f, 24f, 20f);
             if (f == "ui_quest_ribbon" || f == "ui_quest_ribbon_ready") return new Vector4(24f, 18f, 24f, 18f);
             if (f == "ui_res_ribbon") return new Vector4(28f, 12f, 38f, 12f);
             if (f == "ui_toggle_track") return new Vector4(28f, 12f, 28f, 12f);

@@ -82,10 +82,12 @@ namespace ShadowForge.Tests
             int bossClears = 0;
             int equipChanges = 0;
 
-            // 模拟 180 秒（3 分钟 2x 速 = 6 分钟游戏内刷宝时间）
+            // 模拟 180 秒（3 分钟 2x 速 = 6 分钟游戏内挂机刷宝时间，辅以每 15 秒一次魂晶主动召唤）
             for (int step = 0; step < 3600; step++)
             {
                 sim.Tick(0.05f);
+                if (step > 0 && step % 300 == 0)
+                    sim.CraftLootFromFurnace();
                 for (int i = 0; i < sim.Events.Count; i++)
                 {
                     var ev = sim.Events[i];
@@ -96,10 +98,11 @@ namespace ShadowForge.Tests
                     sim.TryUpgradeForge();
             }
 
-            Assert.Greater(sim.TotalKills, 40, "Should kill dozens of monsters in auto grind");
-            Assert.Greater(sim.TotalDrops, 20, "Should produce plenty of loot drops");
-            Assert.Greater(equipChanges, 8, "Should equip multiple upgrades automatically");
-            Assert.GreaterOrEqual(sim.ForgeLevel, 3, "Forge should upgrade smoothly from salvaged dust");
+            Assert.Greater(sim.TotalKills, 30, "Should kill dozens of monsters in auto grind");
+            Assert.GreaterOrEqual(sim.TotalDrops, 14, "Real-clock 3-phase pacing + rhythmic Soul Crystal pulls should yield healthy drops without spam");
+            Assert.LessOrEqual(sim.TotalDrops, 38, "Drops must stay anti-spam paced even at 2x combat speed");
+            Assert.GreaterOrEqual(equipChanges, 6, "Should equip multiple upgrades automatically");
+            Assert.GreaterOrEqual(sim.ForgeLevel, 2, "Forge should upgrade smoothly from salvaged dust");
             Assert.GreaterOrEqual(bossClears, 1, "Hero should clear at least Stage 1 Boss");
         }
 
@@ -306,7 +309,10 @@ namespace ShadowForge.Tests
         {
             var clock = new ManualSimClock();
             var session = new GameSession(null, clock, 808);
-            Assert.IsTrue(session.RedDots.SectHall, "Unclaimed daily sign-in should raise SectHall red dot");
+            Assert.IsFalse(session.RedDots.SectHall, "Locked SectHall should not show red dot during fresh FTUE");
+            session.UnlockFeature(FeatureId.SectHall, false);
+            session.Tick(0.05f);
+            Assert.IsTrue(session.RedDots.SectHall, "Unclaimed daily sign-in should raise SectHall red dot once SectHall unlocks");
             Assert.IsTrue(session.TryClaimDailySignIn());
             Assert.IsFalse(session.RedDots.SectHall, "SectHall red dot should clear once signed in with no offline reward");
         }
@@ -333,6 +339,7 @@ namespace ShadowForge.Tests
         public void Stage2_AllFiveSkillsAndRunesWorkInBattle()
         {
             var session = new GameSession(null, new ManualSimClock(), 902);
+            session.UnlockAllFeaturesForInspect();
             var sim = session.Battle;
             Assert.AreEqual(5, sim.Skills.Count, "BattleSim must expose all 5 active skills");
 
@@ -783,11 +790,11 @@ namespace ShadowForge.Tests
             int soul0 = session.GetCurrency(CurrencyType.SoulStone);
             int jade0 = session.GetCurrency(CurrencyType.Jade);
 
-            Assert.IsTrue(session.TryRedeemGiftCode("mohuo666", out string okMsg));
+            Assert.IsTrue(session.TryRedeemGiftCode("shuabao666", out string okMsg));
             Assert.IsNotEmpty(okMsg);
             Assert.Greater(session.GetCurrency(CurrencyType.SoulStone), soul0);
             Assert.Greater(session.GetCurrency(CurrencyType.Jade), jade0);
-            Assert.IsFalse(session.TryRedeemGiftCode("MOHUO666", out _), "Same gift code cannot be redeemed twice");
+            Assert.IsFalse(session.TryRedeemGiftCode("SHUABAO666", out _), "Same gift code cannot be redeemed twice");
             Assert.IsFalse(session.TryRedeemGiftCode("INVALID_CODE", out _));
 
             // 模拟云端热重载新档

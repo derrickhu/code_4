@@ -3,7 +3,7 @@ using System;
 namespace ShadowForge.Sim
 {
     /// <summary>
-    /// 《墨火问剑》统一数值真源表（对齐《无尽宝藏》×《英雄没有闪》商业 14 日长线刷宝模型）：
+    /// 《刷宝大侠》统一数值真源表（对齐《无尽宝藏》×《英雄没有闪》商业 14 日长线刷宝模型）：
     /// 1. 完整 20 级八卦炼魂炉爆率曲线（每行严格和为 100%）+ 防非酋保底；
     /// 2. 指数级关卡/妖王缩放曲线（1.30^n / 1.34^n）+ 双曲线防御减伤公式（防线性减防崩溃）；
     /// 3. 唯一 HeroPower 战力评估入口（BattleSim 与 StatAggregator 共用，0 口径漂移）。
@@ -39,7 +39,7 @@ namespace ShadowForge.Sim
 
         public static readonly float[] RarityStatMult =
         {
-            1.00f, 1.30f, 1.72f, 2.32f, 3.20f, 4.45f, 6.20f
+            1.00f, 1.28f, 1.65f, 2.15f, 2.82f, 3.72f, 4.95f
         };
 
         public static readonly int[] SalvageDustByRarity =
@@ -58,17 +58,114 @@ namespace ShadowForge.Sim
         public const float MaxDefReduction = 0.72f;
         public const float DefCurveK = 160f;
 
-        /// <summary>小怪指数缩放：1.30^(stage-1)，平滑匹配玩家装备+境界+炉阶成长。</summary>
-        public static float StageMobScale(int stage) => (float)Math.Pow(1.30, Math.Max(0, stage - 1));
+        /// <summary>小怪血量平行指数缩放（开局 1~2 关更轻快爽砍迅速凑齐首套神装，中期策略破壁，后期硬核爬坡）。</summary>
+        public static float StageMobScale(int stage)
+        {
+            int n = Math.Max(0, stage - 1);
+            int p1 = Math.Min(n, 5);
+            int p2 = Math.Min(Math.Max(0, n - 5), 10);
+            int p3 = Math.Max(0, n - 15);
+            float earlyHook = stage <= 1 ? 0.86f : (stage == 2 ? 0.92f : 1.0f);
+            return (float)(earlyHook * Math.Pow(1.62, p1) * Math.Pow(1.82, p2) * Math.Pow(1.75, p3));
+        }
 
-        /// <summary>妖王指数缩放：1.34^(stage-1)，保证 20 管血 Boss 战稳定在 12s~32s 爽快心跳窗口。</summary>
-        public static float StageBossScale(int stage) => (float)Math.Pow(1.34, Math.Max(0, stage - 1));
+        /// <summary>妖王血量分段递增缩放（前期 1~6 关顺滑建构、中期 7~16 关需投资武学/强化/流派破壁、后期 17+ 关长线硬核爬坡）。</summary>
+        public static float StageBossScale(int stage)
+        {
+            int n = Math.Max(0, stage - 1);
+            int p1 = Math.Min(n, 5);
+            int p2 = Math.Min(Math.Max(0, n - 5), 10);
+            int p3 = Math.Max(0, n - 15);
+            return (float)(Math.Pow(1.74, p1) * Math.Pow(1.82, p2) * Math.Pow(1.75, p3));
+        }
 
-        /// <summary>双曲线防御减伤：DR = def / (def + 160 * stageScale)，平滑递减永不崩坏。</summary>
+        /// <summary>怪物/妖王攻击力递增缩放（保证前中后期妖王重击始终具备 5%~14% 血条心跳压迫感）。</summary>
+        public static float StageEnemyAtkScale(int stage)
+        {
+            int n = Math.Max(0, stage - 1);
+            int p1 = Math.Min(n, 5);
+            int p2 = Math.Min(Math.Max(0, n - 5), 10);
+            int p3 = Math.Max(0, n - 15);
+            return (float)(Math.Pow(1.52, p1) * Math.Pow(1.56, p2) * Math.Pow(1.48, p3));
+        }
+
+        /// <summary>关卡首领真实推荐战力（与实际递增难度 1:1 诚实对齐）。</summary>
+        public static int GetBossRecommendedPower(int stage)
+        {
+            int n = Math.Max(0, stage - 1);
+            int p1 = Math.Min(n, 5);
+            int p2 = Math.Min(Math.Max(0, n - 5), 10);
+            int p3 = Math.Max(0, n - 15);
+            return (int)Math.Round(5600.0 * Math.Pow(1.54, p1) * Math.Pow(1.58, p2) * Math.Pow(1.50, p3));
+        }
+
+        /// <summary>
+        /// 业界三阶段装备决策节奏真源表（开局爽快首套钩子 → 前中期渐进放缓 → 后期长线策略）：
+        /// - Phase 1A 开局首套钩子（第 1~2 关且已穿槽位 &lt; 6）：快速出装（10.5s 冷却 / 30% 掉率 / 3.2s 间隔），1 分钟内集齐首套可视神装；
+        /// - Phase 1B 钩子衔接（第 1~2 关且已穿 ≥ 6 槽）：平顺放缓至 20s 冷却，把注意力交给世界之树与强化等新功能体验；
+        /// - Phase 2 中期（第 3~8 关）：28~42s 真实冷却 + 10% 微涨过滤；
+        /// - Phase 3 后期（第 9 关+）：50~68s 真实冷却 + 15% 阈值，仅大提升/升品/史诗套装/妖王必掉才需抉择。
+        /// </summary>
+        public static void GetLootPacingParams(
+            int stageIndex, int equippedSlots,
+            out float mobDropCooldownSec, out float mobDropChance,
+            out float eliteDropCooldownSec, out float eliteDropChance,
+            out float modalGapSec, out float passiveUpgradeThreshold)
+        {
+            int st = Math.Max(1, stageIndex);
+            if (st <= 2 && equippedSlots < 6)
+            {
+                mobDropCooldownSec = 10.5f;
+                mobDropChance = 0.30f;
+                eliteDropCooldownSec = 8.5f;
+                eliteDropChance = 0.72f;
+                modalGapSec = 3.2f;
+                passiveUpgradeThreshold = 0.04f;
+            }
+            else if (st <= 2)
+            {
+                mobDropCooldownSec = 20.0f;
+                mobDropChance = 0.20f;
+                eliteDropCooldownSec = 16.0f;
+                eliteDropChance = 0.56f;
+                modalGapSec = 5.5f;
+                passiveUpgradeThreshold = 0.07f;
+            }
+            else if (st <= 8)
+            {
+                float t = Math.Clamp((st - 2) / 6f, 0f, 1f);
+                mobDropCooldownSec = 28.0f + 14.0f * t;
+                mobDropChance = 0.13f - 0.04f * t;
+                eliteDropCooldownSec = 22.0f + 10.0f * t;
+                eliteDropChance = 0.45f - 0.09f * t;
+                modalGapSec = 8.0f + 3.0f * t;
+                passiveUpgradeThreshold = 0.10f;
+            }
+            else
+            {
+                float t = Math.Clamp((st - 8) / 10f, 0f, 1f);
+                mobDropCooldownSec = 50.0f + 18.0f * t;
+                mobDropChance = 0.07f - 0.02f * t;
+                eliteDropCooldownSec = 36.0f + 14.0f * t;
+                eliteDropChance = 0.34f - 0.10f * t;
+                modalGapSec = 12.5f + 4.0f * t;
+                passiveUpgradeThreshold = 0.15f;
+            }
+        }
+
+        /// <summary>关底首领首通奖励唯一真源（供预览弹窗、实战结算与胜利横幅三端共用）。</summary>
+        public static void GetStageClearRewards(int clearedStage, out int soulReward, out int jadeReward)
+        {
+            int st = Math.Max(1, clearedStage);
+            soulReward = 6 + Math.Min(40, st * 2);
+            jadeReward = 30 + Math.Min(180, st * 10);
+        }
+
+        /// <summary>双曲线防御减伤：DR = def / (def + 160 * enemyAtkScale)，平滑递减永不崩坏。</summary>
         public static float CalcDefenseReduction(int defense, int stage)
         {
             float d = Math.Max(0, defense);
-            float k = DefCurveK * StageMobScale(stage);
+            float k = DefCurveK * StageEnemyAtkScale(stage);
             return Math.Clamp(d / (d + k), 0f, MaxDefReduction);
         }
 
@@ -107,10 +204,12 @@ namespace ShadowForge.Sim
         public static int ForgeUpgradeCost(int currentLevel)
         {
             if (currentLevel >= 20) return 0;
-            int[] baseCosts = { 0, 45, 100, 210, 380, 620, 980, 1480, 2180, 3150 };
+            // 商业 14~30 日稳健梯度曲线（杜绝开局秒冲 4 级！）：
+            // Lv.1→2 (80, 0s CD 顺接主线4) / Lv.2→3 (420, 90s CD) / Lv.3→4 (1250, 5m CD) / Lv.4→5 (2800, 10m CD) / D1 Lv.4~6 / D14 Lv.11~15
+            int[] baseCosts = { 0, 80, 420, 1250, 2800, 5800, 11000, 20000, 35000, 58000 };
             if (currentLevel < baseCosts.Length)
                 return baseCosts[Math.Clamp(currentLevel, 1, baseCosts.Length - 1)];
-            return (int)Math.Round(3150 * Math.Pow(1.38, currentLevel - 9));
+            return (int)Math.Round(58000 * Math.Pow(1.72, currentLevel - 9));
         }
 
         public static int CalcItemPower(EquipItem item)

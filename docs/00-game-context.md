@@ -1,19 +1,20 @@
-# 00-game-context：《墨火问剑》研运发共享上下文
+# 00-game-context：《刷宝大侠》研运发共享上下文
 
-> 最后校准：2026-12-05　维护规范：`game-product-context`（单一事实源，≤120 行）
+> 最后校准：2026-12-06　维护规范：`game-product-context`（单一事实源，≤120 行）
 
 ## 1. Identity（项目身份）
 
-- **正式名称**：《墨火问剑》（英文/工程目录：`code_4`，全线唯一标识 `gameKey = mohuo`）
-- **当前阶段**：核心玩法 + 全系统商业化完整版（即将进入微信体验版联调与首轮软测）
-- **引擎栈**：团结引擎 `2022.3.62t16`（纯 C# `Sim` 仿真层 + `Game` 渲染与 UI 层 + `Platform` 发行与云同步层）
+- **正式名称**：《刷宝大侠》（英文/工程目录：`code_4`，全线唯一标识 `gameKey = mohuo`）
+- **当前阶段**：🟢 **品质绿灯已点亮** · 全系统商业化上线达标版（`v1.0.19` 完成剑灵体系 2.5D 立体化重塑 + 九霄唤灵台五幕仪式升级 + 主战单灵伴飞规范：① **2.5D 立体雕刻剑灵与光学元素弹道**：全 8 只剑灵重制为 512px 3D 雕刻渲染 2.5D 质感原画（全部统一 3/4 朝右 + BiRefNet-general 精抠零白边），新增 WebGL 1.0 安全 `Spirit25D.shader`（4-tap 轮廓边缘光 + 金属/水晶体积扫光 + 灵动呼吸）与全彩 `OpticalGlow.shader`（支持 `UNITY_UI_CLIP_RECT`），并配 4 套手绘黑底提取光学元素弹道（冰月刃/幽狐弹/赤龙火枪/太古飞剑）彻底淘汰扁平纸片与拉伸圆点；② **对标《无尽宝藏》《英雄没有闪》主战/助战规范与丝滑攻防**：主战（Slot 0）成为唯一常驻伴飞实体，采用临界阻尼弹簧随动 + 速度耦合倾角 + 地面高度耦合投影 + 四拍攻防动画；助战（Slot 1）不常驻主战场占画面，保留 100% 属性继承并在触发护法技时以 0.76s「护法灵印·虚影现世」短闪施法后消散；③ **业界顶级九霄唤灵台与五幕召唤仪式**：Tab 2 升级为全高暗场水墨活态神坛（双旋八卦剑阵 + 12 上浮星粒 + 2.5D 神话轮播 + 双保底舱 + 卡池概率弹窗），实装 `SpiritGachaCeremonyView` 五幕演出（聚灵 → 裂变/65ms 顿帧紫极生金逆袭 → 天柱十星陨落 → 3D 翻牌与绝世全屏特写 → 4 阶浮雕鎏金画框单/十连统一庆典结算）及培养页长按连升原地秒刷）
+- **发布绿灯状态（Release Greenlight）**：🟢 **已绿灯（`docs/release-greenlight.json`，`approvedVersion = 1.0.19`，101/101 EditMode 单测全绿 / 98 屏 v2.5 双分审美均分 100.0 最低 100.0 0 P0 0 P1 / 11/11 统一底座严审全绿）——后续每次 Feature/数值/美术/音效/Bugfix 迭代默认自动走 `release_wx.mjs` 导出微信 + CDN + 上传体验版 + 自动同步推送 Git 远端工作流**
+- **引擎栈**：团结引擎 `2022.3.62t16`（纯 C# `Sim` 仿真层 + `Game` 渲染与 UI 层 + `Platform` 发行/云同步/活服热更层）
 - **目标平台**：微信小游戏首发（同步预留抖音小游戏 & TapTap Android 适配）
 - **云端基础设施**：
-  - 登录主路径：`publish_sdk`（`publish-auth` 无状态云函数，`game_key = mohuo`）
-  - 云存档后端：`mohuo-api`（CloudBase 事件云函数 + `mohuo_playerData` 集合）
-  - 经分与 GM 旁路：`analytics-ingest` + `game-analysis`（`game_key = mohuo`）
+  - 登录主路径：`publish_sdk`（`publish-auth` 无状态云函数，`game_key = mohuo`，已绑定微信 AppID）
+  - 云存档与活服后端：`mohuo-api`（CloudBase 云函数，`mohuo_playerData` 云存档 + `/liveops/config` 远程热更与 1 分钟 KillSwitch）
+  - 经分与 GM 旁路：`analytics-ingest` + `game-analysis`（`game_key = mohuo`，5 漏斗关键埋点已全补齐）
   - CDN 目录：`https://726f-rosa-env-d7grf78r5dbd37323-1414200063.tcb.qcloud.la/mohuo`
-- **合规资质**：微信 AppID/软著/前置备案 `[待登记]`；**严格执行无版号全 IAA 红线（零人民币内购）**
+- **合规资质**：微信 AppID `wx4a84339b407db603`（已完成 `publish-auth`、`analytics-ingest`、客户端 `WX.RequirePrivacyAuthorize` 隐私网关与含 48 字《健康游戏忠告》水墨启动封面集成）；广告位已做远程热下发预留（备案过审后免发包生效）；**严格执行无版号全 IAA 红线（零人民币内购）**
 
 ## 2. Core Hooks（核心卖点与 3 分钟心流）
 
@@ -49,6 +50,6 @@
 
 ## 5. Active Priorities（当前研运发唯一最高优先级）
 
-- **研发侧**：完成 `publish_sdk` + `mohuo-api` 云存档 + `Analytics` 经分 + `GameManage` 接入，补齐装备详情/词缀洗炼、仙盟大殿、兑换码与合规设置页，并通过 20 级炉阶与指数关卡数值仿真验证。
-- **运营侧**：完成 `game-analysis` 看板 `mohuo` 登记与标准事件漏斗核验，上线前校验首日产销比与 7 日留存曲线。
-- **发行侧**：确认微信小游戏主体注册与 `AppID`，基于实机画面用 `gameplay-promo-pipeline` 制作首发 5 图与 15s 扛剑爆装推广视频。
+- **研发侧**：已完成 `v1.0.18` 怪物与首领 180 天长线扩容全量落地（详见 `docs/10-怪物与首领长线扩容架构方案.md`）：① 彻底根治远程怪走进近战问题，落地 4 层射程带、主角追击与远程定脚输出物理分离（`IsSelfMoving` + `HasEnemyApproachingMelee`）及 7 类手绘水墨弹道；② 新产 13 套高质量水墨怪物/首领立绘（BiRefNet 精抠 + 18 套全解剖多部件骨骼 `EnemyRigCatalog`）并重建全部 4 套子集字体（1940 字零缺字）；③ 实装 6 大独立章节首领与 6 套差异化机制、6 大生态主题、6 档周目难度（180+ 关）、8 种精英/首领词缀、18 席宗门妖魔图鉴与仙盟【九幽焚天魔尊】30s 实机讨伐战。通过 **97/97 EditMode 单测**（含 6 项新增扩容/远程/首领/图鉴/魔尊单测）+ **94/94 双分辨率 TDD 审美门禁（100.0/100 · 0 P0 / 0 P1 / 0 P2 / 0 consoleErr）** + **11/11 统一底座严审**，并自动完成 `v1.0.18` 微信导出（`5.58 MB` 代码包 + `33.67 MB` CDN 首包 `1884daa2a452321c` HTTP 200 + 微信开发版自动上传）。
+- **运营侧**：已在 `mohuo-api/liveops/config` 上线首周「双倍魂晶」限时活动与 1 分钟回滚快照；待体验版进量后在 `game-analysis` 跟踪 5 大软测漏斗与 D1/D7 留存。
+- **发行侧**：推进 `wx4a84339b407db603` 小游戏前置备案与提审；备案过审拿到正式激励视频 `adunit-*` 后，通过 `mohuo_liveopsConfig` 免发包远程启用广告位并启动买量素材制作。

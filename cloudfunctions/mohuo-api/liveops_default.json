@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "configVersion": "2026.12.05.1",
+  "timezone": "Asia/Shanghai",
+  "killSwitch": false,
+  "notice": "欢迎踏入墨韵江湖，首周双倍魂晶掉落活动限时开启中！",
+  "tuning": {
+    "bossHpMult": 1.0,
+    "soulGainMult": 1.0,
+    "offlineRewardMult": 1.0,
+    "dropRateMult": 1.0
+  },
+  "ads": {
+    "enabled": true,
+    "allowPreFilingFreeClaim": true,
+    "defaultUnitId": "",
+    "offlineDoubleUnitId": "",
+    "autoPrivilegeUnitId": "",
+    "worldTreeSpeedupUnitId": "",
+    "cavernStaminaUnitId": "",
+    "shopSupplyUnitId": "",
+    "equipReforgeUnitId": ""
+  },
+  "events": [
+    {
+      "id": "evt_launch_double_soul_202612",
+      "type": "double_soul_drop",
+      "title": "墨火初开 · 双倍魂晶",
+      "subtitle": "活动期间击杀首领与妖魔产出魂晶 ×2，离线聚灵额外 +25%！",
+      "badge": "双倍魂晶",
+      "minClientVersion": "1.0.0",
+      "exclusiveGroup": "main_boost",
+      "startAt": "2026-12-01T00:00:00+08:00",
+      "endAt": "2026-12-31T23:59:59+08:00",
+      "soulBonusMult": 2.0,
+      "offlineBonusMult": 1.25,
+      "rewards": [
+        { "itemId": "soul_stone", "qty": 12 },
+        { "itemId": "jade", "qty": 100 }
+      ]
+    },
+    {
+      "id": "evt_newyear_sprint_202701",
+      "type": "double_soul_drop",
+      "title": "元旦剑意 · 聚灵狂欢",
+      "subtitle": "元旦佳节魂晶产出 ×1.5，祝少侠渡劫飞升！",
+      "badge": "元旦狂欢",
+      "minClientVersion": "1.0.0",
+      "exclusiveGroup": "main_boost",
+      "startAt": "2027-01-01T00:00:00+08:00",
+      "endAt": "2027-01-07T23:59:59+08:00",
+      "soulBonusMult": 1.5,
+      "offlineBonusMult": 1.2,
+      "rewards": [
+        { "itemId": "soul_stone", "qty": 15 },
+        { "itemId": "talent_scroll", "qty": 10 }
+      ]
+    }
+  ]
+}

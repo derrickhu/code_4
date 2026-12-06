@@ -3,22 +3,94 @@ using System.Collections.Generic;
 
 namespace ShadowForge.Sim
 {
+    /// <summary>
+    /// 18 套独立水墨骨骼怪物与首领枚举（0..4 严格保持旧存档兼容，5..12 为新增小怪，13..17 为新增独立首领）。
+    /// </summary>
     public enum EnemyArchetype
     {
-        Goblin = 0,   // 朽木哥布林（近战群）
-        Wolf = 1,     // 狂啸影狼（高速扑击）
-        Archer = 2,   // 沼泽骨弓手（远程毒箭）
-        Knight = 3,   // 铁甲掘墓卫（精英重盾）
-        BossTreant = 4 // 深渊树妖领主（20 管血限时 Boss）
+        Goblin = 0,         // 朽木矿工（前排近战群）
+        Wolf = 1,           // 狂啸影狼（高速扑击突进）
+        Archer = 2,         // 沼泽骨弓（后排远程毒箭 3.85）
+        Knight = 3,         // 掘墓铁卫（重盾重戟精英）
+        BossTreant = 4,     // 炎魔牛王（第1章首领·炎魔护盾）
+
+        // 新增 8 只基础/精英小怪（覆盖重坦/重锤/刺客/中距长柄/中距喷毒/远程法系/远程连弩/远程辅助）
+        StoneGolem = 5,     // 青石傀儡（重坦·周期石肤减伤）
+        FlameBrute = 6,     // 赤焰力士（重锤·亡语熔火溅射）
+        ShadowAssassin = 7, // 鬼面夜叉（高速双刃连击）
+        BoneSpearman = 8,   // 骨枪长矛卫（中距长柄 2.25）
+        VenomToad = 9,      // 毒瘴蟾妖（中距毒液喷吐 2.55）
+        TalismanMage = 10,  // 符箓妖道（后排远程符球 4.35）
+        CrossbowGuard = 11, // 机关连弩手（后排二连弩箭 4.10）
+        SoulShaman = 12,    // 招魂祭司（后排远程灵弹 + 给前排回血加盾 4.65）
+
+        // 新增 5 位独立外观与独立机制大妖首领（彻底告别首领换色复用）
+        BossIronGolem = 13,   // 玄甲石魔将（第2章首领·玄铁金身）
+        BossBloodWolf = 14,   // 血影妖狼王（第3章首领·嗜血四连袭）
+        BossBoneShaman = 15,  // 白骨毒巫王（第4章首领·远程毒雾弹幕+召卒/回血 3.75）
+        BossFrostPuppet = 16, // 玄冰剑傀主（第5章首领·中远程御剑+寒霜荆棘 3.15）
+        BossInfernoLord = 17, // 九幽焚天魔尊（第6章终极首领 & 仙盟魔尊·陨火+半血二阶段）
+    }
+
+    public enum EnemyRole
+    {
+        MeleeFront = 0, // 前排近战
+        Tank = 1,       // 前排重坦
+        Flanker = 2,    // 高速突进/刺客
+        MidRange = 3,   // 中距长柄/喷吐
+        Ranged = 4,     // 后排远程物理
+        Caster = 5,     // 后排远程法系
+        Support = 6,    // 后排远程辅助（治疗/套盾）
+        BossMelee = 7,  // 近中程首领
+        BossRanged = 8, // 远程法系/御剑首领
+    }
+
+    public enum EnemyProjectileKind
+    {
+        None = 0,
+        SoulArrow = 1,      // 幽青毒箭（沼泽骨弓）
+        CrossbowBolt = 2,   // 琥珀连弩箭（机关连弩手）
+        TalismanOrb = 3,    // 墨火紫符球（符箓妖道）
+        VenomGlob = 4,      // 毒瘴绿液弹（毒瘴蟾妖 / 白骨毒巫王）
+        SoulHealBolt = 5,   // 幽玉灵弹（招魂祭司）
+        FrostBlade = 6,     // 寒霜飞剑（玄冰剑傀主）
+        InfernoMeteor = 7,  // 九幽陨火弹（九幽焚天魔尊）
+    }
+
+    /// <summary>精英与高周目首领可组合词缀位掩码（8 种核心对策词缀，支持高周目双词缀叠加）。</summary>
+    [Flags]
+    public enum EnemyAffixFlags
+    {
+        None = 0,
+        Swift = 1 << 0,     // 疾风：移速+30%、攻速+28%
+        Frenzy = 1 << 1,    // 狂暴：攻击+32%
+        Ironhide = 1 << 2,  // 坚甲：物理直伤-25%
+        Thorns = 1 << 3,    // 荆棘：受击反伤（可被护盾格挡）
+        Vampiric = 1 << 4,  // 嗜血：命中回血
+        Multishot = 1 << 5, // 连射：远程攻击追加第2发弹道
+        Shielded = 1 << 6,  // 结界：开场自带28%最大生命护盾
+        Regen = 1 << 7,     // 再生：周期回复5%生命（眩晕中断）
+    }
+
+    /// <summary>关底首领六大特色机制（全面覆盖近战破盾/真伤穿透/反震/远程打断/荆棘爆发/双阶段大考）。</summary>
+    public enum BossMechanicKind
+    {
+        MoltenShield = 0,  // 炎魔护盾（炎魔牛王）：蓄力举盾减伤 50%，破盾晕眩 +55% 易伤（克制：狂刃）
+        IronArmor = 1,     // 玄铁金身（玄甲石魔将）：直伤减免 64%，持续墨焰真伤穿透 +55%（克制：墨风）
+        FrenzyAssault = 2, // 嗜血四连袭（血影妖狼王）：高频 4 连狂扑，撞击玄甲反震爆发反伤（克制：霸体）
+        VenomSummon = 3,   // 幽冥召魂（白骨毒巫王）：远程毒雾弹幕 + 召骨卒护卫并回血（克制：墨风清场/震岳打断）
+        FrostThorns = 4,   // 寒霜荆棘（玄冰剑傀主）：中远程御剑飞刃 + 寒霜反伤甲（克制：狂刃重斩破甲）
+        InfernoPhase = 5,  // 焚天二阶段（九幽焚天魔尊）：全屏陨火 + 半血护盾狂暴变身（克制：霸体护盾反震）
     }
 
     public enum BattleMode
     {
         MainCampaign = 0,        // 主线推关
-        DungeonDustMine = 1,     // 妖窟秘境：灵尘矿脉（30s 木桩打伤害分档）
-        DungeonBossBounty = 2,   // 妖窟秘境：妖王悬赏（45s 挑变异妖王）
-        DungeonEndlessTower = 3, // 妖窟秘境：无尽剑塔（逐层爬塔）
-        DungeonArena = 4         // 妖窟秘境：演武幻境（单挑侠客镜像）
+        DungeonDustMine = 1,     // 妖窟秘境：灵尘矿脉（24s 木桩打伤害分档）
+        DungeonBossBounty = 2,   // 妖窟秘境：妖王悬赏（40s 挑变异妖王）
+        DungeonEndlessTower = 3, // 妖窟秘境：无尽剑塔（逐层爬塔，每5层独立守关大妖）
+        DungeonArena = 4,        // 妖窟秘境：演武幻境（单挑侠客镜像）
+        DungeonGuildBoss = 5,    // 仙盟秘境：实机讨伐九幽焚天魔尊（30s 实机伤害分红）
     }
 
     public enum BattlePhase
@@ -35,10 +107,18 @@ namespace ShadowForge.Sim
     {
         public int Id;
         public EnemyArchetype Type;
+        public EnemyRole Role;
+        public EnemyProjectileKind Projectile;
+        public float ProjectileSpeed;
+        public int BurstCount = 1;
+        public EnemyAffixFlags Affixes;
+
         public string Name;
         public string ArtKey;
+        public float VisualScale = 1f;
         public bool IsElite;
         public bool IsBoss;
+        public bool IsSummon;
 
         public float X;
         public float Y;
@@ -49,17 +129,36 @@ namespace ShadowForge.Sim
         public float AttackRange;
         public float AttackInterval;
         public float AttackTimer;
+        public bool IsSelfMoving; // true=怪物自己迈步前进；false=已停在射程内或随主角追击卷轴平移（绝不误播跑步腿！）
 
-        // Boss 蓄力重击预警与受控状态
+        // Boss 蓄力重击预警、六大机制状态与异常层数
+        public BossMechanicKind BossMechanic;
+        public int ShieldMax;
+        public int Shield;
+        public float ShieldBreakWeakTimer; // 破盾虚弱(+55%受伤害)
+        public float IronArmorTimer;       // 玄铁金身(直伤减免64%，持续异常真伤穿透+55%)
+        public float StoneSkinTimer;       // 青石傀儡石肤(直伤减免30%)
+        public float ThornsTimer;          // 寒霜荆棘/荆棘词缀反伤窗口
+        public bool Phase2Triggered;       // 九幽焚天魔尊半血二阶段已触发
+        public int FrenzyHitsLeft;         // 嗜血狂袭剩余连扑次数
+        public float FrenzyHitTimer;       // 嗜血连扑节拍计时
+        public int BurnStacks;             // 墨风流派「墨焰灼烧」层数 (0..8)
+        public float BurnTimer;            // 墨焰持续时间
+        public float BurnTickTimer;        // 墨焰跳伤计时
+
         public float SpecialCooldown;
         public float SpecialTelegraphTimer;
         public bool IsTelegraphing;
         public float SpecialChargeDuration;
+        public float SupportCooldown;      // 招魂祭司治疗/护盾冷却、再生词缀计时
+        public float RegenTimer;
         public float StunTimer;
-        public float VulnerableTimer; // 破甲易伤(+20%受伤害)
-        public bool IsDummy;          // 灵尘矿脉木桩怪（不反击，专注测DPS）
+        public float VulnerableTimer;      // 破甲易伤(+25%受伤害)
+        public bool IsDummy;               // 灵尘矿脉木桩怪（不反击，专注测DPS）
 
         public bool Dead => Hp <= 0;
+        public bool IsRanged => Role == EnemyRole.Ranged || Role == EnemyRole.Caster
+                             || Role == EnemyRole.Support || Role == EnemyRole.BossRanged;
     }
 
     public sealed class GroundLoot
@@ -69,9 +168,10 @@ namespace ShadowForge.Sim
         public float X;
         public float Age;
         public bool Collected;
+        public bool FromBoss;
     }
 
-    /// <summary>Sim 层向表现层派发的单帧事件，驱动刀光、顿帧、飘字、音效、换装闪光。</summary>
+    /// <summary>Sim 层向表现层派发的单帧事件，驱动刀光、顿帧、飘字、音效、弹道与换装闪光。</summary>
     public enum BattleEventType
     {
         HeroAttack,       // 主角普攻起手前摇（IntParam: 0顺劈 1上挑 2旋身重斩）
@@ -80,7 +180,7 @@ namespace ShadowForge.Sim
         DamageDealt,      // 伤害结算（TargetId, IntParam: damage, BoolParam: isCrit, BoolParam2: toHero）
         HeroHeal,         // 主角吸血回复（IntParam: heal）
         RageGain,         // 怒气获取（IntParam: amount）
-        EnemyDied,        // 怪物击杀（TargetId, BoolParam: isBoss）
+        EnemyDied,        // 怪物击杀（TargetId, IntParam: goldDrop, IntParam2: EnemyArchetype, BoolParam: isBoss, BoolParam2: isElite）
         BossTelegraph,    // Boss 地面红圈蓄力预警（TargetId, FloatParam: duration）
         BossSlam,         // Boss 砸地爆发（TargetId）
         LootDropped,      // 装备掉落地表光柱（Item, FloatParam: X）
@@ -93,9 +193,14 @@ namespace ShadowForge.Sim
         HeroRevived,      // 主角复活
         HeroBuffed,       // 主角开启护盾/血怒（IntParam: 0金钟护盾 1血怒狂暴 2反震）
         SwordRainStrike,  // 万剑归宗剑雨落点（IntParam: waveIdx, FloatParam: X）
-        SpiritAssist,     // 剑灵助战触发（IntParam: spiritId, BoolParam: 是否治疗/护盾型）
-        DungeonFinished,  // 秘境结算（IntParam: BattleMode, BoolParam: victory）
-        EnemyAttackStart, // 怪物攻击起手前摇（TargetId: enemyId, IntParam: EnemyArchetype, FloatParam: windupDur, BoolParam: isRanged）
+        SpiritAssist,     // 剑灵助战触发（IntParam: spiritId, BoolParam: 是否攻击型）
+        DungeonFinished,  // 秘境结算（IntParam: BattleMode, BoolParam: victory, FloatParam: damageDealt）
+        EnemyAttackStart, // 怪物攻击起手前摇（TargetId, IntParam: EnemyArchetype, IntParam2: EnemyProjectileKind, FloatParam: windupDur, FloatParam2: travelDur, BoolParam: isRanged, BoolParam2: isMultiShot）
+        SpecProc,         // 流派核心触发链爆发（IntParam: 0狂刃炽刃爆斩 / 1墨风墨焰引爆 / 2霸体玄甲反震, TargetId, FloatParam: damage）
+        BossMechanicState,// Boss 机制态切换（TargetId, IntParam: 0炎魔护盾 / 1破盾虚弱 / 2玄铁金身 / 3嗜血四连袭 / 4幽冥召魂 / 5寒霜荆棘 / 6焚天二阶段, FloatParam: val）
+        BurnTick,         // 墨焰灼烧真伤跳字（TargetId, IntParam: damage, FloatParam: stacks）
+        HeroShieldHit,    // 主角护盾吸收伤害（IntParam: absorbed, BoolParam: brokenAfterHit）
+        EnemySupportCast, // 怪物辅助技能（TargetId: casterId, IntParam: allyId, IntParam2: 0治疗/1护盾/2自爆, FloatParam: amount）
     }
 
     public struct BattleEvent
@@ -103,7 +208,9 @@ namespace ShadowForge.Sim
         public BattleEventType Type;
         public int TargetId;
         public int IntParam;
+        public int IntParam2;
         public float FloatParam;
+        public float FloatParam2;
         public bool BoolParam;
         public bool BoolParam2;
         public EquipItem Item;

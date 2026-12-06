@@ -181,7 +181,7 @@ namespace ShadowForge
                 }
             }
 
-            // 弓步踏地（落地后 100% 锁地零滑移！）
+            // 弓步踏地（落地后 100% 锁地零滑移，后蹬脚在发力斩击瞬间自然踮踵前推，杜绝僵硬平底立正！）
             float land = Beat(t, 0f, c * 0.78f);
             pose.FootFarPos = Vector2.Lerp(_strikeEntry.FootFarPos, _strikeFar, land);
             pose.FootNearPos = Vector2.Lerp(_strikeEntry.FootNearPos, _strikeNear, land);
@@ -189,8 +189,11 @@ namespace ShadowForge
             float lift = Mathf.Max(cut.StepLift * (AnimState == HeroAnimState.Attack3 ? 1f : 0.45f), Mathf.Abs(travel) * 0.30f) * 4f * land * (1f - land);
             if (_farSupports) pose.FootNearPos.y += lift;
             else pose.FootFarPos.y += lift;
-            pose.FootFarRot = Mathf.Lerp(_strikeEntry.FootFarRot, 0f, land);
-            pose.FootNearRot = Mathf.Lerp(_strikeEntry.FootNearRot, 0f, land);
+            float lungePush = Beat(t, leadEnd, c) * (1f - Beat(t, slashEnd, cut.Recover));
+            bool farIsRear = _strikeFar.x < _strikeNear.x;
+            float rearTargetRot = -18f * lungePush;
+            pose.FootFarRot = Mathf.Lerp(_strikeEntry.FootFarRot, farIsRear ? rearTargetRot : 0f, land);
+            pose.FootNearRot = Mathf.Lerp(_strikeEntry.FootNearRot, farIsRear ? 0f : rearTargetRot, land);
 
             if (t >= leadEnd && t < slashEnd)
             {

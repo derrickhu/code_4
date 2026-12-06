@@ -19,6 +19,9 @@ namespace ShadowForge
         static Material _vfxAdditiveMat;
         static Material _vfxAdditiveSoftMat;
         static Material _vfxAnimeCoreMat;
+        static Material _opticalGlowMat;
+        static Material _opticalGlowSoftMat;
+        static Material _spirit25DTemplate;
 
         public static Font FontBold => _fontBold ??= LoadFont("Fonts/Bold");
         public static Font FontHeavy => _fontHeavy ??= LoadFont("Fonts/Heavy");
@@ -96,6 +99,69 @@ namespace ShadowForge
             }
         }
 
+        /// <summary>全彩手绘光学加法材质（保留纯黑底提取的真实 RGB 色彩，适用于剑灵弹道与抽卡仪式光效，SpriteRenderer/UI 通用！）</summary>
+        public static Material OpticalGlowMat
+        {
+            get
+            {
+                if (_opticalGlowMat == null)
+                {
+                    var sh = LoadShader("Shaders/OpticalGlow", "ShadowForge/OpticalGlow");
+                    _opticalGlowMat = new Material(sh);
+                    if (_opticalGlowMat.HasProperty("_Intensity"))
+                        _opticalGlowMat.SetFloat("_Intensity", 1.32f);
+                }
+                return _opticalGlowMat;
+            }
+        }
+
+        public static Material OpticalGlowSoftMat
+        {
+            get
+            {
+                if (_opticalGlowSoftMat == null)
+                {
+                    var sh = LoadShader("Shaders/OpticalGlow", "ShadowForge/OpticalGlow");
+                    _opticalGlowSoftMat = new Material(sh);
+                    if (_opticalGlowSoftMat.HasProperty("_Intensity"))
+                        _opticalGlowSoftMat.SetFloat("_Intensity", 1.05f);
+                }
+                return _opticalGlowSoftMat;
+            }
+        }
+
+        /// <summary>2.5D 立体雕刻剑灵材质（内轮廓元素边缘光 + 3D 体积扫光 + 轻柔灵动呼吸）。</summary>
+        public static Material CreateSpirit25DMaterial(Color rimColor, Color sheenColor, float rimStrength = 0.42f, float sheenIntensity = 0.24f, float breathAmp = 0.0045f)
+        {
+            if (_spirit25DTemplate == null)
+            {
+                var sh = LoadShader("Shaders/Spirit25D", "ShadowForge/Spirit25D");
+                _spirit25DTemplate = new Material(sh);
+            }
+            var mat = new Material(_spirit25DTemplate);
+            if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", rimColor);
+            if (mat.HasProperty("_RimStrength")) mat.SetFloat("_RimStrength", rimStrength);
+            if (mat.HasProperty("_SheenColor")) mat.SetColor("_SheenColor", sheenColor);
+            if (mat.HasProperty("_SheenIntensity")) mat.SetFloat("_SheenIntensity", sheenIntensity);
+            if (mat.HasProperty("_BreathAmp")) mat.SetFloat("_BreathAmp", breathAmp);
+            return mat;
+        }
+
+        /// <summary>加载 8 大剑灵对应的手绘光学元素弹道贴图（冰霜月刃 / 幽狐灵弹 / 赤龙火枪 / 太古飞剑）。</summary>
+        public static Sprite SpiritProjectileSprite(int spiritId)
+        {
+            string key = spiritId switch
+            {
+                0 => "Fx/fx_spirit_proj_ice",
+                2 => "Fx/fx_spirit_proj_fox",
+                4 => "Fx/fx_spirit_proj_flame",
+                6 => "Fx/fx_spirit_proj_flame",
+                7 => "Fx/fx_spirit_proj_sword",
+                _ => "Fx/fx_spirit_proj_sword",
+            };
+            return Load(key) ?? CircleSoft;
+        }
+
         public static Material CreateWhirlVortexMaterial(int mode, bool additive)
         {
             var sh = LoadShader("Shaders/WhirlVortex", "ShadowForge/WhirlVortex");
@@ -103,6 +169,21 @@ namespace ShadowForge
             if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", mode);
             if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            return mat;
+        }
+
+        /// <summary>业界顶级 3D 球面菲涅尔 + 曲率六角晶格 + 亮底轮廓高对比立体护盾材质（layerMode: 0=背后凹面壳 1=前方菲涅尔主罩）。</summary>
+        public static Material CreateVolumetricShieldMaterial(int layerMode, Color baseColor, Color rimColor, Color edgeDarkColor, Color hexColor, float hexScale = 6.2f)
+        {
+            var sh = LoadShader("Shaders/VolumetricShield", "ShadowForge/VolumetricShield");
+            var mat = new Material(sh);
+            if (mat.HasProperty("_LayerMode")) mat.SetFloat("_LayerMode", layerMode);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", rimColor);
+            if (mat.HasProperty("_EdgeDarkColor")) mat.SetColor("_EdgeDarkColor", edgeDarkColor);
+            if (mat.HasProperty("_HexColor")) mat.SetColor("_HexColor", hexColor);
+            if (mat.HasProperty("_HexScale")) mat.SetFloat("_HexScale", hexScale);
+            if (mat.HasProperty("_FresnelPow")) mat.SetFloat("_FresnelPow", layerMode == 0 ? 2.1f : 2.55f);
             return mat;
         }
 
@@ -158,6 +239,15 @@ namespace ShadowForge
         public static Sprite CleaveFissure => Load("Fx/fx_cleave_fissure") ?? GroundCrack;
         public static Sprite CrackDecal => CleaveFissure;
         public static Sprite WhirlDust => Load("Fx/fx_whirl_dust") ?? ShadowOval;
+        // Skill 4（金钟血怒）& Skill 5（万剑归宗）全手绘光学去黑特效件（与前 3 技能保持 100% 顶级制作一致性！）
+        public static Sprite ShieldVortex => Load("Fx/fx_shield_vortex") ?? WhirlRing;
+        public static Sprite ShieldBell => Load("Fx/fx_shield_bell") ?? ShockWave;
+        public static Sprite ShieldBurst => Load("Fx/fx_shield_burst") ?? ImpactBurst;
+        public static Sprite ShieldSeal => Load("Fx/fx_shield_seal") ?? ShockWave;
+        public static Sprite SwordRainBlade => Load("Fx/fx_sword_rain_blade") ?? EnergyShard;
+        public static Sprite SwordRainSeal => Load("Fx/fx_sword_rain_seal") ?? ShockWave;
+        public static Sprite SwordRainImpact => Load("Fx/fx_sword_rain_impact") ?? ImpactBurst;
+        public static Sprite SwordRainGround => Load("Fx/fx_sword_rain_ground") ?? GroundCrack;
         static Sprite _ginkgoLeaf;
         public static Sprite GinkgoLeaf => _ginkgoLeaf ??= BuildGinkgoLeaf();
 

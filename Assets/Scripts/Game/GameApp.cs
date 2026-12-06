@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using Gp.PublishSdk;
 using ShadowForge.Platform;
 using ShadowForge.Sim;
 using UnityEngine;
@@ -23,12 +24,18 @@ namespace ShadowForge
         BattleSim _sim;
         BattleStageView _stage;
         BattleHudView _hud;
+        ShadowForge.UI.LoadingOverlayView _loading;
         string _shotsDir;
+        bool _studioAuditMode;
         bool _heroReel;
         bool _motionStudy;
         bool _skillStudy;
         bool _enemyStudy;
         float _autoSaveTimer;
+        BattlePhase _lastTrackedPhase = BattlePhase.Running;
+        int _lastTrackedSpec = -1;
+        int _lastTrackedCrafts = 0;
+        bool _reportedFirstEquip;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -46,7 +53,7 @@ namespace ShadowForge
             Input.multiTouchEnabled = false;
             ParseArgs();
 
-            bool isAutomatedCapture = !string.IsNullOrEmpty(_shotsDir);
+            bool isAutomatedCapture = !string.IsNullOrEmpty(_shotsDir) || _studioAuditMode;
             SaveManager.Volatile = isAutomatedCapture;
             SaveManager.Enabled = !isAutomatedCapture;
 
@@ -58,7 +65,9 @@ namespace ShadowForge
             var loaded = isAutomatedCapture ? null : SaveManager.Load();
             _session = new GameSession(loaded, new SystemSimClock(), 202612);
             _sim = _session.Battle;
-            ProceduralSfx.I?.SetMuted(_session.Profile.AudioMuted);
+            if (!isAutomatedCapture)
+                SaveManager.LiveSnapshotProvider = () => _session != null ? _session.ExportSave() : null;
+            ProceduralSfx.I?.SyncInitialProfileMute(_session.Profile.AudioMuted);
 
             var stageGo = new GameObject("BattleStage");
             stageGo.transform.SetParent(transform, false);
@@ -71,43 +80,131 @@ namespace ShadowForge
             _hud.Init(_session, _stage, PortraitViewport.PhoneRoot);
             _stage.BindHudCallbacks(_hud.GetSlotScreenPos, _hud.TriggerSlotPulse);
 
-            if (isAutomatedCapture)
+            var loadingGo = new GameObject("LoadingOverlayHost");
+            loadingGo.transform.SetParent(transform, false);
+            _loading = loadingGo.AddComponent<ShadowForge.UI.LoadingOverlayView>();
+            _loading.Init(PortraitViewport.PhoneRoot);
+
+            if (_studioAuditMode)
             {
+                _loading.HideImmediate();
+            }
+            else if (isAutomatedCapture)
+            {
+                if (_enemyStudy || _skillStudy || _motionStudy || _heroReel)
+                    _loading.HideImmediate();
                 StartCoroutine(_enemyStudy ? RunEnemyStudy() : _skillStudy ? RunSkillStudy() : _motionStudy ? RunMotionStudy() : _heroReel ? RunHeroReel() : RunAutoShots());
             }
             else
             {
+                // 1. 先立即应用本地缓存/默认活服配置，再异步拉取云端热更配置（0 阻塞进游戏）
+                Analytics.BootMilestone("first_frame");
+                _session.ApplyLiveOpsConfig(LiveOpsClient.Current, LiveOpsClient.ServerNowUtcSec, LiveOpsClient.ClientVersion);
+                LiveOpsClient.Updated += OnLiveOpsUpdated;
+                LiveOpsClient.FetchAsync(this);
+
+                GameManage.ReleaseControlChanged += OnReleaseControlChanged;
                 CloudSync.Imported += OnCloudSaveImported;
+                CloudSync.WipedRemotely += OnCloudWipedRemotely;
                 CloudSync.Startup(() =>
                 {
                     if (_sim != null)
                         Analytics.LevelStart(_sim.StageIndex, $"第{_sim.StageIndex}关", "main");
                 });
-                StartCoroutine(InitShareMenuNextFrame());
+                StartCoroutine(InitWechatBootNextFrame());
             }
         }
 
-        IEnumerator InitShareMenuNextFrame()
+        IEnumerator InitWechatBootNextFrame()
         {
             yield return null;
             CloudBackend.InitShareMenu();
+            // 等待自有 Loading 界面完整退场后再执行微信隐私授权检查，杜绝加载期被弹窗抢镜
+            while (_loading != null && !_loading.IsDone)
+                yield return null;
+            yield return null;
+            WxPrivacyGate.EnsurePrivacy(this, true);
+        }
+
+        void OnLiveOpsUpdated(LiveOpsConfigPayload cfg)
+        {
+            if (_session == null) return;
+            _session.ApplyLiveOpsConfig(cfg, LiveOpsClient.ServerNowUtcSec, LiveOpsClient.ClientVersion);
+            _hud?.RefreshAll(true);
         }
 
         void OnCloudSaveImported()
         {
-            if (_session == null || SaveManager.Volatile) return;
+            if (_session == null || SaveManager.Volatile || CloudSync.IsWiping) return;
             var merged = SaveManager.Load();
             if (merged == null) return;
-            _session.ReloadFromSave(merged);
-            ProceduralSfx.I?.SetMuted(_session.Profile.AudioMuted);
-            _stage?.Hero?.SyncAllEquipment(_session.Battle.Equipped);
+
+            bool stillBootLoading = _loading != null && !_loading.IsDone;
+            if (stillBootLoading)
+            {
+                // 启动封面尚未揭开：可安全做全量读档同步
+                _session.ReloadFromSave(merged);
+                ProceduralSfx.I?.SyncInitialProfileMute(_session.Profile.AudioMuted);
+                _stage?.ResetVisualsAfterReload();
+                _hud?.RefreshAll(true);
+            }
+            else
+            {
+                // 玩家已处于实时战斗/挑战首领/对比装备：只做温和局外合并，绝不清空首领、小怪或已弹出装备对比卡！
+                _session.SoftMergeFromCloud(merged);
+                ProceduralSfx.I?.SyncInitialProfileMute(_session.Profile.AudioMuted);
+                _hud?.RefreshAll(false);
+            }
+            _autoSaveTimer = 0f;
+            Debug.Log($"[GameApp] Cloud save synced (boot={stillBootLoading}): Stage={_session.Battle.StageIndex} Power={_session.Battle.Stats.TotalPower}");
+        }
+
+        void OnCloudWipedRemotely()
+        {
+            if (_session == null || SaveManager.Volatile) return;
+            var remoteFresh = SaveManager.Load() ?? SaveData.CreateFresh(_session.Clock.UtcNowSeconds, _session.Clock.LocalDayKeyUtc8);
+            _session.ReloadFromSave(remoteFresh);
+            _session.SaveDirty = false;
+            SaveManager.Save(_session.ExportSave(), touchCloud: false);
+            _stage?.ResetVisualsAfterReload();
             _hud?.RefreshAll(true);
-            Debug.Log($"[GameApp] Hot-reloaded cloud save: Stage={_session.Battle.StageIndex} Power={_session.Battle.Stats.TotalPower}");
+            _autoSaveTimer = 0f;
+            Debug.Log("[GameApp] Synchronized remote GM wipe: reset session to fresh Stage 1");
+        }
+
+        public void NotifyLocalWipeReset()
+        {
+            _autoSaveTimer = 0f;
+            _reportedFirstEquip = false;
+            _lastTrackedCrafts = 0;
+            _stage?.ResetVisualsAfterReload();
+            _hud?.RefreshAll(true);
+        }
+
+        /// <summary>关键状态变更（如启动世界之树升阶倒计时/加速/渡劫）后立即原子落盘，0ms 消除自动存盘延迟窗口。</summary>
+        public void SaveNow()
+        {
+            if (CloudSync.IsWiping || !SaveManager.Enabled || SaveManager.Volatile || _session == null) return;
+            _autoSaveTimer = 0f;
+            SaveManager.Save(_session.ExportSave(), touchCloud: true);
+        }
+
+        void OnReleaseControlChanged(ReleaseControlInfo info)
+        {
+            var gate = GameManage.EvaluateVersionGate();
+            if (!gate.Allowed && _hud != null)
+            {
+                _hud.ShowVersionGateNotice(gate);
+            }
         }
 
         void OnDestroy()
         {
+            SaveManager.LiveSnapshotProvider = null;
             CloudSync.Imported -= OnCloudSaveImported;
+            CloudSync.WipedRemotely -= OnCloudWipedRemotely;
+            LiveOpsClient.Updated -= OnLiveOpsUpdated;
+            GameManage.ReleaseControlChanged -= OnReleaseControlChanged;
         }
 
         void ParseArgs()
@@ -115,6 +212,8 @@ namespace ShadowForge
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
+                if (args[i] == "-studio-audit")
+                    _studioAuditMode = true;
                 if (args[i] == "-shots")
                     _shotsDir = args[i + 1];
                 if (args[i] == "-hero-reel" || args[i] == "-motion-study" || args[i] == "-skill-study" || args[i] == "-enemy-study")
@@ -128,17 +227,34 @@ namespace ShadowForge
             }
         }
 
+#if STUDIO_TEST_HARNESS
+        internal GameSession AuditSession => _session;
+        internal BattleSim AuditSim => _sim;
+        internal BattleHudView AuditHud => _hud;
+        internal BattleStageView AuditStage => _stage;
+        internal ShadowForge.UI.LoadingOverlayView AuditLoading => _loading;
+        internal Camera AuditCam => _cam;
+#endif
+
         void Update()
         {
             if (PortraitViewport.ApplyFit())
                 _stage?.SyncCameraBase(PortraitViewport.CamBasePos);
             if (_stage == null || _hud == null || _heroReel) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            bool loadingActive = _loading != null && !_loading.IsDone;
+            if (loadingActive)
+            {
+                ProceduralSfx.I?.SetBootHold(true);
+                _loading.Tick(dt);
+                return;
+            }
+            ProceduralSfx.I?.SetBootHold(false);
             _stage.Tick(dt);
             _hud.TickHud(dt);
             ReportTelemetryFromFrame();
 
-            if (SaveManager.Enabled && _session != null)
+            if (!CloudSync.IsWiping && SaveManager.Enabled && _session != null)
             {
                 _autoSaveTimer += dt;
                 if ((_session.SaveDirty && _autoSaveTimer >= 3f) || _autoSaveTimer >= 20f)
@@ -152,6 +268,33 @@ namespace ShadowForge
         void ReportTelemetryFromFrame()
         {
             if (SaveManager.Volatile || _session == null || _sim == null) return;
+
+            // 1. 战败/Boss 超时流失点归因（五维漏斗核心：定位具体卡死关卡）
+            if (_sim.Phase == BattlePhase.Defeated && _lastTrackedPhase != BattlePhase.Defeated)
+            {
+                Analytics.LevelFail(_lastTrackedPhase == BattlePhase.BossFight ? "boss_defeated" : "mob_defeated", _sim.WaveInStage, _sim.TotalKills);
+            }
+            else if (_lastTrackedPhase == BattlePhase.BossFight && _sim.Phase == BattlePhase.Running && _sim.BossTimerLeft <= 0.1f)
+            {
+                Analytics.LevelFail("boss_timeout", _sim.WaveInStage, _sim.TotalKills);
+            }
+            _lastTrackedPhase = _sim.Phase;
+
+            // 2. 流派切换策略分布
+            int curSpec = _session.Profile.ActiveSpecIndex;
+            if (_lastTrackedSpec >= 0 && curSpec != _lastTrackedSpec)
+            {
+                string specName = SkillAndTalentConfig.SpecNames[Mathf.Clamp(curSpec, 0, 2)];
+                Analytics.ProgressionEvent("spec_switched", _sim.StageIndex, _sim.Stats.TotalPower, curSpec, specName);
+            }
+            _lastTrackedSpec = curSpec;
+
+            // 3. 前 15 秒核心爽点：首次魂晶召唤到达率
+            int curCrafts = _session.Profile.TotalCrafts;
+            if (curCrafts >= 1 && _lastTrackedCrafts == 0)
+                Analytics.GuideStep("first_soul_summon", _sim.StageIndex, _session.Profile.HighestStageCleared);
+            _lastTrackedCrafts = curCrafts;
+
             for (int i = 0; i < _sim.Events.Count; i++)
             {
                 var ev = _sim.Events[i];
@@ -164,6 +307,11 @@ namespace ShadowForge
                 {
                     Analytics.ProgressionEvent("forge_upgrade", _sim.StageIndex, _sim.Stats.TotalPower, ev.IntParam);
                 }
+                else if (ev.Type == BattleEventType.EquipChanged && !_reportedFirstEquip)
+                {
+                    _reportedFirstEquip = true;
+                    Analytics.GuideStep("first_equip_changed", _sim.StageIndex, _session.Profile.HighestStageCleared);
+                }
             }
             for (int i = 0; i < _session.MetaEvents.Count; i++)
             {
@@ -174,12 +322,14 @@ namespace ShadowForge
                     Analytics.ProgressionEvent("realm_promote", _sim.StageIndex, _sim.Stats.TotalPower, me.IntA, me.Text);
                 else if (me.Type == MetaEventType.DungeonCleared)
                     Analytics.ProgressionEvent("dungeon_clear", _sim.StageIndex, _sim.Stats.TotalPower, me.IntA, me.Text);
+                else if (me.Type == MetaEventType.OfflineClaimed)
+                    Analytics.EconomyEvent("offline_claimed", "gold_dust", me.IntA, _session.GetCurrency(CurrencyType.Gold));
             }
         }
 
         void OnApplicationPause(bool paused)
         {
-            if (paused && SaveManager.Enabled && _session != null)
+            if (paused && !CloudSync.IsWiping && SaveManager.Enabled && _session != null)
             {
                 SaveManager.Save(_session.ExportSave(), touchCloud: true);
                 CloudSync.FlushNow("pause");
@@ -189,7 +339,7 @@ namespace ShadowForge
 
         void OnApplicationQuit()
         {
-            if (SaveManager.Enabled && _session != null)
+            if (!CloudSync.IsWiping && SaveManager.Enabled && _session != null)
             {
                 SaveManager.Save(_session.ExportSave(), touchCloud: true);
                 CloudSync.FlushNow("quit");
@@ -242,30 +392,30 @@ namespace ShadowForge
             Application.Quit(0);
         }
 
-        // 从真实释放事件驱动，不直接摆拍特效。此入口不影响正常战斗。
+        // 从真实释放事件驱动，不直接摆拍特效。覆盖全部 5 大主动技能（严格执行全技能特效一致性验收！）。
         IEnumerator RunSkillStudy()
         {
             Directory.CreateDirectory(_shotsDir);
             _sim.DebugEquipFullSet(2);
             _sim.AutoSalvageWorse = true;
             foreach (var sk in _sim.Skills) sk.Unlocked = false;
-            for (int take=0; take<3; take++)
+            for (int take = 0; take < _sim.Skills.Count; take++)
             {
                 _sim.TriggerBossFight();
-                var boss=_sim.Enemies[0];
-                boss.X=BattleSim.HeroX+2.3f;
-                boss.MaxHp=boss.Hp=100000;
-                for (int frame=0; frame<57; frame++)
+                var boss = _sim.Enemies[0];
+                boss.X = BattleSim.HeroX + 2.3f;
+                boss.MaxHp = boss.Hp = 100000;
+                for (int frame = 0; frame < 57; frame++)
                 {
-                    if (frame==19)
+                    if (frame == 19)
                     {
-                        var sk=_sim.Skills[take];
-                        sk.Unlocked=true;
-                        if (!_sim.TryCastSkill(sk.Id,true)) throw new InvalidOperationException("Skill study cast failed: "+sk.Id);
-                        sk.Unlocked=false;
+                        var sk = _sim.Skills[take];
+                        sk.Unlocked = true;
+                        if (!_sim.TryCastSkill(sk.Id, true)) throw new InvalidOperationException("Skill study cast failed: " + sk.Id);
+                        sk.Unlocked = false;
                     }
-                    for (int i=0;i<2;i++) { _stage.Tick(1f/60f); _hud.TickHud(1f/60f); }
-                    if (frame>=16) yield return Capture($"skill_{take}_{frame:D2}.png");
+                    for (int i = 0; i < 2; i++) { _stage.Tick(1f / 60f); _hud.TickHud(1f / 60f); }
+                    if (frame >= 16) yield return Capture($"skill_{take}_{frame:D2}.png");
                     else yield return null;
                 }
             }
@@ -335,8 +485,29 @@ namespace ShadowForge
         {
             Directory.CreateDirectory(_shotsDir);
 
-            // 01. 开局纯裸身（只装备 1 把初始重剑！）连拍 3 帧检验轻盈慢步频
+            // 00_loading. 业界标准启动 Loading 界面（全屏水墨主视觉 + 刷宝大侠主标题 + CADPA 12+ + 进度条 + 48字健康游戏忠告）
+            if (_loading != null)
+            {
+                _loading.SetProgressForInspect(
+                    0.76f,
+                    "正在校验本地双槽存档与云端进度...",
+                    "小贴士：斩妖爆落神装实时换装，余装化红晶升级世界之树提升爆率");
+                while (!UnityEngine.Rendering.SplashScreen.isFinished) yield return null;
+                yield return WaitSimSeconds(0.15f);
+                yield return Capture("00_loading_screen.png");
+                _loading.HideImmediate();
+            }
+
+            // 00. 新手开局 t=0s：验证渐进解锁锁态（零满屏红点）+ 非阻塞流光手把手引导指环！
             yield return WaitSimSeconds(0.15f);
+            yield return Capture("00_ftue_start.png");
+
+            // 00b. 触发「新功能解锁仪式」横幅（验证世界之树解锁动效与音频闪避）
+            _hud.TriggerFeatureUnlockBanner(FeatureId.Furnace);
+            yield return WaitSimSeconds(0.18f);
+            yield return Capture("00b_ftue_unlock_ceremony.png");
+
+            // 01. 开局纯裸身（只装备 1 把初始重剑！）连拍 3 帧检验轻盈慢步频
             for (int f = 0; f < 3; f++)
             {
                 yield return Capture($"01_naked_run_{f:00}.png");
@@ -359,7 +530,9 @@ namespace ShadowForge
             yield return WaitSimSeconds(0.45f);
             yield return Capture("03_t1_body_mix.png");
 
-            // 04. 穿 T1 游侠全套（含红抹额！）
+            // 04. 穿 T1 游侠全套（解锁全部局外系统以全面验收中后期商业界面！）
+            _session.UnlockAllFeaturesForInspect();
+            _session.Profile.CurrentQuestIndex = 10;
             _sim.AutoEquipBetter = true;
             _sim.AutoSalvageWorse = true;
             while (_sim.ActiveModalLoot != null) _sim.ConfirmSalvageActive();
@@ -394,7 +567,10 @@ namespace ShadowForge
             _session.SummonFromSoulCrystal(out _, out _);
             yield return WaitSimSeconds(0.25f);
             yield return Capture("09_dual_loot_compare.png");
-            _sim.ConfirmSalvageActive();
+            _sim.AutoEquipBetter = true;
+            _sim.AutoSalvageWorse = true;
+            while (_sim.ActiveModalLoot != null) _sim.ConfirmSalvageActive();
+            _sim.PendingLoot.Clear();
 
             _hud.InspectDrawerTab(ShadowForge.UI.DrawerKind.None, 1, true);
             yield return WaitSimSeconds(0.18f);
@@ -493,22 +669,93 @@ namespace ShadowForge
             yield return WaitSimSeconds(0.20f);
             yield return Capture("19b_guild_tech.png");
 
+            // 19c. 远程活服限时活动微牌与活动豪礼弹窗验收（使用标准活服配置注入）
+            var inspectLiveOps = new LiveOpsConfigPayload
+            {
+                schemaVersion = 1,
+                configVersion = "2026.12.05.1",
+                timezone = "Asia/Shanghai",
+                killSwitch = false,
+                events = new[]
+                {
+                    new LiveOpsEventDef
+                    {
+                        id = "evt_launch_double_soul_202612",
+                        type = "double_soul_drop",
+                        title = "墨火初开 · 双倍魂晶",
+                        subtitle = "活动期间击杀首领与妖魔产出魂晶 ×2，离线聚灵额外 +25%！",
+                        badge = "双倍魂晶",
+                        minClientVersion = "1.0.0",
+                        startAt = "2026-12-01T00:00:00+08:00",
+                        endAt = "2026-12-31T23:59:59+08:00",
+                        soulBonusMult = 2.0f,
+                        offlineBonusMult = 1.25f,
+                        rewards = new[]
+                        {
+                            new LiveOpsRewardItem { itemId = "soul_stone", qty = 12 },
+                            new LiveOpsRewardItem { itemId = "jade", qty = 100 }
+                        }
+                    }
+                }
+            };
+            LiveOpsClient.ApplyOverrideForTest(inspectLiveOps);
+            _session.ApplyLiveOpsConfig(inspectLiveOps, LiveOpsClient.ServerNowUtcSec, "1.0.0");
+            _hud.OpenDrawerForInspect(ShadowForge.UI.DrawerKind.None);
+            _hud.RefreshAll(true);
+            yield return WaitSimSeconds(0.18f);
+            yield return Capture("19c_liveops_hud_badge.png");
+            _hud.OpenLiveOpsModalForInspect();
+            yield return WaitSimSeconds(0.18f);
+            yield return Capture("19d_liveops_event_modal.png");
+            _hud.CloseLiveOpsModalForInspect();
+
             // 20. 演武场（新增《无尽宝藏》竞技场段位排行与对手挑战！）
             _hud.InspectDrawerTab(ShadowForge.UI.DrawerKind.Arena, 0, false);
             yield return WaitSimSeconds(0.22f);
             yield return Capture("20_arena_hall.png");
 
-            // 21. 侠客档案 · 设置、云存档、江湖密令与中性账号诊断弹窗
+            // 21. 侠客档案 · 设置、云存档、江湖密令与中性账号诊断弹窗（拍摄前先清掉任何挂起掉落对比卡）
+            while (_sim.ActiveModalLoot != null) _sim.ConfirmSalvageActive();
+            _sim.PendingLoot.Clear();
             _hud.InspectDrawerTab(ShadowForge.UI.DrawerKind.None, 3, true);
             yield return WaitSimSeconds(0.20f);
             yield return Capture("21_settings_account.png");
 
-            // 17. 关底 20 管彩血条 Boss 激战 + 龙冠双号角胜利横幅
+            // 17. 三大首领机制 × 三大武学流派实机激战验收（炎魔护盾×狂刃 / 玄铁金身×墨风 / 嗜血狂袭×霸体）
+            while (_sim.ActiveModalLoot != null) _sim.ConfirmSalvageActive();
+            _sim.PendingLoot.Clear();
             _hud.OpenDrawerForInspect(ShadowForge.UI.DrawerKind.None);
-            _sim.TriggerBossFight();
-            yield return WaitSimSeconds(0.35f);
+
+            // 17a: 第 1 关 炎魔牛王（炎魔护盾）× 狂刃流派
+            _sim.DebugEquipFullSet(2);
+            _sim.DebugStartBossStageForInspect(1, 0, 0.08f);
+            _hud.SyncStageIndexSilently();
+            yield return WaitSimSeconds(0.55f);
             yield return Capture("17_boss_battle.png");
 
+            // 17b: 第 2 关 玄甲石魔将（玄铁金身）预览弹窗（展示亮金「切换【墨风】」钮）+ 墨风实机战
+            _sim.DebugStartBossStageForInspect(2, 0, 99f);
+            _hud.SyncStageIndexSilently();
+            _hud.OpenDrawerForInspect(ShadowForge.UI.DrawerKind.BossPreview);
+            yield return WaitSimSeconds(0.18f);
+            yield return Capture("14f_boss_preview_ironarmor.png");
+            _hud.OpenDrawerForInspect(ShadowForge.UI.DrawerKind.None);
+            _session.SwitchActiveSpec(1);
+            _sim.DebugStartBossStageForInspect(2, 1, 0.08f);
+            _hud.SyncStageIndexSilently();
+            yield return WaitSimSeconds(0.95f);
+            yield return Capture("17b_boss_ironarmor_ink.png");
+
+            // 17c: 第 3 关 血影妖狼王（嗜血四连袭）× 霸体流派（中段连扑反震实战瞬间！）
+            _session.SwitchActiveSpec(2);
+            _sim.DebugStartBossStageForInspect(3, 2, 0.08f);
+            _hud.SyncStageIndexSilently();
+            yield return WaitSimSeconds(0.58f);
+            yield return Capture("17c_boss_frenzy_bulwark.png");
+
+            // 18. 龙冠双号角胜利横幅
+            while (_sim.ActiveModalLoot != null) _sim.ConfirmSalvageActive();
+            _sim.PendingLoot.Clear();
             _hud.ShowVictoryBannerForInspect("炎魔牛王伏诛 · 迈入第 2 关", CurrencyType.SoulStone, 50, CurrencyType.Jade, 30);
             yield return WaitSimSeconds(0.18f);
             yield return Capture("18_victory_banner.png");

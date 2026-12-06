@@ -1,0 +1,141 @@
+{
+  "defaults": {
+    "bitrate": "96k",
+    "prompt_influence": 0.42
+  },
+  "sfx": [
+    {
+      "name": "click",
+      "text": "crisp tactile UI button click, sharp bright plastic tick snap, loud instant transient attack, short clean tail, dry, no reverb, no music, no voice",
+      "duration": 0.22,
+      "output": "../../Assets/Resources/Sfx/click.mp3",
+      "notes": "全局 UI 按钮清脆点击"
+    },
+    {
+      "name": "slash",
+      "text": "sharp steel sword swing whoosh cutting through air, crisp metallic edge, fast attack, short decay, dry, no reverb, no music, no voice",
+      "duration": 0.35,
+      "output": "../../Assets/Resources/Sfx/slash.mp3",
+      "notes": "重剑普攻挥砍"
+    },
+    {
+      "name": "slash_heavy",
+      "text": "heavy greatsword fierce downward cleave through air, deep metallic whistle and sharp steel whoosh, punchy attack, dry, no reverb, no music, no voice",
+      "duration": 0.48,
+      "output": "../../Assets/Resources/Sfx/slash_heavy.mp3",
+      "notes": "重剑三段重斩起手"
+    },
+    {
+      "name": "hit",
+      "text": "sharp sword blade striking leather armor impact, punchy low thud with crisp metallic slice, tight decay, dry, no reverb, no music, no voice",
+      "duration": 0.3,
+      "output": "../../Assets/Resources/Sfx/hit.mp3",
+      "notes": "普攻受击命中"
+    },
+    {
+      "name": "crit",
+      "text": "explosive critical sword strike impact, heavy bass punch combined with high ringing steel resonance and spark crackle, crisp attack, dry, no music, no voice",
+      "duration": 0.5,
+      "output": "../../Assets/Resources/Sfx/crit.mp3",
+      "notes": "暴击脆响爆裂"
+    },
+    {
+      "name": "whirlwind",
+      "text": "rapid spinning sword whirlwind vortex, cyclical rushing wind with swirling sharp steel blade whooshes, energetic loop feel, short room, no music, no voice",
+      "duration": 0.95,
+      "output": "../../Assets/Resources/Sfx/whirlwind.mp3",
+      "notes": "墨火旋风斩"
+    },
+    {
+      "name": "cleave",
+      "text": "heavy axe slamming into stone ground, massive seismic rock shatter crack and fiery burst rumble, sharp attack, short decay, no music, no voice",
+      "duration": 0.85,
+      "output": "../../Assets/Resources/Sfx/cleave.mp3",
+      "notes": "崩山裂地重砸"
+    },
+    {
+      "name": "sword_rain",
+      "text": "flurry of ethereal steel swords raining down rapidly, multiple high metallic whistles followed by crisp stone piercing impacts, no music, no voice",
+      "duration": 1.1,
+      "output": "../../Assets/Resources/Sfx/sword_rain.mp3",
+      "notes": "万剑归宗剑雨"
+    },
+    {
+      "name": "boss_slam",
+      "text": "colossal demon giant double fist ground slam, deep sub bass earthquake boom with shattering rock debris crackle, powerful impact, no music, no voice",
+      "duration": 0.95,
+      "output": "../../Assets/Resources/Sfx/boss_slam.mp3",
+      "notes": "炎魔牛王重砸地面"
+    },
+    {
+      "name": "loot",
+      "text": "bright crystalline gem pickup chime, crisp rising two-note glassy sparkle ping, clean attack, light decay, dry, no music, no voice",
+      "duration": 0.42,
+      "output": "../../Assets/Resources/Sfx/loot.mp3",
+      "notes": "普通/精良/稀有装备与奖励掉落"
+    },
+    {
+      "name": "loot_epic",
+      "text": "radiant epic treasure chest chime, shimmering ascending crystal bell triad with sparkling glassy overtones, bright clean resonance, no music, no voice",
+      "duration": 0.8,
+      "output": "../../Assets/Resources/Sfx/loot_epic.mp3",
+      "notes": "史诗/传说装备掉落光柱"
+    },
+    {
+      "name": "loot_legendary",
+      "text": "majestic legendary artifact reveal sound, deep resonant bronze temple chime followed by luminous ascending crystal arpeggio and radiant shimmer tail, no voice",
+      "duration": 1.35,
+      "output": "../../Assets/Resources/Sfx/loot_legendary.mp3",
+      "notes": "神话/太古神装天籁圣光"
+    },
+    {
+      "name": "soul_summon",
+      "text": "mystical crystal orb tap energy burst, crisp glassy pop with brief rising arcane sparkle whoosh, punchy attack, short decay, dry, no music, no voice",
+      "duration": 0.46,
+      "output": "../../Assets/Resources/Sfx/soul_summon.mp3",
+      "notes": "底部魂晶直召大球连点（配合递增变调）"
+    },
+    {
+      "name": "equip",
+      "text": "crisp metal armor buckle locking into place with sharp steel sword unsheathe clink, tactile satisfying snap, dry, no reverb, no music, no voice",
+      "duration": 0.38,
+      "output": "../../Assets/Resources/Sfx/equip.mp3",
+      "notes": "换装穿戴咔哒金属声"
+    },
+    {
+      "name": "salvage",
+      "text": "crisp crystal gem shattering into sparkling dust shards with brief metallic clatter, snappy attack, quick decay, dry, no music, no voice",
+      "duration": 0.36,
+      "output": "../../Assets/Resources/Sfx/salvage.mp3",
+      "notes": "分解装备化作红晶"
+    },
+    {
+      "name": "upgrade",
+      "text": "warm resonant bronze anvil chime combined with bright ascending metallic sparkle chord, satisfying power up confirmation, clean tail, no voice",
+      "duration": 0.85,
+      "output": "../../Assets/Resources/Sfx/upgrade.mp3",
+      "notes": "世界之树升级/槽位强化/心法突破"
+    },
+    {
+      "name": "levelup",
+      "text": "triumphant game level up fanfare chime, bright ascending golden bell harmony with crisp percussive sparkle accent, uplifting clean resolution, no voice",
+      "duration": 1.15,
+      "output": "../../Assets/Resources/Sfx/levelup.mp3",
+      "notes": "主角升级/境界渡劫/战力飙升"
+    },
+    {
+      "name": "unlock",
+      "text": "ancient jade seal unlocking reveal chime, crisp stone click followed by bright ascending celestial crystal shimmer chord, magical rewarding tone, no voice",
+      "duration": 1.2,
+      "output": "../../Assets/Resources/Sfx/unlock.mp3",
+      "notes": "FTUE 新功能解锁仪式"
+    },
+    {
+      "name": "victory",
+      "text": "glorious victory game stinger, resonant taiko war drum hit followed by bright triumphant golden chime and brass chord resolution, crisp ending, no voice",
+      "duration": 1.6,
+      "output": "../../Assets/Resources/Sfx/victory.mp3",
+      "notes": "击败关底妖王战斗胜利横幅"
+    }
+  ]
+}

@@ -3,10 +3,10 @@
 #endif
 using System;
 using System.Collections;
-using System.Text;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Gp.PublishSdk;
 using UnityEngine;
-using UnityEngine.Networking;
 #if MOHUO_WX
 using WeChatWASM;
 #endif
@@ -24,6 +24,8 @@ namespace ShadowForge.Platform
     {
         public int schemaVersion;
         public long updatedAt;
+        public int wipeEpoch;
+        public bool wiped;
         public CloudPayload payload;
     }
 
@@ -33,6 +35,9 @@ namespace ShadowForge.Platform
         public string userId;
         public string platform;
         public bool exists;
+        public bool wiped;
+        public int wipeEpoch;
+        public int deletedCount;
         public int schemaVersion;
         public long updatedAt;
         public CloudPayload payload;
@@ -54,23 +59,31 @@ namespace ShadowForge.Platform
         public int schemaVersion;
         public long updatedAt;
         public long baseRemoteUpdatedAt;
+        public int wipeEpoch;
+        public bool forceOverwrite;
         public string clientFingerprint;
         public CloudPayload payload;
     }
 
+    [Serializable]
+    public sealed class WipeBody
+    {
+        public string reason;
+        public string freshSave;
+        public int schemaVersion;
+        public string clientFingerprint;
+    }
+
     /// <summary>
-    /// 《墨火问剑》发行登录、统一双域网络请求与微信小游戏宿主桥接：
-    /// 1. 登录主路径唯一委托给 Gp.PublishSdk.PublishAuthClient（独立 publish-auth 无状态云函数，零重复 wx.login）；
-    /// 2. 所有云请求共用主备双域（*.service.tcloudbase.com -> status==0 回退 *.ap-shanghai.app.tcloudbase.com 并记住本会话可用域）；
-    /// 3. 每次登录就绪（含命中本地 7 天缓存）必打 [Identity] 本地日志，确保 Unity Console / 开发者工具 / vConsole 1 秒可查；
-    /// 4. 封装启动即开转发（ShowShareMenu / OnShareAppMessage / OnShareTimeline）、剪切板复制、前后台事件钩子。
+    /// 《刷宝大侠》极薄平台适配层（100% 经工作室唯一统一包 com.gp.publish-sdk 驱动）：
+    /// - 统一初始化 PublishSdk（登录、CloudBase 双域容灾 HTTP、经分埋点、旁路 GameManage）；
+    /// - 封装游戏专属 mohuo-api 云存档调用、首帧转发菜单与前后台事件钩子。
     /// </summary>
     public static class CloudBackend
     {
         static bool _inited;
         static bool _announced;
         static bool _shareInited;
-        static string _activeBaseUrl = CloudConfig.BaseUrl;
 
         public static string UserId => PublishAuthClient.UserId;
         public static string OpenId => PublishAuthClient.OpenId;
@@ -97,16 +110,48 @@ namespace ShadowForge.Platform
         {
             if (_inited) return;
             _inited = true;
-            PublishAuthClient.Init(
-                CloudConfig.GameKey,
-                CloudConfig.BaseUrl + CloudConfig.PublishAuthBasePath,
-                CloudConfig.RequestTimeoutSec);
+
+#if MOHUO_WX
+            // 建立 Assembly-CSharp → Gp.PublishSdk.WeChat 的显式强引用并确保微信驱动第一时间就绪，
+            // 100% 杜绝 UnityLinker 静态裁剪导致微信真机退化为 anon 匿名登录并丢失 UnionID / GM 权限！
+            Gp.PublishSdk.WeChat.WxRuntimeDriver.EnsureRegistered();
+#endif
+
+            PublishSdk.Init(new PublishSdkInitOptions
+            {
+                GameKey = CloudConfig.GameKey,
+                AppVersion = AppVersionInfo.RawVersion,
+                ManageIdentityCacheKey = CloudConfig.ManageIdentityKey,
+                IsDevtoolsProvider = () => Gm.IsDevEnv,
+                IsWeChatProvider = () => IsWechatRuntime,
+                PlatformNameProvider = DetectAnalyticsPlatform,
+                DeviceInfoProvider = BuildDeviceInfo,
+                EnsureIdentityAsync = EnsureIdentityForManageAsync,
+            });
+            PublishSdk.Analytics.InstallUnityErrorHook();
+            if (LiveOpsClient.Current != null && !string.IsNullOrEmpty(LiveOpsClient.Current.configVersion))
+                PublishSdk.Analytics.SetConfigVersion(LiveOpsClient.Current.configVersion);
 
             if (PublishAuthClient.Session != null && !string.IsNullOrEmpty(PublishAuthClient.UserId))
             {
-                LogLocalIdentity("cache", PublishAuthClient.Session);
+                PublishAuthClient.LogIdentity("cache", PublishAuthClient.Session);
                 AnnounceReady();
             }
+        }
+
+        static Task EnsureIdentityForManageAsync(bool forceRefresh)
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            PublishAuthClient.Login((s, err) =>
+            {
+                if (err == null && s != null && !string.IsNullOrEmpty(s.userId))
+                {
+                    PublishAuthClient.LogIdentity("manage-refresh", s);
+                    AnnounceReady();
+                }
+                tcs.TrySetResult(err == null);
+            }, forceRefresh);
+            return tcs.Task;
         }
 
         public static IEnumerator EnsureToken(Action<string> done, bool forceRefresh = false)
@@ -116,7 +161,7 @@ namespace ShadowForge.Platform
             {
                 if (!_announced)
                 {
-                    LogLocalIdentity("cache", PublishAuthClient.Session);
+                    PublishAuthClient.LogIdentity("cache", PublishAuthClient.Session);
                     AnnounceReady();
                 }
                 done?.Invoke(null);
@@ -139,7 +184,7 @@ namespace ShadowForge.Platform
             {
                 LoginFailed = false;
                 LastError = "";
-                LogLocalIdentity("login", session);
+                PublishAuthClient.LogIdentity("login", session);
                 AnnounceReady();
                 done?.Invoke(null);
                 yield break;
@@ -210,61 +255,24 @@ namespace ShadowForge.Platform
             done?.Invoke(status, reply, desc);
         }
 
-        /// <summary>
-        /// 全游戏统一 JSON POST（登录主路径、云存档、经分上报、GameManage 旁路共享同源主备容灾）：
-        /// 优先发 BaseUrl (*.service.tcloudbase.com)，仅 status == 0 时回退 AltUrl 并记住当前会话可用域名。
-        /// </summary>
+        /// <summary>统一走 PublishSdk.Http（主备双域容灾），供 mohuo-api 云存档与活服配置复用。</summary>
         public static IEnumerator PostJson(string path, string json, string bearerToken, int timeoutSec, Action<long, string, string> done)
         {
-            string primary = string.IsNullOrEmpty(_activeBaseUrl) ? CloudConfig.BaseUrl : _activeBaseUrl;
-            long status = 0;
-            string text = null;
-            string netErr = null;
-            yield return PostRawOnce(primary + path, json, bearerToken, timeoutSec, (s, t, e) => { status = s; text = t; netErr = e; });
+            Init();
+            Dictionary<string, string> headers = null;
+            if (!string.IsNullOrEmpty(bearerToken))
+                headers = new Dictionary<string, string> { ["Authorization"] = "Bearer " + bearerToken };
 
-            if (status == 0)
+            var task = PublishSdk.Http.PostPathAsync(path, json ?? "{}", headers, Math.Max(3, timeoutSec) * 1000);
+            while (!task.IsCompleted) yield return null;
+
+            if (task.IsFaulted || task.Result == null)
             {
-                string fallback = primary == CloudConfig.BaseUrl ? CloudConfig.AltUrl : CloudConfig.BaseUrl;
-                if (!string.IsNullOrEmpty(fallback) && fallback != primary)
-                {
-                    Debug.LogWarning($"[CloudBackend] {primary}{path} unreachable (status=0, err={netErr}), fallback to {fallback}");
-                    long fbStatus = 0;
-                    string fbText = null;
-                    string fbErr = null;
-                    yield return PostRawOnce(fallback + path, json, bearerToken, timeoutSec, (s, t, e) => { fbStatus = s; fbText = t; fbErr = e; });
-                    if (fbStatus > 0)
-                    {
-                        _activeBaseUrl = fallback;
-                        status = fbStatus;
-                        text = fbText;
-                        netErr = fbErr;
-                    }
-                }
+                string err = task.Exception?.GetBaseException()?.Message ?? "http_faulted";
+                done?.Invoke(0, null, err);
+                yield break;
             }
-
-            done?.Invoke(status, text, netErr);
-        }
-
-        static IEnumerator PostRawOnce(string url, string json, string bearerToken, int timeoutSec, Action<long, string, string> done)
-        {
-            using (var req = new UnityWebRequest(url, "POST"))
-            {
-                req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json ?? "{}"));
-                req.downloadHandler = new DownloadHandlerBuffer();
-                req.SetRequestHeader("Content-Type", "application/json");
-                if (!string.IsNullOrEmpty(bearerToken))
-                    req.SetRequestHeader("Authorization", "Bearer " + bearerToken);
-                req.timeout = Math.Max(3, timeoutSec);
-                yield return req.SendWebRequest();
-                done?.Invoke(req.responseCode, req.downloadHandler != null ? req.downloadHandler.text : null, req.error);
-            }
-        }
-
-        static void LogLocalIdentity(string source, PublishSession s)
-        {
-            if (s == null || string.IsNullOrEmpty(s.userId)) return;
-            string unionText = string.IsNullOrEmpty(s.unionId) ? "(none)" : s.unionId;
-            Debug.Log($"[Identity] source={source} platform={s.platform} openId={s.openId} userId={s.userId} unionId={unionText}");
+            done?.Invoke(task.Result.StatusCode, task.Result.RawText, task.Result.Error);
         }
 
         static void AnnounceReady()
@@ -273,10 +281,11 @@ namespace ShadowForge.Platform
             LoginFailed = false;
             if (_announced) return;
             _announced = true;
+            PublishSdk.Manage.OnAccountResolved(UserId);
             AccountReady?.Invoke();
         }
 
-        // ==================== 微信小游戏宿主能力（转发 / 剪切板 / 前后台） ====================
+        // ==================== 微信小游戏宿主能力（转发 / 剪贴板 / 前后台） ====================
 
         /// <summary>首帧渲染后立刻调用，确保右上胶囊转发与朋友圈分享立即可用。</summary>
         public static void InitShareMenu()
@@ -297,6 +306,16 @@ namespace ShadowForge.Platform
                     imageUrl = CloudConfig.ShareImageUrl,
                     query = "from=share_card"
                 });
+                WX.OnShareTimeline(resolve =>
+                {
+                    Analytics.Share("timeline");
+                    resolve?.Invoke(new OnShareTimelineListenerResult
+                    {
+                        title = CloudConfig.ShareTitle,
+                        imageUrl = CloudConfig.ShareImageUrl,
+                        query = "from=share_timeline"
+                    });
+                });
             }
             catch (Exception ex)
             {
@@ -307,19 +326,7 @@ namespace ShadowForge.Platform
 
         public static void CopyToClipboard(string text)
         {
-            if (string.IsNullOrEmpty(text)) return;
-#if MOHUO_WX
-            try
-            {
-                WX.SetClipboardData(new SetClipboardDataOption { data = text });
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning("[CloudBackend] SetClipboardData failed: " + ex.Message);
-            }
-#else
-            GUIUtility.systemCopyBuffer = text;
-#endif
+            WxClipboard.Copy(text);
         }
 
         public static bool HookHide(Action onHide)
@@ -344,29 +351,23 @@ namespace ShadowForge.Platform
 #endif
         }
 
-        public static void CollectDeviceInfo(out string brand, out string model, out string system)
+        static PublishDeviceInfo BuildDeviceInfo()
         {
-            brand = "";
-            model = "";
-            system = "";
+            var dev = PublishDeviceInfo.CollectDefault();
 #if MOHUO_WX
             try
             {
                 var info = WX.GetDeviceInfo();
                 if (info != null)
                 {
-                    brand = (info.brand ?? "").Trim();
-                    model = (info.model ?? "").Trim();
-                    system = (info.system ?? "").Trim();
+                    if (!string.IsNullOrEmpty(info.brand)) dev.Brand = info.brand.Trim();
+                    if (!string.IsNullOrEmpty(info.model)) dev.Model = info.model.Trim();
+                    if (!string.IsNullOrEmpty(info.system)) dev.System = info.system.Trim();
                 }
             }
             catch (Exception) { }
 #endif
-            if (string.IsNullOrEmpty(model)) model = SystemInfo.deviceModel ?? "";
-            if (string.IsNullOrEmpty(system)) system = SystemInfo.operatingSystem ?? "";
-            if (brand.Length > 60) brand = brand.Substring(0, 60);
-            if (model.Length > 120) model = model.Substring(0, 120);
-            if (system.Length > 60) system = system.Substring(0, 60);
+            return dev;
         }
 
         public static string DetectAnalyticsPlatform()

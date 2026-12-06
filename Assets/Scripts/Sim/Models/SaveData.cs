@@ -10,7 +10,7 @@ namespace ShadowForge.Sim
     [Serializable]
     public sealed class SaveData
     {
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         public int Version = CurrentVersion;
         public long CreatedUtcSec;
@@ -62,6 +62,7 @@ namespace ShadowForge.Sim
         public List<int> OwnedSpiritLevels = new List<int>();
         public int SpiritPityCounter = 0;
         public int SpiritOrangePity = 0;
+        public bool StarterSpiritGifted = false; // 解锁剑灵阁首次赠送【青霜剑灵】+ 唤灵符×3 幂等位
 
         // 6.5 灵脉洞穴：探矿、6槽打磨队列与5座共鸣灵阵
         public int CavernStamina = 30;
@@ -80,14 +81,16 @@ namespace ShadowForge.Sim
         public int CurrentQuestIndex = 0;
         public int CurrentQuestProgress = 0;
         public int UnlockedFeatureMask = 0; // bitmask of FeatureId
+        public int SeenGuidesMask = 0;      // bitmask of GuideTopic（首次进入各功能自然迎新气泡已读记录）
         public int TotalKills = 0;
         public int TotalDrops = 0;
         public int TotalSalvages = 0;
         public int TotalCrafts = 0;
         public int TotalEnhances = 0;
 
-        // 8. 宗门图鉴、签到、7 日目标、成就、副本每日次数与坊市状态
+        // 8. 宗门图鉴、妖魔图鉴、签到、7 日目标、成就、副本每日次数与坊市状态
         public List<string> UnlockedCodexKeys = new List<string>();
+        public List<int> UnlockedBestiaryIds = new List<int>();
         public int SignInDaysClaimed = 0;
         public bool SignedInToday = false;
         public int ClaimedAchievementMask = 0;
@@ -100,12 +103,13 @@ namespace ShadowForge.Sim
         public int DailyFreeShopClaimedMask = 0;
 
         // 9. 仙盟（公会）与演武场（竞技场）深度成长数据（对齐《无尽宝藏》全系统！）
-        public string GuildName = "墨火仙盟";
+        public string GuildName = "侠客仙盟";
         public int GuildLevel = 1;
         public int GuildExp = 0;
         public int GuildContrib = 160;
         public int DailyGuildDonateLeft = 3;
         public int DailyGuildBossLeft = 2;
+        public int GuildBossBestDamage = 0;
         public int[] GuildTechLevels = new int[4];       // 0盟威攻击 1盟佑气血 2盟锋暴击 3盟运爆率
         public int[] DailyGuildShopBought = new int[4];
 
@@ -122,6 +126,7 @@ namespace ShadowForge.Sim
         public int DailyFreeReforgeLeft = 2;
         public int RedeemedCodeMask = 0;
         public bool AudioMuted = false;
+        public List<string> ClaimedLiveOpsEventIds = new List<string>();
 
         public static SaveData CreateFresh(long nowUtcSec, int dayKey)
         {
@@ -136,10 +141,10 @@ namespace ShadowForge.Sim
                 HeroLevel = 1,
                 ForgeLevel = 1
             };
-            // 开局赠送 30 枚魂晶与 180 铜钱，确保新手开局即可在底栏中央痛快连点【魂晶】爆装！
-            s.Currencies[(int)CurrencyType.Gold] = 180;
-            s.Currencies[(int)CurrencyType.ArcaneDust] = 60;
-            s.Currencies[(int)CurrencyType.SoulStone] = 30;
+            // 开局赠送 8 枚魂晶与 120 铜钱：既可快速完成首次魂晶召唤体验，又保留前 15 分钟从零起步的递进节奏！
+            s.Currencies[(int)CurrencyType.Gold] = 100;
+            s.Currencies[(int)CurrencyType.ArcaneDust] = 20;
+            s.Currencies[(int)CurrencyType.SoulStone] = 8;
             s.Currencies[(int)CurrencyType.Jade] = 80;
             s.Currencies[(int)CurrencyType.SpeedupTicket] = 3;
             return s;
@@ -194,7 +199,8 @@ namespace ShadowForge.Sim
             if (CavernLevel < 1) CavernLevel = 1;
             if (PolishLevel < 1) PolishLevel = 1;
             if (UnlockedCodexKeys == null) UnlockedCodexKeys = new List<string>();
-            if (string.IsNullOrEmpty(GuildName) || GuildName == "墨剑仙盟") GuildName = "墨火仙盟";
+            if (UnlockedBestiaryIds == null) UnlockedBestiaryIds = new List<int>();
+            if (string.IsNullOrEmpty(GuildName) || GuildName == "墨剑仙盟" || GuildName == "墨火仙盟") GuildName = "侠客仙盟";
             if (GuildLevel < 1) GuildLevel = 1;
             if (GuildTechLevels == null || GuildTechLevels.Length != 4) GuildTechLevels = new int[4];
             if (DailyGuildShopBought == null || DailyGuildShopBought.Length != 4) DailyGuildShopBought = new int[4];
@@ -204,6 +210,81 @@ namespace ShadowForge.Sim
             if (AutoSettings == null) AutoSettings = new AutoBattleSettings();
             if (AutoSettings.SoulCrystalMultiplier < 1 || AutoSettings.SoulCrystalMultiplier > 3)
                 AutoSettings.SoulCrystalMultiplier = 1;
+            if (ClaimedLiveOpsEventIds == null) ClaimedLiveOpsEventIds = new List<string>();
+        }
+
+        /// <summary>
+        /// 云端/双端冲突择优合并纯逻辑真源（0 UnityEngine 依赖，供 SaveManager 与单元测试共用）：
+        /// 优先更高通关 -> 更高境界 -> 更高世界之树等级 -> 更高战力 -> 更多击杀；
+        /// 同步单调保留世界之树等级、活跃中/更早完工的升级倒计时以及全部只增不减账号位，彻底杜绝 Lv.2→3 倒计时被并发云快照重置归零！
+        /// </summary>
+        public static SaveData MergeConflict(SaveData local, SaveData cloud)
+        {
+            if (local == null) return cloud;
+            if (cloud == null) return local;
+
+            SaveData winner;
+            SaveData other;
+            if (cloud.HighestStageCleared != local.HighestStageCleared)
+            {
+                winner = cloud.HighestStageCleared > local.HighestStageCleared ? cloud : local;
+                other = ReferenceEquals(winner, cloud) ? local : cloud;
+            }
+            else if (cloud.RealmLevel != local.RealmLevel)
+            {
+                winner = cloud.RealmLevel > local.RealmLevel ? cloud : local;
+                other = ReferenceEquals(winner, cloud) ? local : cloud;
+            }
+            else if (cloud.ForgeLevel != local.ForgeLevel)
+            {
+                winner = cloud.ForgeLevel > local.ForgeLevel ? cloud : local;
+                other = ReferenceEquals(winner, cloud) ? local : cloud;
+            }
+            else if (cloud.HighestPower != local.HighestPower)
+            {
+                winner = cloud.HighestPower > local.HighestPower ? cloud : local;
+                other = ReferenceEquals(winner, cloud) ? local : cloud;
+            }
+            else
+            {
+                winner = cloud.TotalKills >= local.TotalKills ? cloud : local;
+                other = ReferenceEquals(winner, cloud) ? local : cloud;
+            }
+
+            if (other.ForgeLevel > winner.ForgeLevel)
+            {
+                winner.ForgeLevel = other.ForgeLevel;
+                winner.ForgeUpgradeFinishUtcSec = other.ForgeUpgradeFinishUtcSec;
+            }
+            else if (other.ForgeLevel == winner.ForgeLevel)
+            {
+                if (winner.ForgeUpgradeFinishUtcSec <= 0 && other.ForgeUpgradeFinishUtcSec > 0)
+                    winner.ForgeUpgradeFinishUtcSec = other.ForgeUpgradeFinishUtcSec;
+                else if (winner.ForgeUpgradeFinishUtcSec > 0 && other.ForgeUpgradeFinishUtcSec > 0)
+                    winner.ForgeUpgradeFinishUtcSec = Math.Min(winner.ForgeUpgradeFinishUtcSec, other.ForgeUpgradeFinishUtcSec);
+            }
+
+            winner.UnlockedFeatureMask |= other.UnlockedFeatureMask;
+            winner.SeenGuidesMask |= other.SeenGuidesMask;
+            winner.StarterSpiritGifted |= other.StarterSpiritGifted;
+            winner.ClaimedAchievementMask |= other.ClaimedAchievementMask;
+            winner.ClaimedSevenDayMask |= other.ClaimedSevenDayMask;
+            winner.ClaimedMilestonePackMask |= other.ClaimedMilestonePackMask;
+            winner.RedeemedCodeMask |= other.RedeemedCodeMask;
+            winner.TotalAdWatches = Math.Max(winner.TotalAdWatches, other.TotalAdWatches);
+            winner.SpeedPrivilegeUntilUtcSec = Math.Max(winner.SpeedPrivilegeUntilUtcSec, other.SpeedPrivilegeUntilUtcSec);
+            winner.GuildBossBestDamage = Math.Max(winner.GuildBossBestDamage, other.GuildBossBestDamage);
+            if (winner.UnlockedBestiaryIds == null) winner.UnlockedBestiaryIds = new List<int>();
+            if (other.UnlockedBestiaryIds != null)
+            {
+                for (int i = 0; i < other.UnlockedBestiaryIds.Count; i++)
+                {
+                    int bid = other.UnlockedBestiaryIds[i];
+                    if (!winner.UnlockedBestiaryIds.Contains(bid))
+                        winner.UnlockedBestiaryIds.Add(bid);
+                }
+            }
+            return winner;
         }
     }
 }

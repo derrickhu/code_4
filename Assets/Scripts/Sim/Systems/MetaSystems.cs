@@ -27,10 +27,10 @@ namespace ShadowForge.Sim
             int realm = Math.Max(0, profile.RealmLevel);
             double mult = (1.0 + (stage - 1) * 0.32) * (1.0 + realm * 0.12);
 
-            res.Gold = Math.Max(10, (int)Math.Round(mins * 18.0 * mult));
-            res.ArcaneDust = Math.Max(5, (int)Math.Round(mins * 6.5 * mult));
-            res.SoulStone = Math.Max(1, (int)Math.Floor(mins / 12.0)); // 每 12 分钟离线聚 1 枚灵火
-            res.HeroExp = Math.Max(10, (int)Math.Round(mins * 14.0 * mult));
+            res.Gold = Math.Max(10, (int)Math.Round(mins * 6.5 * mult));
+            res.ArcaneDust = Math.Max(5, (int)Math.Round(mins * 2.6 * mult));
+            res.SoulStone = Math.Max(1, (int)Math.Floor(mins / 15.0)); // 每 15 分钟离线聚 1 枚魂晶
+            res.HeroExp = Math.Max(10, (int)Math.Round(mins * 10.0 * mult));
             return res;
         }
     }
@@ -71,75 +71,56 @@ namespace ShadowForge.Sim
             // 1. 主线任务可领奖
             rd.MainQuest = session.CanClaimCurrentQuest();
 
-            // 2. 世界之树可升级或倒计时已完工（独立于底部中央魂晶召唤！）
-            bool forgeDone = p.ForgeUpgradeFinishUtcSec > 0 && session.Clock.UtcNowSeconds >= p.ForgeUpgradeFinishUtcSec;
-            int forgeCost = MetaConfig.GetForgeUpgradeCost(p.ForgeLevel);
-            bool forgeCanUpgrade = p.ForgeUpgradeFinishUtcSec == 0 && forgeCost > 0 && session.GetCurrency(CurrencyType.ArcaneDust) >= forgeCost;
-            rd.WorldTree = forgeDone || forgeCanUpgrade;
-            rd.Furnace = rd.WorldTree;
+            // 2. 世界之树可升级或倒计时已完工（独立于底部中央魂晶召唤，未解锁不亮红点！）
+            if (session.IsFeatureUnlocked(FeatureId.Furnace))
+            {
+                bool forgeDone = p.ForgeUpgradeFinishUtcSec > 0 && session.Clock.UtcNowSeconds >= p.ForgeUpgradeFinishUtcSec;
+                int forgeCost = MetaConfig.GetForgeUpgradeCost(p.ForgeLevel);
+                bool forgeCanUpgrade = p.ForgeUpgradeFinishUtcSec == 0 && forgeCost > 0 && session.GetCurrency(CurrencyType.ArcaneDust) >= forgeCost;
+                rd.WorldTree = forgeDone || forgeCanUpgrade;
+                rd.Furnace = rd.WorldTree;
+            }
 
-            // 2.5 仙盟与演武场红点
-            rd.Guild = p.DailyGuildDonateLeft > 0 || p.DailyGuildBossLeft > 0 || p.GuildContrib >= session.GetGuildTechCost(0);
-            rd.Arena = p.DailyDungeonLeft[3] > 0 || p.ArenaHonor >= 60;
+            // 2.5 仙盟与演武场红点（业界顶级克制降噪：仅免费捐献未做/盟贡够研习、荣誉够兑高价值宝阁才亮，杜绝常驻满屏红点焦虑！）
+            rd.Guild = session.IsFeatureUnlocked(FeatureId.Guild)
+                    && (p.DailyGuildDonateLeft >= 3 || p.GuildContrib >= session.GetGuildTechCost(0));
+            rd.Arena = session.IsFeatureUnlocked(FeatureId.Arena)
+                    && p.ArenaHonor >= 120;
 
             // 3. 境界可渡劫晋升
-            rd.Realm = session.CanRealmBreakthrough();
+            rd.Realm = session.IsFeatureUnlocked(FeatureId.Realm) && session.CanRealmBreakthrough();
 
-            // 4. 武学殿：装备槽可强化 或 心法节点可升级
+            // 4. 武学殿：与内部 5 页签严格共用同一真源 GetMartialTabRedDots()，杜绝外部亮红点内部空白！
             if (session.IsFeatureUnlocked(FeatureId.MartialHall))
             {
-                int gold = session.GetCurrency(CurrencyType.Gold);
-                int stones = session.GetCurrency(CurrencyType.EnhanceStone);
-                for (int i = 0; i < 12; i++)
-                {
-                    int lv = p.SlotEnhanceLevels[i];
-                    if (gold >= MetaConfig.GetSlotEnhanceGoldCost(lv) && stones >= MetaConfig.GetSlotEnhanceStoneCost(lv))
-                    {
-                        rd.MartialHall = true;
-                        break;
-                    }
-                }
-                if (!rd.MartialHall)
-                {
-                    int scrolls = session.GetCurrency(CurrencyType.TalentScroll);
-                    int start = Math.Clamp(p.ActiveSpecIndex, 0, 2) * 12;
-                    for (int n = start; n < start + 12; n++)
-                    {
-                        var def = SkillAndTalentConfig.TalentNodes[n];
-                        int lv = p.TalentNodeLevels[n];
-                        if (lv < def.MaxLevel && scrolls >= SkillAndTalentConfig.GetTalentNodeScrollCost(def, lv))
-                        {
-                            rd.MartialHall = true;
-                            break;
-                        }
-                    }
-                }
-                if (!rd.MartialHall && (session.GetFreeBlessingPoints() > 0 || p.DailyFreeEngravingLeft > 0))
-                    rd.MartialHall = true;
+                bool[] mTabs = session.GetMartialTabRedDots();
+                rd.MartialHall = mTabs[0] || mTabs[1] || mTabs[2] || mTabs[3] || mTabs[4];
             }
 
-            // 5. 宗门：今日尚未签到 / 离线收益待领 / 成就或7日目标可领
-            rd.SectHall = !p.SignedInToday || (session.PendingOfflineReward != null && session.PendingOfflineReward.HasReward);
-            if (!rd.SectHall)
+            // 5. 宗门：仅解锁后亮红点（今日尚未签到 / 离线收益待领 / 成就或7日目标可领）
+            if (session.IsFeatureUnlocked(FeatureId.SectHall))
             {
-                for (int a = 0; a < SkillAndTalentConfig.Achievements.Length; a++)
-                    if (session.CanClaimAchievement(a)) { rd.SectHall = true; break; }
-            }
-            if (!rd.SectHall)
-            {
-                for (int g = 0; g < SkillAndTalentConfig.SevenDayTasks.Length; g++)
-                    if (session.CanClaimSevenDay(g)) { rd.SectHall = true; break; }
+                rd.SectHall = !p.SignedInToday || (session.PendingOfflineReward != null && session.PendingOfflineReward.HasReward);
+                if (!rd.SectHall)
+                {
+                    for (int a = 0; a < SkillAndTalentConfig.Achievements.Length; a++)
+                        if (session.CanClaimAchievement(a)) { rd.SectHall = true; break; }
+                }
+                if (!rd.SectHall)
+                {
+                    for (int g = 0; g < SkillAndTalentConfig.SevenDayTasks.Length; g++)
+                        if (session.CanClaimSevenDay(g)) { rd.SectHall = true; break; }
+                }
             }
 
-            // 6. 妖窟秘境：有免费次数 或 灵脉洞穴有体力探脉/有灵晶可打磨
+            // 6. 妖窟秘境：仅核心资源扫荡本有免费次数时亮红点（不为 5 点探矿体力常亮骚扰）
             if (session.IsFeatureUnlocked(FeatureId.Dungeon))
-                rd.Dungeon = p.DailyDungeonLeft[0] > 0 || p.DailyDungeonLeft[1] > 0 || p.DailyDungeonLeft[3] > 0 || p.CavernStamina >= 5;
+                rd.Dungeon = p.DailyDungeonLeft[0] > 0 || p.DailyDungeonLeft[1] > 0;
 
-            // 7. 剑灵阁：唤灵符>=1 或 灵玉>=120 或 任意剑灵可升星
+            // 7. 剑灵阁：仅拥有唤灵符或任意剑灵可升星时提示红点（绝不因玩家屯灵玉而常亮强催抽卡！）
             if (session.IsFeatureUnlocked(FeatureId.SpiritCabinet))
             {
-                rd.SpiritCabinet = session.GetCurrency(CurrencyType.SummonTicket) >= 1
-                                || session.GetCurrency(CurrencyType.Jade) >= 120;
+                rd.SpiritCabinet = session.GetCurrency(CurrencyType.SummonTicket) >= 1;
                 if (!rd.SpiritCabinet)
                 {
                     for (int i = 0; i < p.OwnedSpiritIds.Count; i++)
@@ -154,8 +135,11 @@ namespace ShadowForge.Sim
                 }
             }
 
-            // 8. 坊市：每日免费福利未领 或 还有免费广告刷新
-            rd.Shop = session.IsFeatureUnlocked(FeatureId.Shop) && (p.DailyShopRefreshLeft > 0 || (p.DailyFreeShopClaimedMask & 1) == 0);
+            // 8. 坊市：仅每日 100% 免费灵玉礼未领时亮红点（去掉广告刷新常亮红点）
+            rd.Shop = session.IsFeatureUnlocked(FeatureId.Shop) && (p.DailyFreeShopClaimedMask & 1) == 0;
+
+            // 9. 自动战斗减负中心：存在已解锁但尚未开启的减负模块时温和亮红点提示玩家减负升级
+            rd.AutoBattle = session.HasAnyUnenabledUnlockedAutoModule();
 
             return rd;
         }

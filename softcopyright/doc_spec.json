@@ -1,0 +1,455 @@
+{
+  "subtitle": "版本：V1.0.0",
+  "meta_rows": [
+    ["软件全称", "深圳幸运呱科技有限公司刷宝大侠小游戏软件"],
+    ["软件简称", "刷宝大侠"],
+    ["版本号", "V1.0.0"],
+    ["著作权人", "深圳幸运呱科技有限公司"],
+    ["开发工具与引擎", "团结引擎（Unity 2022.3 LTS）、Node.js 18"],
+    ["编程语言", "C#（客户端核心逻辑与界面）、JavaScript（云函数后端）"],
+    ["运行环境", "微信小游戏（iOS / Android 移动端），支持 macOS / Windows 桌面端同源运行"],
+    ["文档用途", "计算机软件著作权登记技术说明文档（与《软著源程序-刷宝大侠-V1.0.0.pdf》配套互证）"]
+  ],
+  "blocks": [
+    { "type": "h1", "text": "1 引言" },
+    { "type": "h2", "text": "1.1 软件概述与编写目的" },
+    { "type": "p", "text": "《刷宝大侠》是一款采用东方水墨武侠美术风格的竖屏放置打怪与刷宝升级类动作角色扮演小游戏软件。软件冷启动时先呈现包含游戏名称、适龄提示、分阶段加载进度条与国家新闻出版署标准四十八字健康游戏忠告的启动加载界面；加载完成后进入主界面，主角沿墨韵竹林、银杏孤峰、伏妖古刹、赤焰妖窟等章节地图自动前进并迎战敌方目标。玩家可通过击杀敌人或消耗魂晶抽取十二个槽位的装备，经左右对比窗口决定穿戴或分解，再使用灵尘升级世界之树、洗炼装备词缀、升级武学心法与符文、培养助战剑灵、参与灵脉洞穴与秘境副本，持续提升角色战力并推进关卡。" },
+    { "type": "p", "text": "本文档用于说明《刷宝大侠》V1.0.0 的系统分层架构、各业务模块的交互流程、数据结构与云端同步机制。文档对启动加载界面及每个核心功能均提供了真实运行状态下的实机截图，并摘录了工程中的关键实现代码；凡已收录于配套文档《软著源程序-刷宝大侠-V1.0.0.pdf》（前30页与后30页，共60页）中的源码文件与方法，均在正文与代码清单标题中标明了对应页码，便于审阅人员对照核验。" },
+    { "type": "h2", "text": "1.2 运行环境与技术栈" },
+    {
+      "type": "table",
+      "caption": "表 1-1 软件开发与运行环境说明",
+      "headers": ["类别", "配置与技术说明"],
+      "col_ratios": [0.26, 0.74],
+      "rows": [
+        ["目标运行平台", "微信小游戏（竖屏 9:16，逻辑分辨率 1080×1920，自适应全面屏安全区）"],
+        ["客户端引擎与语言", "团结引擎（Unity 2022.3 LTS），业务逻辑与渲染脚本全部采用 C# 编写"],
+        ["核心程序集划分", "ShadowForge.Sim（纯 C# 仿真与数值层，零 UnityEngine 依赖）与主工程表现层分离"],
+        ["后端云函数", "腾讯云 CloudBase 无服务器云函数 mohuo-api（Node.js 18，提供 /health、/save/pull、/save/push 接口）"],
+        ["数据存储方案", "本地主备双槽存档（mohuo_save_v2 / mohuo_save_v2_bak）结合云端集合 mohuo_playerData 乐观锁同步"],
+        ["合规与变现边界", "具备标准启动加载与健康游戏忠告首屏；全免充模式，无内购支付模块，无玩家自由文字聊天"]
+      ]
+    },
+
+    { "type": "h1", "text": "2 总体架构与核心数值设计" },
+    { "type": "h2", "text": "2.1 系统分层架构" },
+    { "type": "p", "text": "客户端代码按职责划分为界面与渲染表现层、核心业务仿真层、平台与存档适配层以及后端云服务层四个层级。核心战斗推进、装备掉落、属性汇总、洗炼与各类局外成长规则全部收敛在独立的 ShadowForge.Sim 程序集中，该程序集不引用 UnityEngine 命名空间，可以直接在编辑期通过单元测试框架脱离画面执行批量逻辑校验；渲染层订阅状态快照与战斗事件列表并刷新启动浮层、角色骨骼姿态、特效与界面控件。" },
+    {
+      "type": "arch_layers",
+      "caption": "图 2-1 刷宝大侠软件四层模块化架构图",
+      "layers": [
+        {
+          "title": "表现与交互层（Assets/Scripts/Game）",
+          "detail": "GameApp 入口 | LoadingOverlayView 启动加载 | BattleStageView 场景 | HeroRigView 换装 | BattleHudView / MetaDrawerHost 界面",
+          "arrow": "读取状态快照与事件队列，下发玩家操作指令"
+        },
+        {
+          "title": "核心仿真层（ShadowForge.Sim，纯 C# 逻辑）",
+          "detail": "GameSession 业务会话 | BattleSim 战斗推进 | BalanceTables 数值表 | StatAggregator 属性汇总 | SaveData 数据模型",
+          "arrow": "序列化存档与埋点事件"
+        },
+        {
+          "title": "平台与同步层（Assets/Scripts/Platform）",
+          "detail": "SaveManager 双槽本地存档 | CloudSync 防抖与冲突合并 | CloudBackend 网络请求 | Analytics 统计上报",
+          "arrow": "HTTPS + Bearer JWT 鉴权"
+        },
+        {
+          "title": "云端服务层（cloudfunctions/mohuo-api）",
+          "detail": "CloudBase 云函数 index.js（/health、/save/pull、/save/push）| NoSQL 集合 mohuo_playerData 乐观锁版本控制"
+        }
+      ]
+    },
+    { "type": "h2", "text": "2.2 源码目录结构与源程序对应关系" },
+    { "type": "p", "text": "本软件共纳入自研源码文件 42 个。在配套提交的 60 页源程序文档中，前 30 页（第1-30页）收录了启动加载浮层、数值配置、属性聚合、业务会话与战斗首领机制代码，后 30 页（第31-60页）收录了深度养成系统、本地双槽存档、云端同步客户端以及 CloudBase 云函数服务端代码，具体分布如表 2-1 所示。" },
+    {
+      "type": "table",
+      "caption": "表 2-1 核心源码文件与配套源程序文档页码对应表",
+      "headers": ["源码文件路径", "所属模块与主要职责", "源程序文档位置"],
+      "col_ratios": [0.36, 0.44, 0.20],
+      "rows": [
+        ["Assets/Scripts/Game/UI/LoadingOverlayView.cs", "启动加载界面、CADPA 12+ 适龄标、动态进度条与健康游戏忠告", "{ref:Assets/Scripts/Game/UI/LoadingOverlayView.cs}"],
+        ["Assets/Scripts/Sim/BalanceTables.cs", "20 阶炼炉掉率表、关卡与首领倍率曲线、防御减伤及战力公式", "{ref:Assets/Scripts/Sim/BalanceTables.cs}"],
+        ["Assets/Scripts/Sim/Systems/StatAggregator.cs", "全系统属性汇总（三桶聚合、硬上限限制与套装效果计算）", "{ref:Assets/Scripts/Sim/Systems/StatAggregator.cs}"],
+        ["Assets/Scripts/Sim/GameSession.cs", "魂晶召唤、世界之树升阶、槽位强化、境界突破、副本与剑灵召唤", "{ref:Assets/Scripts/Sim/GameSession.cs}"],
+        ["Assets/Scripts/Sim/BattleSim.cs", "自动推进战斗、三段重剑攻击、五技能符文与首领机制判定", "{ref:Assets/Scripts/Sim/BattleSim.cs}"],
+        ["Assets/Scripts/Sim/GameSession.DeepSystems.cs", "符文刻印、经脉赐福、灵脉洞穴、仙盟、演武场、洗炼与密令", "{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs}"],
+        ["Assets/Scripts/Platform/SaveManager.cs", "本地主备双槽存档读写、版本迁移与云端冲突择优合并", "{ref:Assets/Scripts/Platform/SaveManager.cs}"],
+        ["Assets/Scripts/Platform/CloudSync.cs", "启动拉取、6 秒超时离线降级、防抖推送与 409 冲突重试", "{ref:Assets/Scripts/Platform/CloudSync.cs}"],
+        ["cloudfunctions/mohuo-api/index.js", "云端接口路由、JWT 身份校验与文档级乐观锁写入", "{ref:cloudfunctions/mohuo-api/index.js}"],
+        ["Assets/Scripts/Game/HeroRigView.cs 等", "二骨 IK 换装表现、场景视差、主界面与局外弹窗绘制", "完整源码中部"]
+      ]
+    },
+    { "type": "h2", "text": "2.3 核心数值曲线与属性聚合实现" },
+    { "type": "p", "text": "为了避免后期怪物数值膨胀后防御属性失效或溢出，游戏在 BalanceTables.cs（见源程序文档{ref:Assets/Scripts/Sim/BalanceTables.cs}）中采用双曲线减伤公式计算免伤比例：减伤率等于防御值除以（防御值加上随关卡按 1.30 倍递增的基准常数），并设 72% 上限。装备与角色战力分别由 CalcItemPower 和 CalcHeroPower 统一计算，保证界面显示、自动换装比较和境界门槛使用的是同一套数值口径。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/BalanceTables.cs",
+      "symbol": "CalcDefenseReduction",
+      "max_lines": 12,
+      "title": "代码清单 2-1：防御双曲线减伤计算（BalanceTables.cs）"
+    },
+    { "type": "p", "text": "角色每次更换装备、升级心法、提升剑灵星级或触发仙盟科技后，系统会调用 StatAggregator.ApplyMetaBonuses（见源程序文档{ref:Assets/Scripts/Sim/Systems/StatAggregator.cs#ApplyMetaBonuses}），按基础值、百分比加成与终局上限三个步骤汇总攻击、生命、防御、暴击率、攻速、吸血和最终增伤等属性，并对暴击率、吸血率、减伤和攻速倍率施加硬上限约束，防止数值失控。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/Systems/StatAggregator.cs",
+      "symbol": "ApplyMetaBonuses",
+      "max_lines": 22,
+      "title": "代码清单 2-2：全系统属性汇总与上限控制（StatAggregator.cs）"
+    },
+
+    { "type": "h1", "text": "3 核心功能模块设计与代码实现" },
+
+    { "type": "h2", "text": "3.1 启动加载界面与健康游戏忠告" },
+    { "type": "p", "text": "用户启动《刷宝大侠》后，客户端首先在屏幕顶层展示独立的启动加载界面（如图 3-1 所示）。界面背景为 9:16 竖屏水墨武侠主视觉，左上角安全区内展示绿色 CADPA 12+ 适龄提示徽章，顶部居中位置展示软件名称《刷宝大侠》及副标。底部暗墨过渡区内依次排布当前初始化阶段说明、带百分比显示的动态加载进度条、玩法小贴士、国家新闻出版署标准四十八字《健康游戏忠告》（抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。）以及著作权人与版本号信息。" },
+    { "type": "image", "file": "00_loading_screen.jpg", "caption": "图 3-1 《刷宝大侠》启动加载界面（含主视觉、适龄提示、进度条与健康游戏忠告）", "max_h": 92 },
+    { "type": "p", "text": "启动加载界面的构建与淡出控制实现于 LoadingOverlayView.cs（见源程序文档{ref:Assets/Scripts/Game/UI/LoadingOverlayView.cs}）。其中 BuildLoadingFooter（见源程序文档{ref:Assets/Scripts/Game/UI/LoadingOverlayView.cs#BuildLoadingFooter}）负责挂载进度条、小贴士与健康游戏忠告常量文本；Tick 方法（见源程序文档{ref:Assets/Scripts/Game/UI/LoadingOverlayView.cs#Tick}）等待引擎初始画面结束后按缓动曲线推进加载进度条，后台并行执行本地读档与云同步启动，加载完成后平滑淡出并释放触控拦截进入主战场。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Game/UI/LoadingOverlayView.cs",
+      "symbol": "BuildLoadingFooter",
+      "max_lines": 24,
+      "title": "代码清单 3-1：启动进度条与健康游戏忠告构建（LoadingOverlayView.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Game/UI/LoadingOverlayView.cs",
+      "symbol": "Tick",
+      "max_lines": 22,
+      "title": "代码清单 3-2：启动加载阶段推进与平滑淡出控制（LoadingOverlayView.cs）"
+    },
+
+    { "type": "h2", "text": "3.2 主界面自动推进战斗与首领挑战" },
+    { "type": "p", "text": "启动加载界面淡出后即进入主界面。上半区为横向推进的水墨战斗场景，中下部集中显示十二个装备槽位与魂晶祭坛，最底部为五个一级功能页签（宗门、剑灵、武学、秘境、仙盟/坊市）。场景中主角会自动向前移动并寻找射程内的敌人，进入近战范围后循环执行三段重剑挥砍动作，同时底部五个主动技能槽在冷却结束后自动或由玩家手动点击触发。常规关卡包含若干普通波次，清完普通波次后自动进入或点击进入关底首领战。" },
+    { "type": "p", "text": "不同章节的关底首领具备差异化的周期性机制，例如炎魔护盾、玄铁金身或嗜血四连袭，在进入首领战前可查看首领机制、推荐战力与克制流派提示，战斗中首领蓄力前也会给出预警提示；击败首领后弹出胜利结算横幅并发放金币、灵尘与魂晶奖励，随后推进至下一关卡。主界面战斗、首领预告、首领对决与胜利结算画面如图 3-2 至图 3-5 所示。" },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "01_opening_battle.jpg", "caption": "图 3-2 主界面自动推进战斗、顶部资源栏与底部操作栏" },
+        { "file": "08_boss_preview.jpg", "caption": "图 3-3 关底首领挑战前机制预告与推荐战力界面" }
+      ]
+    },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "21_boss_battle.jpg", "caption": "图 3-4 关底首领战斗界面与分层血条显示" },
+        { "file": "22_victory_banner.jpg", "caption": "图 3-5 击败首领后的胜利结算与奖励发放画面" }
+      ]
+    },
+    { "type": "p", "text": "战斗状态机由 BattleSim 类驱动（见源程序文档{ref:Assets/Scripts/Sim/BattleSim.cs}）。其中 GetStageBossMechanic（见源程序文档{ref:Assets/Scripts/Sim/BattleSim.cs#GetStageBossMechanic}）根据关卡索引映射首领机制类型与克制流派，Tick 方法（位于完整工程源码中部 BattleSim.cs）按固定最大步长推进角色移动、三段普攻命中延迟、技能冷却、剑灵助战以及首领蓄力逻辑，并把伤害跳字、暴击和掉落物写入事件队列供表现层读取。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/BattleSim.cs",
+      "symbol": "GetStageBossMechanic",
+      "max_lines": 14,
+      "title": "代码清单 3-3：关底首领机制与克制流派映射（BattleSim.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/BattleSim.cs",
+      "symbol": "Tick",
+      "max_lines": 22,
+      "title": "代码清单 3-4：战斗主循环步进与技能护盾调度（BattleSim.cs，完整源码中部）",
+      "cross_ref": false
+    },
+
+    { "type": "h2", "text": "3.3 角色实时换装与二骨逆向运动学表现" },
+    { "type": "p", "text": "角色配备十二个装备槽位，其中武器（重剑）、头盔（冠笠）、胸甲（武服）、护肩、护臂、战靴和背饰（剑翼）七个部位直接绑定在主角纸娃娃骨架上，穿戴不同品阶装备后会立刻切换对应挂件贴图并播放装备替换特效；其余腰带、玉佩、扳指、符箓和道印五个饰品槽位负责补充攻防与附加词缀。角色行走时，表现层根据地面高度和步态相位通过二骨解析逆向运动学计算双腿关节角度，并在三段攻击过程中同步驱动肩肘腕旋转与重剑刀光轨迹。穿戴中阶与太古高阶装备后的主角实时换装效果如图 3-6 与图 3-7 所示。" },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "03_hero_t3_bamboo.jpg", "caption": "图 3-6 主角穿戴中阶七部位装备后的实时换装效果" },
+        { "file": "04_hero_t5_ancient.jpg", "caption": "图 3-7 主角穿戴太古高阶装备后的全套外观与剑翼效果" }
+      ]
+    },
+    { "type": "p", "text": "穿戴变更时，仿真层通过 StatAggregator.ApplyMetaBonuses（见源程序文档{ref:Assets/Scripts/Sim/Systems/StatAggregator.cs#ApplyMetaBonuses}）重新汇总装备属性与战力，表现层的 HeroRigView.ApplySlot（位于工程完整源码中部 Assets/Scripts/Game/HeroRigView.cs）则根据装备槽位与外观档位（VisualTier）从资源库读取对应挂件图片并挂载到骨架节点上。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Game/HeroRigView.cs",
+      "symbol": "ApplySlot",
+      "max_lines": 22,
+      "title": "代码清单 3-5：角色可视装备槽位实时换装（HeroRigView.cs，完整源码中部）",
+      "cross_ref": false
+    },
+
+    { "type": "h2", "text": "3.4 魂晶召唤、装备对比与世界之树升阶" },
+    { "type": "p", "text": "玩家击杀怪物或完成任务后会持续获得魂晶。点击主界面底部中央的魂晶祭坛，系统根据当前选择的倍率（1 倍、2 倍或 3 倍）消耗对应数量魂晶并连续生成多件候选装备，自动选出战力最高的一件弹出左右对比面板：左侧显示当前槽位已穿戴装备，右侧显示新抽取装备，并逐项标出战力与词缀差值。玩家可点击穿戴直接替换，或点击分解将旧装备转化为金币与红晶灵尘。" },
+    { "type": "p", "text": "消耗红晶可点击世界之树入口开启升阶倒计时（共 1 至 20 阶），支持使用加速券缩短等待时间；世界之树等级越高，抽取到史诗、传说、神话和太古品阶装备的概率越高。此外，游戏提供自动挂机设置窗口，允许玩家按品阶门槛与战力升降条件自动处理新掉落装备，减少重复操作。上述三个界面的实机画面如图 3-8 至图 3-10 所示。" },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "02_loot_compare.jpg", "caption": "图 3-8 魂晶召唤后的左右双页装备对比与穿戴/分解操作" },
+        { "file": "06_world_tree.jpg", "caption": "图 3-9 世界之树等级、各品阶掉率表与升阶倒计时界面" }
+      ]
+    },
+    { "type": "image", "file": "07_auto_settings.jpg", "caption": "图 3-10 自动装备筛选与分解规则配置窗口", "max_h": 82 },
+    { "type": "p", "text": "魂晶多倍召唤、十抽史诗保底和二十八抽传说保底实现于 GameSession.SummonFromSoulCrystal（见源程序文档{ref:Assets/Scripts/Sim/GameSession.cs#SummonFromSoulCrystal}），抽卡概率权重直接读取 BalanceTables.cs 中的 20 阶爆率表（见源程序文档{ref:Assets/Scripts/Sim/BalanceTables.cs}）；世界之树升阶消耗校验与倒计时启动实现于 GameSession.TryUpgradeForge（见源程序文档{ref:Assets/Scripts/Sim/GameSession.cs#TryUpgradeForge}）。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.cs",
+      "symbol": "SummonFromSoulCrystal",
+      "max_lines": 24,
+      "title": "代码清单 3-6：魂晶多倍抽取与史诗/传说保底逻辑（GameSession.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.cs",
+      "symbol": "TryUpgradeForge",
+      "max_lines": 18,
+      "title": "代码清单 3-7：世界之树升阶扣费与倒计时启动（GameSession.cs）"
+    },
+
+    { "type": "h2", "text": "3.5 装备槽位详情、词缀洗炼与槽位强化" },
+    { "type": "p", "text": "在主界面直接点击十二个已穿戴装备槽位中的任意一格，会弹出神兵详情与锻造窗口（如图 3-11 所示）。该窗口集成三项养成功能：第一是槽位强化，消耗金币与灵尘提升该装备栏位的强化等级，强化等级绑定在槽位本身，后续更换新装备时 100% 继承；第二是词缀洗炼，可消耗灵尘重新随机装备的附加词缀（暴击、攻速、吸血、暴伤、技能增伤或防御），并支持勾选锁定满意的词条（按锁定数量消耗灵玉）；第三是套装状态展示，史诗及以上装备随机归属沧澜疾风、赤炎破军或玄甲镇岳三套之一，凑齐 2 件、4 件或 6 件即自动激活对应属性加成。" },
+    { "type": "image", "file": "05_equip_reforge.jpg", "caption": "图 3-11 已穿戴装备详情弹窗（含词缀洗炼、锁词条与槽位强化）", "max_h": 84 },
+    { "type": "p", "text": "槽位强化逻辑位于 GameSession.TryEnhanceSlot（见源程序文档{ref:Assets/Scripts/Sim/GameSession.cs#TryEnhanceSlot}），带锁词条掩码的词缀重随逻辑位于 GameSession.TryReforgeEquipAffixes（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryReforgeEquipAffixes}），两者在修改存档数据后均立即触发战力重算与存档落盘。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.cs",
+      "symbol": "TryEnhanceSlot",
+      "max_lines": 18,
+      "title": "代码清单 3-8：装备槽位强化与换装继承逻辑（GameSession.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryReforgeEquipAffixes",
+      "max_lines": 24,
+      "title": "代码清单 3-9：装备词缀洗炼与灵玉锁词条判定（GameSession.DeepSystems.cs）"
+    },
+
+    { "type": "h2", "text": "3.6 武学殿（心法树、技能符文与经脉赐福）" },
+    { "type": "p", "text": "点击底部导航的「武学」页签可进入武学殿，包含心法树、技能符文、符文刻印与经脉赐福四个子页（如图 3-12 至图 3-15 所示）。玩家可为五个主动技能（破空焰斩、墨火旋风、崩山裂地、金钟血怒、万剑归宗）升级技能等级，并从每个技能对应的三个符文变体中择一激活以改变技能效果；同时可在疾风、炎爆、玄甲三条分支共 36 个心法节点中投入资源，并保存三套流派方案随时一键切换。符文刻印台支持单抽或十连抽取符文碎片用于提升符文等级；经脉赐福页则将随角色成长获得的赐福点数自由分配到攻击、生命、防御、暴击、攻速、吸血、暴伤和技能增伤八项属性中，且支持随时免费一键重置。" },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "09_martial_talent.jpg", "caption": "图 3-12 武学殿三系心法树节点加点与三套流派预设界面" },
+        { "file": "10_martial_skill_rune.jpg", "caption": "图 3-13 五个主动技能升级与三选一符文变体切换界面" }
+      ]
+    },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "11_martial_engraving.jpg", "caption": "图 3-14 符文刻印台抽取与十五种符文升级界面" },
+        { "file": "12_martial_blessing.jpg", "caption": "图 3-15 八项经脉赐福自由加点与免费重置界面" }
+      ]
+    },
+    { "type": "p", "text": "流派预设切换实现于 GameSession.SwitchBuildPreset（见源程序文档{ref:Assets/Scripts/Sim/GameSession.cs#SwitchBuildPreset}），符文刻印抽取实现于 GameSession.TryEngraveRunes（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryEngraveRunes}），经脉赐福加点校验实现于 GameSession.TryApplyBlessingAllocation（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryApplyBlessingAllocation}）。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.cs",
+      "symbol": "SwitchBuildPreset",
+      "max_lines": 18,
+      "title": "代码清单 3-10：三套武学流派预设保存与切换（GameSession.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryEngraveRunes",
+      "max_lines": 20,
+      "title": "代码清单 3-11：符文刻印单抽/十连与碎片累加（GameSession.DeepSystems.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryApplyBlessingAllocation",
+      "max_lines": 18,
+      "title": "代码清单 3-12：八维经脉赐福加点合法性校验（GameSession.DeepSystems.cs）"
+    },
+
+    { "type": "h2", "text": "3.7 剑灵阁（召唤、升星升级与双槽助战）" },
+    { "type": "p", "text": "「剑灵」页签管理八位水墨风格的随行剑灵，按战斗职能分为输出、治疗与护盾三种定位（如图 3-16 与图 3-17 所示）。玩家可消耗剑灵召唤券执行单抽或十连召唤，系统内置 30 抽必得紫色品质、80 抽必得橙色品质的保底计数；重复抽到的剑灵会自动折算为对应碎片，用于升星以增强助战技能倍率，同时也可消耗金币和灵尘提升剑灵等级。已解锁的剑灵可配置到两个出战槽位中，进入战斗后随角色同步行动并按周期触发攻击、回血或护盾技能。" },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "13_spirit_hall.jpg", "caption": "图 3-16 剑灵阁总览（双槽上阵配置与八位剑灵列表）" },
+        { "file": "14_spirit_cultivate.jpg", "caption": "图 3-17 剑灵升级、碎片升星与保底召唤操作界面" }
+      ]
+    },
+    { "type": "p", "text": "剑灵保底召唤与重复转碎片逻辑位于 GameSession.TrySummonSpirit（见源程序文档{ref:Assets/Scripts/Sim/GameSession.cs#TrySummonSpirit}），剑灵等级培养位于 GameSession.TryLevelUpSpirit（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryLevelUpSpirit}），上阵变更后会调用 SyncBattleSkillsAndSpirits 同步至战斗仿真器。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.cs",
+      "symbol": "TrySummonSpirit",
+      "max_lines": 24,
+      "title": "代码清单 3-13：剑灵保底召唤与重复转碎片逻辑（GameSession.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryLevelUpSpirit",
+      "max_lines": 18,
+      "title": "代码清单 3-14：剑灵等级提升与属性刷新（GameSession.DeepSystems.cs）"
+    },
+
+    { "type": "h2", "text": "3.8 妖窟秘境、无尽剑塔与灵脉洞穴" },
+    { "type": "p", "text": "「秘境」页签集中提供四项资源与挑战副本以及灵脉洞穴玩法（如图 3-18 与图 3-19 所示）。四个副本分别为灵尘矿脉（产出灵尘）、妖王悬赏（产出金币与灵玉）、无尽剑塔（逐层攀登挑战首领）以及演武场入口；已通关的资源副本每日支持消耗扫荡次数直接领取奖励。灵脉洞穴则包含探矿、六槽原石打磨与五座灵阵共鸣三个环节：玩家消耗体力开采灵晶原石并放入打磨队列，打磨完成后自动转化为对应灵阵的永久攻击、生命、防御、暴击或减伤属性，同时累积探矿与打磨经验以提升洞穴等级。" },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "15_dungeon_banners.jpg", "caption": "图 3-18 妖窟秘境副本大厅（矿脉、悬赏、剑塔与扫荡入口）" },
+        { "file": "16_cavern_resonance.jpg", "caption": "图 3-19 灵脉洞穴探矿、六槽打磨队列与灵阵共鸣界面" }
+      ]
+    },
+    { "type": "p", "text": "副本准入校验与战斗模式切换实现于 GameSession.TryEnterDungeon（见源程序文档{ref:Assets/Scripts/Sim/GameSession.cs#TryEnterDungeon}），灵脉洞穴的体力消耗、矿石掉落与打磨队列结算分别实现于 GameSession.TryExploreCavern 与 TryPolishCrystal（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryExploreCavern}、{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryPolishCrystal}）。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.cs",
+      "symbol": "TryEnterDungeon",
+      "max_lines": 20,
+      "title": "代码清单 3-15：秘境副本准入校验与模式切换（GameSession.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryExploreCavern",
+      "max_lines": 22,
+      "title": "代码清单 3-16：灵脉洞穴开采与矿石品阶结算（GameSession.DeepSystems.cs）"
+    },
+
+    { "type": "h2", "text": "3.9 宗门仙山、离线挂机与境界突破" },
+    { "type": "p", "text": "「宗门」页签汇总了每日签到、成就奖励、七日成长目标、装备外观图鉴、离线聚灵阵以及二十四阶境界突破等日常与长期成长入口（如图 3-20 所示）。离线聚灵阵根据当前时间戳与上次领取时间戳的差值按分钟结算挂机金币、灵尘与魂晶，单次累计上限 8 至 12 小时，玩家上线后可直接领取或选择双倍领取。境界突破按炼气、筑基、金丹至大乘等二十四个阶段依次递进，满足通关章节与角色战力双项门槛后点击渡劫突破即可永久提高全属性并刷新头衔显示。" },
+    { "type": "image", "file": "17_sect_courtyard.jpg", "caption": "图 3-20 宗门仙山总览（签到、离线聚灵阵、成就、七日与境界突破入口）", "max_h": 84 },
+    { "type": "p", "text": "境界突破的条件校验与属性刷新实现于 GameSession.TryRealmBreakthrough（见源程序文档{ref:Assets/Scripts/Sim/GameSession.cs#TryRealmBreakthrough}），离线时长折算与奖励发放实现于 GameSession.ClaimOfflineReward（见源程序文档{ref:Assets/Scripts/Sim/GameSession.cs#ClaimOfflineReward}），每日零点重置则统一依据工程 SimClock.cs 的东八区自然日判定。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.cs",
+      "symbol": "TryRealmBreakthrough",
+      "max_lines": 18,
+      "title": "代码清单 3-17：二十四阶境界渡劫条件校验与突破（GameSession.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.cs",
+      "symbol": "ClaimOfflineReward",
+      "max_lines": 16,
+      "title": "代码清单 3-18：离线聚灵阵挂机收益结算（GameSession.cs）"
+    },
+
+    { "type": "h2", "text": "3.10 侠客仙盟、演武场与大侠珍宝坊" },
+    { "type": "p", "text": "游戏同时内置侠客仙盟、演武场与大侠珍宝坊三个扩展玩法与福利入口（如图 3-21 至图 3-23 所示）。在侠客仙盟中，玩家可每日进行资源捐献以提升仙盟等级并获得盟贡，随后在仙盟科技页升级攻击、生命、防御和掉率四项百分比科技，或每日挑战仙盟魔尊获取额外魂晶与盟贡并在盟贡宝阁兑换养成材料。演武场划分五个段位，玩家可根据当前战力挑选对手发起挑战并获取积分与荣誉币，荣誉币可在荣誉宝阁兑换奖励。大侠珍宝坊完全采用免费通关里程碑与每日免费福利结构，不接入任何充值或内购计费接口。" },
+    {
+      "type": "image_pair",
+      "items": [
+        { "file": "18_guild_tech.jpg", "caption": "图 3-21 侠客仙盟捐献、四项百分比科技与魔尊讨伐界面" },
+        { "file": "19_arena_hall.jpg", "caption": "图 3-22 演武场段位积分、对手列表与挑战界面" }
+      ]
+    },
+    { "type": "image", "file": "20_shopkeeper_market.jpg", "caption": "图 3-23 大侠珍宝坊免费通关里程碑与日常福利界面", "max_h": 82 },
+    { "type": "p", "text": "上述三类业务的规则实现均集中在 GameSession.DeepSystems.cs 中：仙盟科技升级位于 TryUpgradeGuildTech（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryUpgradeGuildTech}），演武场对手战力比对与积分发放位于 TryChallengeArenaRival（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryChallengeArenaRival}），珍宝坊通关里程碑领取位于 TryClaimMilestonePack（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryClaimMilestonePack}）。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryUpgradeGuildTech",
+      "max_lines": 18,
+      "title": "代码清单 3-19：仙盟科技扣费升级与属性刷新（GameSession.DeepSystems.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryChallengeArenaRival",
+      "max_lines": 24,
+      "title": "代码清单 3-20：演武场挑战结算与段位荣誉发放（GameSession.DeepSystems.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryClaimMilestonePack",
+      "max_lines": 14,
+      "title": "代码清单 3-21：珍宝坊免充通关里程碑领取（GameSession.DeepSystems.cs）"
+    },
+
+    { "type": "h2", "text": "3.11 侠客档案设置与江湖密令兑换" },
+    { "type": "p", "text": "点击主界面左上角主角头像可打开侠客档案设置弹窗（如图 3-24 所示）。该窗口提供音效与背景配乐一键静音开关、云端存档当前同步状态提示与手动立即同步按钮、当前账号标识复制按钮、软件版本号显示（刷宝大侠 v1.0.0）以及预设江湖密令兑换入口（SHUABAO666、SHUABAO888、DAXIA2026、VIP666）。软件内不包含任何自由文本聊天室或玩家间私聊输入框，测试辅助开关在非开发环境下默认关闭。" },
+    { "type": "image", "file": "23_settings_account.jpg", "caption": "图 3-24 侠客档案设置弹窗（音效开关、云存档同步、ID 复制与密令兑换）", "max_h": 84 },
+    { "type": "p", "text": "密令兑换由 GameSession.TryRedeemGiftCode（见源程序文档{ref:Assets/Scripts/Sim/GameSession.DeepSystems.cs#TryRedeemGiftCode}）处理：对输入字符串做去空白与大写归一化后匹配预设密令表，并通过位掩码 RedeemedCodeMask 防止同一账号重复领取。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "symbol": "TryRedeemGiftCode",
+      "max_lines": 22,
+      "title": "代码清单 3-22：预设江湖密令归一化校验与防重领（GameSession.DeepSystems.cs）"
+    },
+
+    { "type": "h1", "text": "4 数据存储与云端同步设计" },
+    { "type": "h2", "text": "4.1 本地双槽原子存档与冲突合并" },
+    { "type": "p", "text": "用户进度数据统一序列化为 SaveData 对象（版本号 Version = 2），字段严格采用定长基础数组和强类型列表，不依赖不可序列化的字典类型；每次读取后自动调用 EnsureArrayIntegrity 校验数组长度，兼容版本升级后新增的存档字段。核心持久化字段按业务域汇总如表 4-1 所示。" },
+    {
+      "type": "table",
+      "caption": "表 4-1 SaveData 核心存档数据结构说明",
+      "headers": ["数据分组", "关键持久化字段", "容错与合并规则"],
+      "col_ratios": [0.20, 0.42, 0.38],
+      "rows": [
+        ["基础信息", "Version(2)、CreatedUtcSec、LastSaveUtcSec、LastDailyResetDay", "按 UTC+8 自然日比对触发跨天重置"],
+        ["推关与成长", "StageIndex、WaveInStage、HighestStageCleared、HeroLevel、RealmLevel、HighestPower", "多端冲突时按最高通关、最高境界与最高战力择优保留"],
+        ["装备与炼炉", "Currencies[9]、Equipped[12]、SlotEnhanceLevels[12]、ForgeLevel、ForgeEpicPity、ForgeLegPity", "数组定长序列化；保底计数与槽位强化随档落盘"],
+        ["武学与经脉", "ActiveSpecIndex、ActivePresetIndex、SkillLevels[5]、SkillRunes[5]、RuneLevels[15]、TalentNodeLevels[36]、BlessingPoints[8]", "读档时自动校验数组长度，缺失项补默认值不坏档"],
+        ["剑灵与灵脉", "EquippedSpiritIds[2]、OwnedSpiritIds/Stars/Shards/Levels、CrystalQueue[6]、ResonatedCrystalPower[5]", "多列表长度同步对齐，避免下标越界"],
+        ["仙盟与设置", "GuildName/Level/Contrib/TechLevels[4]、ArenaScore/Rank/Honor、RedeemedCodeMask、AudioMuted", "位掩码字段在冲突合并时按位或保留已领状态"]
+      ]
+    },
+    { "type": "p", "text": "为避免玩家在写入存档瞬间强退导致本地 JSON 截断损坏，SaveManager.Save（见源程序文档{ref:Assets/Scripts/Platform/SaveManager.cs#Save}）在写入主槽（mohuo_save_v2）之前，会先将上一份校验完好的存档备份到副槽（mohuo_save_v2_bak）；启动读档时若主槽解析失败，则自动回退读取副槽恢复进度。多设备登录产生分歧时，SaveManager.MergeCloudSave（见源程序文档{ref:Assets/Scripts/Platform/SaveManager.cs#MergeCloudSave}）会按进度优先原则自动合并本地与云端存档。" },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Platform/SaveManager.cs",
+      "symbol": "Save",
+      "max_lines": 20,
+      "title": "代码清单 4-1：本地主备双槽原子写入（SaveManager.cs）"
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Platform/SaveManager.cs",
+      "symbol": "MergeCloudSave",
+      "max_lines": 20,
+      "title": "代码清单 4-2：本地与云端存档冲突择优合并（SaveManager.cs）"
+    },
+
+    { "type": "h2", "text": "4.2 CloudBase 双向云存档与云函数接口" },
+    { "type": "p", "text": "游戏在启动完成后立刻使用本地存档进入主界面，同时异步执行 CloudSync.Startup（见源程序文档{ref:Assets/Scripts/Platform/CloudSync.cs#Startup}）拉取云端存档。若 6 秒内网络无响应，系统自动降级为纯本地离线运行，避免卡死在加载页；网络正常时则按时间戳和版本号与云端比对。游戏运行期间的存档改动会先经由 CloudSync.Touch 防抖合并，在切后台或退出时调用 FlushNow（见源程序文档{ref:Assets/Scripts/Platform/CloudSync.cs#FlushNow}）立即推送至云端。云端接口定义如表 4-2 所示。" },
+    {
+      "type": "table",
+      "caption": "表 4-2 CloudBase 云函数 mohuo-api 接口一览表",
+      "headers": ["接口路径", "请求方式", "鉴权与业务处理说明"],
+      "col_ratios": [0.24, 0.14, 0.62],
+      "rows": [
+        ["/health", "GET / POST", "健康探测接口，返回服务名称、集合名与服务端时间戳"],
+        ["/save/pull", "POST", "校验 Bearer JWT 身份令牌，按 userId 查询 mohuo_playerData 集合返回最新云端存档"],
+        ["/save/push", "POST", "校验 payload 字节大小与 baseRemoteUpdatedAt 乐观锁；若云端已有更新版本则返回 HTTP 409 并附带远端存档供客户端合并后重推"]
+      ]
+    },
+    {
+      "type": "code",
+      "file": "Assets/Scripts/Platform/CloudSync.cs",
+      "symbol": "Startup",
+      "max_lines": 16,
+      "title": "代码清单 4-3：云端存档异步拉取与超时降级启动（CloudSync.cs）"
+    },
+    {
+      "type": "code",
+      "file": "cloudfunctions/mohuo-api/index.js",
+      "symbol": "handlePush",
+      "max_lines": 26,
+      "title": "代码清单 4-4：云函数 /save/push 乐观锁校验与 409 返回（mohuo-api/index.js）"
+    },
+
+    { "type": "h1", "text": "5 屏幕适配、容错与自动化测试" },
+    { "type": "h2", "text": "5.1 多分辨率竖屏适配与音频防过载" },
+    { "type": "p", "text": "针对不同比例的移动设备（16:9、19.5:9 与 20:9 等全面屏）以及桌面宽屏环境，渲染层通过 PortraitViewport 组件按竖屏 9:16 逻辑画幅（1080×1920）锁定战斗视野，并在顶部安全区为手机状态栏与小游戏胶囊按钮预留避让空间，确保启动加载界面的适龄提示与主界面资源栏均不被遮挡。音频管理模块在初始化阶段预加载打击、暴击、掉装、升阶和胜利等音效资源，并对同类型高频音效设置最小触发间隔，避免连续挥砍或技能多段命中时出现音频叠加爆音。" },
+    { "type": "h2", "text": "5.2 确定性逻辑单元测试覆盖" },
+    { "type": "p", "text": "由于核心玩法层 ShadowForge.Sim 不依赖图形渲染环境，工程内置了可脱离画面直接执行的自动化编辑期单元测试套件（位于 Assets/Tests/EditMode/，共 38 项单元测试），每次版本打包前均执行全量回归以核验核心公式与存档稳定性，主要测试覆盖项如表 5-1 所示。" },
+    {
+      "type": "table",
+      "caption": "表 5-1 核心逻辑单元测试覆盖范围",
+      "headers": ["测试分组", "主要核验内容"],
+      "col_ratios": [0.26, 0.74],
+      "rows": [
+        ["战斗与克制", "三段普攻前摇与命中延迟同步、五技能与十五符文生效、3×3 流派与关底首领机制克制校验"],
+        ["数值与保底", "20 阶世界之树掉率表每行概率和为 100%、双曲线防御减伤单调且不越界、十抽史诗与二十八抽传说保底触发"],
+        ["装备与洗炼", "槽位强化换装 100% 继承、锁词条洗炼不覆盖已锁定词缀、2/4/6 件套装效果触发与战力重算一致性"],
+        ["局外与存档", "15 分钟新手引导与 14 天成长模拟、离线收益上限、UTC+8 跨日重置、双槽容错与冲突合并"]
+      ]
+    },
+
+    { "type": "h1", "text": "6 总结" },
+    { "type": "p", "text": "《深圳幸运呱科技有限公司刷宝大侠小游戏软件》V1.0.0 已完成客户端启动加载模块、核心仿真层、渲染表现层以及云函数后端的全部开发与联调工作。软件实现了含健康游戏忠告的启动加载界面、自动推关战斗、二骨逆向运动学实时换装、魂晶抽取与世界之树升阶、装备洗炼与套装强化、武学心法与经脉养成、剑灵双槽助战、灵脉洞穴、秘境副本、侠客仙盟、演武排行以及本地双槽加云端乐观锁存档同步等完整功能。本文档所列各项功能均经实机运行核验，并与配套提交的 60 页源程序文档一一对应，满足软件著作权登记的技术说明要求。" }
+  ]
+}

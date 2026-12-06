@@ -128,6 +128,7 @@ namespace ShadowForge
 
         // 渲染器
         SpriteRenderer _srBody, _srPelvisShorts, _srHead;
+        Sprite _spHeadNormal, _spHeadHelmBase;
         SpriteRenderer _srThighFar, _srShortLegFar, _srShinFar, _srThighNear, _srShortLegNear, _srShinNear;
         SpriteRenderer _srUArmFar, _srFArmFar, _srUArmNear, _srFArmNear;
 
@@ -165,6 +166,27 @@ namespace ShadowForge
         public HeroAnimState AnimState { get; private set; } = HeroAnimState.Idle;
         public int WeaponTier { get; private set; }
         public Rarity WeaponRarity { get; private set; } = Rarity.Common;
+
+#if STUDIO_TEST_HARNESS
+        internal SpriteRenderer AuditHeadSr => _srHead;
+        internal SpriteRenderer AuditHelmetSr => _srHelmet;
+        internal SpriteRenderer AuditBodySr => _srBody;
+        internal SpriteRenderer AuditWeaponSr => _srWeapon;
+        internal Transform AuditShinFar => _shinFar;
+        internal Transform AuditBootFar => _bootNodeFar;
+        internal Transform AuditShinNear => _shinNear;
+        internal Transform AuditBootNear => _bootNodeNear;
+        internal bool AuditHasBoots => _hasBoots;
+#endif
+
+        /// <summary>返回当前双腿小腿与战靴之间的最大轴向偏角（度），供自动化骨骼回归检验严防“鞋子立正脱脚”。</summary>
+        public float GetMaxBootShinAngleDeltaDeg()
+        {
+            if (_shinFar == null || _bootNodeFar == null || _shinNear == null || _bootNodeNear == null) return 0f;
+            float dFar = Mathf.Abs(Mathf.DeltaAngle(_shinFar.localEulerAngles.z, _bootNodeFar.localEulerAngles.z));
+            float dNear = Mathf.Abs(Mathf.DeltaAngle(_shinNear.localEulerAngles.z, _bootNodeNear.localEulerAngles.z));
+            return Mathf.Max(dFar, dNear);
+        }
 
         BodyPose _curPose = BodyPose.IdleDefault;
         float _stateTime;
@@ -289,7 +311,9 @@ namespace ShadowForge
 
             // ---- 黄金 2.75 头身英气少侠头（order=18/20 永远压在胸甲/云肩与挥剑剑格之上，整张脸与头盔清晰完整永不遮挡！） ----
             _headAnchor = MakeNode("HeadAnchor", _torso, new Vector3(-0.002f, 0.442f, 0f));
-            _srHead = MakeSprite("HeadBase", _headAnchor, Vector3.zero, ArtLib.Load("Hero/hero_head"), 18, true, 0.68f);
+            _spHeadNormal = ArtLib.Load("Hero/hero_head");
+            _spHeadHelmBase = ArtLib.Load("Hero/hero_head_helm_base") ?? _spHeadNormal;
+            _srHead = MakeSprite("HeadBase", _headAnchor, Vector3.zero, _spHeadNormal, 18, true, 0.68f);
             _srHelmet = MakeSprite("Helmet", _headAnchor, new Vector3(-0.01f, 0.175f, 0f), null, 20, true, 0.66f);
 
             // ---- 2-Bone IK 近镜头侧自由摆臂 + 近侧活动大护肩（直接绑在 _uArmNear 上 100% 随臂摆动！） ----
@@ -525,37 +549,41 @@ namespace ShadowForge
                 case EquipSlot.Helmet:
                     _srHelmet.sprite = sp;
                     _srHelmet.enabled = sp != null;
+                    // T3 玄竹黑斗笠与 T4/T5 全包战盔一律自动切换无马尾收发头模（_spHeadHelmBase），杜绝头发/马尾穿出帽檐！
+                    bool tuckHairUnderHelm = sp != null && item != null && item.VisualTier >= 3;
+                    if (_srHead != null)
+                        _srHead.sprite = tuckHairUnderHelm ? (_spHeadHelmBase ?? _spHeadNormal) : _spHeadNormal;
                     if (sp != null && item != null)
                     {
-                        // 经 4× 像素逐一精校的 T1~T5 头饰贴合参数（T2/T4/T5 已修正朝右且镂空露脸，绝不挡眼不浮空！）：
+                        // 经 4× 像素逐一精校的 T1~T5 头饰眉际压实参数（已清理贴图残丝杂点，T3/T4/T5 全切收发头模 0 露发穿模！）：
                         int ht = item.VisualTier;
                         if (ht == 1) // 红抹额：紧贴前额发际线，结扣落于马尾根部，双飘带后扬
                         {
-                            _srHelmet.transform.localPosition = new Vector3(-0.355f, 0.025f, 0f);
-                            _srHelmet.transform.localScale = new Vector3(1.15f, 1.06f, 1f);
-                            _srHelmet.transform.localRotation = Quaternion.Euler(0f, 0f, -9f);
+                            _srHelmet.transform.localPosition = new Vector3(-0.340f, 0.048f, 0f);
+                            _srHelmet.transform.localScale = new Vector3(1.14f, 1.06f, 1f);
+                            _srHelmet.transform.localRotation = Quaternion.Euler(0f, 0f, -8f);
                         }
-                        else if (ht == 2) // 银甲白羽冠：冠沿严丝合缝贴合颅顶，额饰正对眉心不前探，白羽优雅后扬
+                        else if (ht == 2) // 银甲白羽冠：冠沿紧贴发际线不遮眉眼，白羽后扬流畅自然
                         {
-                            _srHelmet.transform.localPosition = new Vector3(-0.052f, 0.292f, 0f);
-                            _srHelmet.transform.localScale = new Vector3(0.69f, 0.69f, 1f);
+                            _srHelmet.transform.localPosition = new Vector3(-0.028f, 0.274f, 0f);
+                            _srHelmet.transform.localScale = new Vector3(0.71f, 0.71f, 1f);
                             _srHelmet.transform.localRotation = Quaternion.Euler(0f, 0f, -3f);
                         }
-                        else if (ht == 3) // 玄竹黑斗笠：稳坐颅顶不浮空，帽檐微昂露锐目，帽绳自然贴合下颌
+                        else if (ht == 3) // 玄竹黑斗笠：低扣眉际侠客范儿，搭配收发头模 100% 遮住颅顶发际与后脑马尾！
                         {
-                            _srHelmet.transform.localPosition = new Vector3(-0.020f, 0.140f, 0f);
-                            _srHelmet.transform.localScale = new Vector3(0.98f, 0.98f, 1f);
-                            _srHelmet.transform.localRotation = Quaternion.Euler(0f, 0f, 15f);
+                            _srHelmet.transform.localPosition = new Vector3(-0.004f, 0.172f, 0f);
+                            _srHelmet.transform.localScale = new Vector3(1.22f, 1.22f, 1f);
+                            _srHelmet.transform.localRotation = Quaternion.Euler(0f, 0f, -3.5f);
                         }
-                        else if (ht == 4) // 赤焰炎龙盔：全镂空露面战盔，金纹护颊精准包覆耳颌
+                        else if (ht == 4) // 赤焰炎龙盔：全包战盔配无马尾头模，金纹护颊紧贴脸廓不浮空
                         {
-                            _srHelmet.transform.localPosition = new Vector3(0.020f, 0.205f, 0f);
+                            _srHelmet.transform.localPosition = new Vector3(-0.008f, 0.158f, 0f);
                             _srHelmet.transform.localScale = new Vector3(0.80f, 0.80f, 1f);
                             _srHelmet.transform.localRotation = Quaternion.identity;
                         }
-                        else // T5 太古紫金翼盔：紫金双翼昂扬后展，面窗精准显露双目剑眉
+                        else // T5 太古紫金翼盔：紫金双翼昂扬后展，面窗精准显露双目剑眉，零后脑穿模
                         {
-                            _srHelmet.transform.localPosition = new Vector3(0.016f, 0.202f, 0f);
+                            _srHelmet.transform.localPosition = new Vector3(-0.004f, 0.162f, 0f);
                             _srHelmet.transform.localScale = new Vector3(0.83f, 0.83f, 1f);
                             _srHelmet.transform.localRotation = Quaternion.identity;
                         }
@@ -611,7 +639,7 @@ namespace ShadowForge
                 case EquipSlot.Boots:
                     _hasBoots = sp != null;
                     Sprite footSp = _hasBoots ? sp : ArtLib.Load("Hero/hero_foot");
-                    float footSc = _hasBoots ? 0.62f : 0.48f;
+                    float footSc = _hasBoots ? 0.68f : 0.48f;
                     _srBootFar.sprite = footSp;
                     _srBootNear.sprite = footSp;
                     _srBootFar.transform.localScale = Vector3.one * footSc;
@@ -1306,22 +1334,38 @@ namespace ShadowForge
                 float thighLen = Mathf.Max(0.02f, (kneePos - hipPos).magnitude);
                 srShortLeg.transform.localScale = new Vector3(0.69f, (thighLen / ThighSpriteLen) * 0.98f, 1f);
             }
-            PlaceLimbSegment(shinNode, srShin, kneePos, solvedAnkle, ShinSpriteLen, 0.55f);
+            if (hasBoots)
+            {
+                // 穿高筒战靴时：小腿收窄并止于靴筒深处（0.78 长度），完整保留膝甲衔接同时 100% 杜绝裸肉小腿肚/脚背从靴侧穿出！
+                Vector2 shinBootEnd = Vector2.Lerp(kneePos, solvedAnkle, 0.78f);
+                PlaceLimbSegment(shinNode, srShin, kneePos, shinBootEnd, ShinSpriteLen, 0.43f);
+            }
+            else
+            {
+                PlaceLimbSegment(shinNode, srShin, kneePos, solvedAnkle, ShinSpriteLen, 0.55f);
+            }
 
-            // 计算小腿骨真实朝向角（0°=竖直向下，与快靴靴筒天然同轴！）
+            // 计算小腿骨真实朝向角（0°=竖直向下，与高筒战靴靴筒天然同轴！）
             Vector2 shinVec = solvedAnkle - kneePos;
             float shinRot = Mathf.Atan2(shinVec.x, -shinVec.y) * Mathf.Rad2Deg;
 
-            // 真实落地物理靴角：
-            // - 支撑脚（落地）时鞋底 82% 贴合地面倾角 footRotDeg，绝不让靴尖扎进泥土里！
-            // - 摆动脚（离地抬腿）时顺小腿轴线自然随动 55%，兼顾紧锁脚踝与流畅步伐！
+            // 高筒战靴刚性同轴跟脚（彻底根治攻击弓步/奔跑时“小腿斜蹬而靴子竖直立正、脚肉漏出”！）：
+            // - 穿高筒战靴时靴筒 100% 锁定跟随小腿轴线 shinRot，仅在着地时允许 ±4° 微量鞋底贴地缓冲；
+            // - 裸足状态下脚踝按 52%/78% 顺滑跟随小腿倾角，弓步蹬地流畅自然不折角！
             bootNode.localPosition = new Vector3(solvedAnkle.x, solvedAnkle.y, 0f);
             bool grounded = footSolePos.y <= GroundFootY + 0.012f;
-            float finalFootRot = hasBoots
-                ? (grounded ? Mathf.LerpAngle(footRotDeg, shinRot * 0.45f, 0.22f)
-                            : Mathf.LerpAngle(footRotDeg, shinRot, 0.55f))
-                : (grounded ? Mathf.LerpAngle(footRotDeg, shinRot * 0.25f, 0.18f)
-                            : Mathf.LerpAngle(footRotDeg, shinRot * 0.65f, 0.40f));
+            float finalFootRot;
+            if (hasBoots)
+            {
+                float soleEase = grounded ? Mathf.Clamp(Mathf.DeltaAngle(shinRot, footRotDeg), -4f, 4f) : 0f;
+                finalFootRot = shinRot + soleEase;
+            }
+            else
+            {
+                finalFootRot = grounded
+                    ? Mathf.LerpAngle(footRotDeg, shinRot, 0.52f)
+                    : Mathf.LerpAngle(footRotDeg, shinRot, 0.78f);
+            }
             bootNode.localRotation = Quaternion.Euler(0f, 0f, finalFootRot);
         }
 

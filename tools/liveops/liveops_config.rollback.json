@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "configVersion": "2026.12.05.0-rollback",
+  "timezone": "Asia/Shanghai",
+  "killSwitch": true,
+  "notice": "",
+  "tuning": {
+    "bossHpMult": 1.0,
+    "soulGainMult": 1.0,
+    "offlineRewardMult": 1.0,
+    "dropRateMult": 1.0
+  },
+  "ads": {
+    "enabled": true,
+    "allowPreFilingFreeClaim": true,
+    "defaultUnitId": "",
+    "offlineDoubleUnitId": "",
+    "autoPrivilegeUnitId": "",
+    "worldTreeSpeedupUnitId": "",
+    "cavernStaminaUnitId": "",
+    "shopSupplyUnitId": "",
+    "equipReforgeUnitId": ""
+  },
+  "events": []
+}

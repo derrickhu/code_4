@@ -1,18 +1,57 @@
 using System;
 using System.IO;
+using Gp.PublishSdk;
 using ShadowForge.Sim;
 using UnityEngine;
 
 namespace ShadowForge.Platform
 {
     /// <summary>
-    /// 《墨火问剑》本地双槽主备原子持久化 + 版本迁移 + CloudBase 云存档合并入口：
-    /// - 写入 mohuo_save_v2 前自动将上一份校验通过的存档轮转至 mohuo_save_v2_bak，坏档自动回退备份槽；
+    /// 《刷宝大侠》本地双槽主备原子持久化 + 版本迁移 + CloudBase 云存档合并入口：
+    /// - 统一经 com.gp.publish-sdk 的 LocalDualSlotStore 驱动主备双槽轮转（_bak）与损坏自动回退；
     /// - 按渠道隔离键前缀（wx / dy / local），兼容旧版 shadowforge_save_v1 无痛平滑迁移；
     /// - 严格遵循 minigame-save-liveops 规范，支持云端冲突择优合并。
     /// </summary>
     public static class SaveManager
     {
+        sealed class DualSlotBackendStorage : IPublishStorage
+        {
+            public static readonly DualSlotBackendStorage Instance = new DualSlotBackendStorage();
+
+            public string GetString(string key)
+            {
+                if (string.IsNullOrEmpty(key)) return null;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                return PlayerPrefsPublishStorage.Default.GetString(key);
+#else
+                string filePath = Path.Combine(Application.persistentDataPath, key + ".json");
+                if (File.Exists(filePath)) return File.ReadAllText(filePath);
+                return PlayerPrefsPublishStorage.Default.GetString(key);
+#endif
+            }
+
+            public void SetString(string key, string value)
+            {
+                if (string.IsNullOrEmpty(key)) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                PlayerPrefsPublishStorage.Default.SetString(key, value);
+#else
+                string filePath = Path.Combine(Application.persistentDataPath, key + ".json");
+                AtomicWriteFile(filePath, value ?? "");
+#endif
+            }
+
+            public void Remove(string key)
+            {
+                if (string.IsNullOrEmpty(key)) return;
+                PlayerPrefsPublishStorage.Default.Remove(key);
+#if !UNITY_WEBGL || UNITY_EDITOR
+                string filePath = Path.Combine(Application.persistentDataPath, key + ".json");
+                if (File.Exists(filePath)) File.Delete(filePath);
+#endif
+            }
+        }
+
         static string ChannelPrefix
         {
             get
@@ -30,32 +69,27 @@ namespace ShadowForge.Platform
         const string LegacyKey = "shadowforge_save_v1";
         static string PrefsKey => ChannelPrefix + CloudConfig.GameKey + "_save_v2";
         static string BackupKey => PrefsKey + "_bak";
-        static string FilePath => Path.Combine(Application.persistentDataPath, PrefsKey + ".json");
-        static string BackupFilePath => Path.Combine(Application.persistentDataPath, BackupKey + ".json");
-        static string LegacyFilePath => Path.Combine(Application.persistentDataPath, "shadowforge_save_v1.json");
 
         public static bool Enabled { get; set; } = true;
         public static bool Volatile { get; set; } = false;
+        /// <summary>运行中会话实时快照提供器：云档合并时优先以最新内存态作本地基线，杜绝 3 秒自动存盘窗口内丢失刚发起的世界之树倒计时/操作！</summary>
+        public static Func<SaveData> LiveSnapshotProvider { get; set; }
 
-        public static bool HasLocal => !string.IsNullOrWhiteSpace(ReadRawJson());
-        public static string RawJson => ReadRawJson() ?? "";
+        public static bool HasLocal => !string.IsNullOrWhiteSpace(ReadValidatedRawJson());
+        public static string RawJson => ReadValidatedRawJson() ?? "";
 
         public static SaveData Load()
         {
             if (!Enabled) return null;
-            string raw = ReadRawJson();
+            string raw = LocalDualSlotStore.ReadWithBackupFallback(
+                DualSlotBackendStorage.Instance,
+                PrefsKey,
+                BackupKey,
+                IsValidSaveJson);
             if (TryParseAndMigrate(raw, out var data)) return data;
 
-            // 主槽损坏时自动回退备份槽
-            string bak = ReadRawBackupJson();
-            if (TryParseAndMigrate(bak, out var bakData))
-            {
-                Debug.LogWarning("[SaveManager] Primary save corrupted, recovered from backup slot.");
-                return bakData;
-            }
-
             // 兼容旧版 shadowforge_save_v1 平滑升级
-            string legacy = ReadLegacyRawJson();
+            string legacy = DualSlotBackendStorage.Instance.GetString(LegacyKey);
             if (TryParseAndMigrate(legacy, out var legacyData))
             {
                 Debug.Log("[SaveManager] Migrated legacy shadowforge_save_v1 -> mohuo_save_v2.");
@@ -74,11 +108,12 @@ namespace ShadowForge.Platform
                 string json = JsonUtility.ToJson(data);
                 if (string.IsNullOrWhiteSpace(json)) return;
 
-                string prev = ReadRawJson();
-                if (!string.IsNullOrWhiteSpace(prev) && prev != json)
-                    WriteRawBackupJson(prev);
-
-                WriteRawJson(json);
+                LocalDualSlotStore.WriteWithBackupRotation(
+                    DualSlotBackendStorage.Instance,
+                    PrefsKey,
+                    BackupKey,
+                    json,
+                    IsValidSaveJson);
                 if (touchCloud) CloudSync.Touch();
             }
             catch (Exception ex)
@@ -87,13 +122,32 @@ namespace ShadowForge.Platform
             }
         }
 
-        /// <summary>接收云端权威存档：与本地择优合并后落盘，绝不以空档覆盖有效进度。</summary>
+        /// <summary>接收云端权威存档：与最新内存态（回退本地磁盘态）择优合并后落盘，绝不以空档覆盖有效进度或重置进行中的升阶倒计时。</summary>
         public static bool ApplyCloud(string cloudJson)
         {
+            return ApplyCloud(cloudJson, out _);
+        }
+
+        public static bool ApplyCloud(string cloudJson, out bool changedFromLocal)
+        {
+            changedFromLocal = true;
             if (!TryParseAndMigrate(cloudJson, out var cloud)) return false;
-            var local = Load();
+            var local = LiveSnapshotProvider != null ? LiveSnapshotProvider() : null;
+            if (local == null) local = Load();
+            string beforeJson = local != null ? JsonUtility.ToJson(local) : "";
             var merged = MergeCloudSave(local, cloud);
+            string afterJson = merged != null ? JsonUtility.ToJson(merged) : "";
+            changedFromLocal = !string.Equals(beforeJson, afterJson, StringComparison.Ordinal);
             Save(merged, touchCloud: false);
+            return true;
+        }
+
+        /// <summary>强制采用云端权威清档结果覆盖本地（绝不与旧本地档合并复活旧进度）。</summary>
+        public static bool ReplaceWithCloudAuthoritative(string cloudJson)
+        {
+            Clear();
+            if (!TryParseAndMigrate(cloudJson, out var cloud)) return false;
+            Save(cloud, touchCloud: false);
             return true;
         }
 
@@ -101,13 +155,13 @@ namespace ShadowForge.Platform
         {
             try
             {
-                PlayerPrefs.DeleteKey(PrefsKey);
-                PlayerPrefs.DeleteKey(BackupKey);
-                PlayerPrefs.DeleteKey(LegacyKey);
-                PlayerPrefs.Save();
-                if (File.Exists(FilePath)) File.Delete(FilePath);
-                if (File.Exists(BackupFilePath)) File.Delete(BackupFilePath);
-                if (File.Exists(LegacyFilePath)) File.Delete(LegacyFilePath);
+                // 微信 WebGL 侧 storage.js 的 removeStorage 异步队列在极短时间窗口内可能与读回竞态，
+                // 先以空串覆写再移除双槽与旧版键，确保立即可见为「无有效档」。
+                DualSlotBackendStorage.Instance.SetString(PrefsKey, "");
+                DualSlotBackendStorage.Instance.SetString(BackupKey, "");
+                DualSlotBackendStorage.Instance.SetString(LegacyKey, "");
+                LocalDualSlotStore.RemoveBoth(DualSlotBackendStorage.Instance, PrefsKey, BackupKey);
+                DualSlotBackendStorage.Instance.Remove(LegacyKey);
             }
             catch (Exception ex)
             {
@@ -122,50 +176,36 @@ namespace ShadowForge.Platform
             if (data.Version < SaveData.CurrentVersion)
             {
                 // v1 -> v2: 品牌升级与洗炼/兑换码/仙盟默认字段补齐
-                if (string.IsNullOrEmpty(data.GuildName) || data.GuildName == "墨剑仙盟")
-                    data.GuildName = "墨火仙盟";
+                if (string.IsNullOrEmpty(data.GuildName) || data.GuildName == "墨剑仙盟" || data.GuildName == "墨火仙盟")
+                    data.GuildName = "侠客仙盟";
+                // v2 -> v3: 新增独立技能自动释放开关 AutoCastSkills（老存档平滑默认开启）
+                if (data.Version < 3 && data.AutoSettings != null)
+                    data.AutoSettings.AutoCastSkills = true;
                 data.Version = SaveData.CurrentVersion;
             }
             return data;
         }
 
-        /// <summary>云端冲突择优合并：优先更高主线关 -> 更高境界 -> 更高战力 -> 更多击杀，并保留单调递增布尔位。</summary>
+        /// <summary>云端冲突择优合并：委托 SaveData.MergeConflict 保证世界之树等级与进行中倒计时单调不回滚，再执行版本迁移。</summary>
         public static SaveData MergeCloudSave(SaveData local, SaveData cloud)
         {
             if (local == null) return Migrate(cloud);
             if (cloud == null) return Migrate(local);
+            return Migrate(SaveData.MergeConflict(local, cloud));
+        }
 
-            SaveData winner;
-            SaveData other;
-            if (cloud.HighestStageCleared != local.HighestStageCleared)
-            {
-                winner = cloud.HighestStageCleared > local.HighestStageCleared ? cloud : local;
-                other = ReferenceEquals(winner, cloud) ? local : cloud;
-            }
-            else if (cloud.RealmLevel != local.RealmLevel)
-            {
-                winner = cloud.RealmLevel > local.RealmLevel ? cloud : local;
-                other = ReferenceEquals(winner, cloud) ? local : cloud;
-            }
-            else if (cloud.HighestPower != local.HighestPower)
-            {
-                winner = cloud.HighestPower > local.HighestPower ? cloud : local;
-                other = ReferenceEquals(winner, cloud) ? local : cloud;
-            }
-            else
-            {
-                winner = cloud.TotalKills >= local.TotalKills ? cloud : local;
-                other = ReferenceEquals(winner, cloud) ? local : cloud;
-            }
+        static bool IsValidSaveJson(string json)
+        {
+            return TryParseAndMigrate(json, out _);
+        }
 
-            // 账号级单调位（解锁功能/成就/里程碑/兑换码/广告次数）只增不减
-            winner.UnlockedFeatureMask |= other.UnlockedFeatureMask;
-            winner.ClaimedAchievementMask |= other.ClaimedAchievementMask;
-            winner.ClaimedSevenDayMask |= other.ClaimedSevenDayMask;
-            winner.ClaimedMilestonePackMask |= other.ClaimedMilestonePackMask;
-            winner.RedeemedCodeMask |= other.RedeemedCodeMask;
-            winner.TotalAdWatches = Math.Max(winner.TotalAdWatches, other.TotalAdWatches);
-            return Migrate(winner);
+        static string ReadValidatedRawJson()
+        {
+            return LocalDualSlotStore.ReadWithBackupFallback(
+                DualSlotBackendStorage.Instance,
+                PrefsKey,
+                BackupKey,
+                IsValidSaveJson);
         }
 
         static bool TryParseAndMigrate(string json, out SaveData data)
@@ -183,55 +223,6 @@ namespace ShadowForge.Platform
             {
                 return false;
             }
-        }
-
-        static string ReadRawJson()
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return PlayerPrefs.HasKey(PrefsKey) ? PlayerPrefs.GetString(PrefsKey) : null;
-#else
-            if (File.Exists(FilePath)) return File.ReadAllText(FilePath);
-            return PlayerPrefs.HasKey(PrefsKey) ? PlayerPrefs.GetString(PrefsKey) : null;
-#endif
-        }
-
-        static string ReadRawBackupJson()
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return PlayerPrefs.HasKey(BackupKey) ? PlayerPrefs.GetString(BackupKey) : null;
-#else
-            if (File.Exists(BackupFilePath)) return File.ReadAllText(BackupFilePath);
-            return PlayerPrefs.HasKey(BackupKey) ? PlayerPrefs.GetString(BackupKey) : null;
-#endif
-        }
-
-        static string ReadLegacyRawJson()
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return PlayerPrefs.HasKey(LegacyKey) ? PlayerPrefs.GetString(LegacyKey) : null;
-#else
-            if (File.Exists(LegacyFilePath)) return File.ReadAllText(LegacyFilePath);
-            return PlayerPrefs.HasKey(LegacyKey) ? PlayerPrefs.GetString(LegacyKey) : null;
-#endif
-        }
-
-        static void WriteRawJson(string json)
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            PlayerPrefs.SetString(PrefsKey, json);
-            PlayerPrefs.Save();
-#else
-            AtomicWriteFile(FilePath, json);
-#endif
-        }
-
-        static void WriteRawBackupJson(string json)
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            PlayerPrefs.SetString(BackupKey, json);
-#else
-            AtomicWriteFile(BackupFilePath, json);
-#endif
         }
 
         static void AtomicWriteFile(string path, string content)

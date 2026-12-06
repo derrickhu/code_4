@@ -1,10 +1,21 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const tcb = require('@cloudbase/node-sdk');
 
 const GAME_KEY = (process.env.GAME_KEY || 'mohuo').trim();
 const COLLECTION_NAME = `${GAME_KEY}_playerData`;
+const LIVEOPS_COLLECTION = `${GAME_KEY}_liveopsConfig`;
+const DEFAULT_LIVEOPS = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'liveops_default.json'), 'utf8'));
+  } catch (_) {
+    return { schemaVersion: 1, configVersion: 'fallback', timezone: 'Asia/Shanghai', killSwitch: true, events: [] };
+  }
+})();
+let liveopsCache = { data: null, expMs: 0 };
 const MAX_BYTES = Number(process.env.SAVE_MAX_BYTES) || 262144;
 const PUBLISH_VERIFY_URL = (
   process.env.PUBLISH_VERIFY_URL ||
@@ -21,11 +32,37 @@ const CORS_HEADERS = {
 let dbApp = null;
 const verifyCache = new Map(); // sha256(token) -> { user, expMs }
 
-function getCollection() {
+function getDb() {
   if (!dbApp) {
     dbApp = tcb.init({ env: process.env.TCB_ENV || tcb.SYMBOL_CURRENT_ENV });
   }
-  return dbApp.database().collection(COLLECTION_NAME);
+  return dbApp.database();
+}
+
+function getCollection() {
+  return getDb().collection(COLLECTION_NAME);
+}
+
+async function handleLiveOpsConfig() {
+  const now = Date.now();
+  if (liveopsCache.data && liveopsCache.expMs > now) {
+    return { ...liveopsCache.data, serverUtcSec: Math.floor(now / 1000) };
+  }
+  let cfg = DEFAULT_LIVEOPS;
+  let source = 'bundled_default';
+  try {
+    const res = await getDb().collection(LIVEOPS_COLLECTION).where({ key: 'active' }).limit(1).get();
+    const doc = (res && Array.isArray(res.data) && res.data[0]) || null;
+    if (doc && doc.config && typeof doc.config === 'object') {
+      cfg = doc.config;
+      source = 'cloudbase_db';
+    }
+  } catch (_) {
+    // 集合尚未创建或只读异常时无缝降级至校验通过的内置默认配置，绝不阻塞客户端启动
+  }
+  const payload = { ...cfg, source };
+  liveopsCache = { data: payload, expMs: now + 60000 }; // 60s 内存缓存兼顾 1 分钟内热更生效与低读耗时
+  return { ...payload, serverUtcSec: Math.floor(now / 1000) };
 }
 
 function respond(statusCode, body) {
@@ -154,16 +191,24 @@ async function handlePull(req) {
   const res = await col.where({ userId }).limit(1).get();
   const doc = (res && Array.isArray(res.data) && res.data[0]) || null;
   if (!doc) {
-    return { userId, platform, exists: false, schemaVersion: 0, updatedAt: 0, payload: {}, payloadKeys: [] };
+    return { userId, platform, exists: false, wiped: false, wipeEpoch: 0, schemaVersion: 0, updatedAt: 0, payload: {}, payloadKeys: [] };
   }
+  const wipeEpoch = Number(doc.wipeEpoch || 0);
+  const wiped = Boolean(doc.wiped);
+  const payload = doc.payload || {};
+  const payloadKeys = Array.isArray(doc.payloadKeys) ? doc.payloadKeys : Object.keys(payload);
+  const hasPayload = !wiped && payloadKeys.length > 0 && Boolean(payload.save);
   return {
     userId,
     platform,
-    exists: true,
+    exists: hasPayload,
+    wiped,
+    wipeEpoch,
+    wipedAt: Number(doc.wipedAt || 0),
     schemaVersion: doc.schemaVersion || 0,
     updatedAt: doc.updatedAt || 0,
-    payload: doc.payload || {},
-    payloadKeys: Array.isArray(doc.payloadKeys) ? doc.payloadKeys : Object.keys(doc.payload || {}),
+    payload: hasPayload ? payload : {},
+    payloadKeys: hasPayload ? payloadKeys : [],
     clientFingerprint: doc.clientFingerprint || '',
   };
 }
@@ -174,12 +219,14 @@ async function handlePush(req) {
   const schemaVersion = Number(body.schemaVersion);
   const updatedAt = Number(body.updatedAt);
   const baseRemoteUpdatedAt = Number(body.baseRemoteUpdatedAt || 0);
+  const clientWipeEpoch = Number(body.wipeEpoch || 0);
   const payload = body.payload;
   const clientFingerprint = String(body.clientFingerprint || '').slice(0, 200);
 
   if (!Number.isFinite(schemaVersion) || schemaVersion <= 0) throw httpError(400, 'BAD_SCHEMA', 'schemaVersion 非法');
   if (!Number.isFinite(updatedAt) || updatedAt <= 0) throw httpError(400, 'BAD_UPDATED_AT', 'updatedAt 非法');
   if (!Number.isFinite(baseRemoteUpdatedAt) || baseRemoteUpdatedAt < 0) throw httpError(400, 'BAD_BASE_REMOTE', 'baseRemoteUpdatedAt 非法');
+  if (!Number.isFinite(clientWipeEpoch) || clientWipeEpoch < 0) throw httpError(400, 'BAD_WIPE_EPOCH', 'wipeEpoch 非法');
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw httpError(400, 'BAD_PAYLOAD', 'payload 必须是 object');
 
   const size = Buffer.byteLength(JSON.stringify(payload), 'utf8');
@@ -191,18 +238,46 @@ async function handlePush(req) {
   const col = getCollection();
   const existingRes = await col.where({ userId }).limit(1).get();
   const existing = (existingRes && Array.isArray(existingRes.data) && existingRes.data[0]) || null;
+  const forceOverwrite = Boolean(body.forceOverwrite || body.forceWipe);
+  const serverWipeEpoch = existing ? Number(existing.wipeEpoch || 0) : 0;
 
-  if (existing) {
+  // 分布式多端清档防复活铁闸：若服务端已发生更高代际清档（wipeEpoch 更大），严厉拦截任何旧终端/后台模拟器的陈旧回写！
+  if (existing && !forceOverwrite && clientWipeEpoch < serverWipeEpoch) {
+    const remotePayload = existing.wiped ? {} : (existing.payload || {});
+    throw httpError(
+      409,
+      'WIPED_BY_OTHER_CLIENT',
+      `该账号已在其它终端清档(serverEpoch=${serverWipeEpoch} > clientEpoch=${clientWipeEpoch})，拒绝旧档回写`,
+      {
+        wipeEpoch: serverWipeEpoch,
+        wiped: Boolean(existing.wiped),
+        wipedAt: Number(existing.wipedAt || 0),
+        remote: {
+          schemaVersion: existing.schemaVersion || 0,
+          updatedAt: Number(existing.updatedAt || 0),
+          wipeEpoch: serverWipeEpoch,
+          wiped: Boolean(existing.wiped),
+          payload: remotePayload,
+          payloadKeys: Object.keys(remotePayload),
+        },
+      },
+    );
+  }
+
+  if (existing && !forceOverwrite) {
     const prevUpdatedAt = Number(existing.updatedAt) || 0;
-    if (updatedAt < prevUpdatedAt || baseRemoteUpdatedAt < prevUpdatedAt) {
+    if (!existing.wiped && (updatedAt < prevUpdatedAt || baseRemoteUpdatedAt < prevUpdatedAt)) {
       throw httpError(
         409,
         'STALE_UPDATE',
         `服务端已有更新版本 remote=${prevUpdatedAt} > local=${updatedAt}, base=${baseRemoteUpdatedAt}`,
         {
+          wipeEpoch: serverWipeEpoch,
           remote: {
             schemaVersion: existing.schemaVersion || 0,
             updatedAt: prevUpdatedAt,
+            wipeEpoch: serverWipeEpoch,
+            wiped: false,
             payload: existing.payload || {},
             payloadKeys: Array.isArray(existing.payloadKeys) ? existing.payloadKeys : Object.keys(existing.payload || {}),
           },
@@ -211,7 +286,12 @@ async function handlePush(req) {
     }
   }
 
-  const mergedPayload = { ...(existing && existing.payload ? existing.payload : {}), ...payload };
+  const nextWipeEpoch = forceOverwrite
+    ? Math.max(serverWipeEpoch + 1, clientWipeEpoch)
+    : Math.max(serverWipeEpoch, clientWipeEpoch);
+  const mergedPayload = (forceOverwrite || (existing && existing.wiped))
+    ? { ...payload }
+    : { ...(existing && existing.payload ? existing.payload : {}), ...payload };
   const mergedKeys = Object.keys(mergedPayload);
   const mergedSize = Buffer.byteLength(JSON.stringify(mergedPayload), 'utf8');
   if (mergedSize > MAX_BYTES) throw httpError(413, 'PAYLOAD_TOO_LARGE', `payload 超限: ${mergedSize}B > ${MAX_BYTES}B`);
@@ -223,6 +303,8 @@ async function handlePush(req) {
     schemaVersion,
     updatedAt,
     baseRemoteUpdatedAt,
+    wipeEpoch: nextWipeEpoch,
+    wiped: false,
     clientFingerprint,
     payload: mergedPayload,
     payloadKeys: mergedKeys,
@@ -231,18 +313,83 @@ async function handlePush(req) {
 
   if (existing && existing._id) {
     await col.doc(existing._id).update(docData);
-    return { userId, updatedAt, savedAt: now, mode: 'update', sizeBytes: mergedSize };
+    return { userId, updatedAt, wipeEpoch: nextWipeEpoch, savedAt: now, mode: 'update', sizeBytes: mergedSize };
   }
   const addRes = await col.add(docData);
-  return { userId, updatedAt, savedAt: now, mode: 'insert', sizeBytes: size, _id: addRes && (addRes.id || addRes._id) };
+  return { userId, updatedAt, wipeEpoch: nextWipeEpoch, savedAt: now, mode: 'insert', sizeBytes: size, _id: addRes && (addRes.id || addRes._id) };
+}
+
+async function handleWipe(req) {
+  const { userId, platform } = await requireUser(req);
+  const body = req.body || {};
+  const freshSave = typeof body.freshSave === 'string' && body.freshSave.length > 0 ? body.freshSave : '';
+  if (freshSave && Buffer.byteLength(freshSave, 'utf8') > MAX_BYTES) {
+    throw httpError(413, 'PAYLOAD_TOO_LARGE', 'freshSave 超限');
+  }
+  const schemaVersion = Number(body.schemaVersion) > 0 ? Number(body.schemaVersion) : 2;
+  const clientFingerprint = String(body.clientFingerprint || '').slice(0, 200);
+
+  const col = getCollection();
+  const existingRes = await col.where({ userId }).limit(10).get();
+  const docs = (existingRes && Array.isArray(existingRes.data)) ? existingRes.data : [];
+  let maxEpoch = 0;
+  for (const d of docs) {
+    const ep = Number(d.wipeEpoch || 0);
+    if (ep > maxEpoch) maxEpoch = ep;
+  }
+  const nextEpoch = maxEpoch + 1;
+  const now = Date.now();
+  const hasFresh = Boolean(freshSave);
+  const freshPayload = hasFresh ? { save: freshSave } : {};
+
+  // 先清理潜在重复文档，再以单调递增 wipeEpoch 原子覆写为清档墓碑/纯净初始档，彻底阻断其他在线终端旧档复活！
+  if (docs.length > 1) {
+    for (let i = 1; i < docs.length; i++) {
+      if (docs[i] && docs[i]._id) await col.doc(docs[i]._id).remove();
+    }
+  }
+
+  const tombstone = {
+    userId,
+    platform,
+    schemaVersion,
+    updatedAt: now,
+    baseRemoteUpdatedAt: now,
+    wipeEpoch: nextEpoch,
+    wiped: !hasFresh,
+    wipedAt: now,
+    clientFingerprint,
+    payload: freshPayload,
+    payloadKeys: hasFresh ? ['save'] : [],
+    lastWriteAt: now,
+  };
+
+  if (docs[0] && docs[0]._id) {
+    await col.doc(docs[0]._id).set(tombstone);
+  } else {
+    await col.add(tombstone);
+  }
+
+  return {
+    userId,
+    platform,
+    wiped: true,
+    wipeEpoch: nextEpoch,
+    updatedAt: now,
+    deletedCount: docs.length,
+    wipedAt: now,
+  };
 }
 
 const ROUTES = {
   'GET /': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, ts: Date.now() }),
   'GET /health': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, ts: Date.now() }),
   'POST /health': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, ts: Date.now() }),
+  'GET /liveops/config': handleLiveOpsConfig,
+  'POST /liveops/config': handleLiveOpsConfig,
   'POST /save/pull': handlePull,
   'POST /save/push': handlePush,
+  'POST /save/wipe': handleWipe,
 };
 
 exports.main = async (event) => {

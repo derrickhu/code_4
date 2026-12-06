@@ -1,0 +1,128 @@
+{
+  "project_root": "..",
+  "output_dir": ".",
+  "pics_dir": "./pics",
+  "software_full_name": "深圳幸运呱科技有限公司刷宝大侠小游戏软件",
+  "software_short_name": "刷宝大侠",
+  "software_version": "V1.0.0",
+  "applicant_name": "深圳幸运呱科技有限公司",
+  "source": {
+    "include_roots": [
+      "Assets/Scripts",
+      "cloudfunctions/mohuo-api"
+    ],
+    "extensions": [
+      ".cs",
+      ".js"
+    ],
+    "front_priority": [
+      "Assets/Scripts/Game/UI/LoadingOverlayView.cs",
+      "Assets/Scripts/Sim/BalanceTables.cs",
+      "Assets/Scripts/Sim/Systems/StatAggregator.cs",
+      "Assets/Scripts/Sim/GameSession.cs",
+      "Assets/Scripts/Sim/BattleSim.cs"
+    ],
+    "tail_priority": [
+      "Assets/Scripts/Sim/GameSession.DeepSystems.cs",
+      "Assets/Scripts/Platform/SaveManager.cs",
+      "Assets/Scripts/Platform/CloudSync.cs",
+      "cloudfunctions/mohuo-api/index.js"
+    ],
+    "exclude_files": [
+      "GameManage.cs",
+      "DemoBuildCheck.cs",
+      "ArtImporter.cs"
+    ],
+    "exclude_globs": [
+      "**/Editor/**",
+      "**/Tests/**",
+      "**/PublishSdk/**"
+    ],
+    "exclude_method_names": [
+      "RunAutoShots",
+      "RunHeroReel",
+      "RunMotionStudy",
+      "RunSkillStudy",
+      "RunEnemyStudy",
+      "DebugEquipFullSet",
+      "DebugRandomizeOneVisualSlot",
+      "DebugSpawnHighLoot",
+      "DebugSpawnEnemyForStudy",
+      "DebugStartBossStageForInspect",
+      "UnlockAllFeaturesForInspect",
+      "SetProgressForInspect",
+      "OpenGmWorkshopModal",
+      "AddGmButton",
+      "ShowVictoryBannerForInspect",
+      "ShowRewardToastForInspect",
+      "SetInspectState"
+    ],
+    "drop_line_substrings": [
+      "OpenGmWorkshopModal",
+      "GmWorkshopBtn",
+      "Gm.Allowed",
+      "Gm.SourceSummary",
+      "Gm.IsDevEnv",
+      "GameManage.Init",
+      "GameManage.Refresh",
+      "GameManage.RequestClaimCode",
+      "_shotsDir",
+      "_heroReel",
+      "_motionStudy",
+      "_skillStudy",
+      "_enemyStudy"
+    ],
+    "term_replacements": [],
+    "strip_comments": true,
+    "lines_per_page": 52,
+    "front_pages": 30,
+    "back_pages": 30,
+    "header_suffix": " 源程序"
+  },
+  "doc": {
+    "doc_type": "设计说明书",
+    "doc_spec_path": "./doc_spec.json"
+  },
+  "registration": {
+    "category": "游戏软件 / 小游戏软件",
+    "platform": "微信小游戏（团结引擎导出；桌面端可独立运行同一套战斗与数值模拟核心）",
+    "languages": "C#、JavaScript",
+    "engine": "团结引擎（Unity 2022.3 LTS）",
+    "screen_spec": "竖屏 9:16（逻辑基准 1080x1920，双相机自适应全面屏安全区与胶囊避让）",
+    "backend": "腾讯云 CloudBase 无服务器云函数 mohuo-api",
+    "storage": "本地双槽主备原子存档（mohuo_save_v2）+ 云端 NoSQL 集合 mohuo_playerData 乐观锁双向同步",
+    "tech_tags": "游戏软件、小程序",
+    "purpose": "提供东方水墨武侠题材的竖屏放置打怪、角色换装与装备技能升级类休闲小游戏娱乐功能。",
+    "domain": "休闲游戏、移动应用、数字娱乐",
+    "main_functions": "本软件是一款东方水墨武侠题材的竖屏放置打怪与刷宝升级类动作角色扮演小游戏。软件冷启动时首先展示包含全屏水墨主视觉、软件名称、十二岁以上适龄提示标识、分阶段加载进度条、标准四十八字健康游戏忠告及著作权声明的启动加载界面，并在后台同步初始化逻辑核心与本地云端存档。进入主界面后，主角沿墨韵竹林、银杏孤峰、伏妖古刹、赤焰妖窟等章节地图自动前进，遇敌时自动发起三段重剑近战攻击，并可自动或手动释放破空焰斩、墨火旋风、崩山裂地、金钟血怒、万剑归宗五个主动技能及十五种可升级符文变体。角色装备体系共设十二个槽位，其中重剑、冠笠、武服、护肩、护臂、快靴、剑翼七个部位支持实时纸娃娃热换装，配合二骨逆向运动学步态与挥剑动画实时呈现外观变化。击杀敌人或点击底部魂晶祭坛可按一至三倍抽取装备，通过左右双页对比窗口直接穿戴或分解为灵尘；消耗灵尘可提升一至二十阶世界之树等级以提高高阶装备掉率，内置史诗十抽与传说二十八抽保底计数。已穿装备支持词缀洗炼、灵玉锁词条、槽位继承强化及三套二四六件套装效果。局外玩法涵盖武学殿（三系三十六节点心法树、三套预设、符文刻印与八项经脉赐福）、剑灵阁（八位剑灵保底召唤、升级升星与双槽助战）、妖窟秘境（矿脉、悬赏、无尽剑塔、演武场及灵脉洞穴探矿打磨共鸣）、宗门仙山（签到、离线聚灵阵、成就、七日目标、图鉴与二十四阶境界突破）、侠客仙盟（捐献、四项属性科技、魔尊讨伐与兑换商店）以及大侠珍宝坊（免费里程碑与日常福利，无内购支付、无自由文字聊天）。用户存档采用本地主备双槽保存，并与腾讯云开发云函数按版本号乐观锁双向同步。",
+    "tech_features": "采用逻辑仿真与渲染分离的C#分层架构，内置合规启动加载浮层、二骨解析IK实时换装、双曲线防御减伤、三桶上限战力聚合、二十阶保底掉率表及本地双槽与CloudBase乐观锁云存档同步。",
+    "summary": "刷宝大侠是一款基于团结引擎开发的东方水墨武侠题材竖屏放置打怪与刷宝升级小游戏。软件具备标准启动加载与健康忠告首屏、自动推进三段连击战斗、魂晶多倍抽取装备、双页装备对比与分解、世界之树二十阶升阶、词缀洗炼与槽位继承强化、五技能十五符文与心法树加点、剑灵双槽助战、灵脉洞穴探矿共鸣、秘境副本、侠客仙盟、演武排位以及大侠珍宝坊等完整功能。核心战斗与数值计算独立封装于零渲染依赖的仿真层，存档采用本地主备双槽防坏档设计并接入腾讯云 CloudBase 实现乐观锁双向云同步。软件采用全免充模式，不含内购支付及自由文字社交输入。",
+    "content_scale": [
+      "启动与合规首屏：全屏 9:16 水墨主视觉、软件名称《刷宝大侠》、CADPA 12+ 适龄提示徽章、分阶段动态加载进度条、标准 48 字健康游戏忠告与著作权版本声明",
+      "装备与换装：12 个装备槽位（7 个可视换装部位 + 5 个饰品槽），7 个品级（普通至太古），6 档外观模型，3 套套装效果（2/4/6 件），6 类随机词缀及锁词条洗炼",
+      "世界之树与魂晶召唤：1 至 20 阶装备掉率表（每阶概率和为 100%），1 倍至 3 倍择优召唤，史诗 10 抽与传说 28 抽保底计数",
+      "武学与经脉：5 个主动技能与 15 个可升级符文，3 条分支共 36 个心法节点，3 套配置方案切换，8 项经脉赐福属性加点与免费重置",
+      "剑灵与灵脉：8 位可收集剑灵（输出/治疗/护盾三种类型，支持双槽自动助战，30 抽紫/80 抽橙保底），灵脉洞穴 6 槽打磨队列与 5 座灵阵共鸣",
+      "副本、仙盟与演武：4 个挑战副本（灵尘矿脉、妖王悬赏、无尽剑塔、演武场），侠客仙盟捐献、4 项科技、魔尊讨伐与兑换商店，演武场 5 个段位排行",
+      "成长与云端：24 阶境界突破、主线任务链、每日签到、8 至 12 小时离线收益、4 组预设密令；CloudBase 云函数 mohuo-api（/health、/save/pull、/save/push）与 409 乐观锁冲突合并"
+    ]
+  },
+  "audit": {
+    "min_screenshots": 24,
+    "min_code_blocks": 20,
+    "require_loading_shot": true,
+    "forbidden_terms": [
+      "墨火问剑",
+      "墨火珍宝坊",
+      "无尽宝藏",
+      "英雄没有闪",
+      "暗影锻锋",
+      "暗影珍宝坊",
+      "调试工坊",
+      "后门",
+      "全局GM",
+      "超级GM",
+      "本游戏GM"
+    ]
+  }
+}

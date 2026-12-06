@@ -53,8 +53,8 @@ namespace ShadowForge.Sim
 
         public static readonly string[] BlessingPerPointLabels =
         {
-            "+18 攻击", "+10 防御", "+150 生命", "+0.8% 暴击",
-            "+4.0% 暴伤", "+0.6% 吸血", "+1.5% 攻速", "+3.0% 技伤"
+            "+20 攻击 (+0.6%攻)", "+11 防御", "+160 生命 (+0.6%血)", "+0.7% 暴击",
+            "+3.5% 暴伤", "+0.4% 吸血", "+1.2% 攻速", "+2.5% 技伤"
         };
 
         public static readonly string[] CavernAltarNames =
@@ -69,19 +69,19 @@ namespace ShadowForge.Sim
 
         public static readonly MilestonePackDef[] MilestonePacks =
         {
-            new MilestonePackDef { Id = 0, Title = "初入江湖特惠礼", Tag = "超值2000%", ReqStage = 1, JadeCost = 0,   Reward1 = CurrencyType.SoulStone, Amount1 = 20, Reward2 = CurrencyType.SummonTicket, Amount2 = 3 },
-            new MilestonePackDef { Id = 1, Title = "伏妖进阶特惠礼", Tag = "超值1800%", ReqStage = 2, JadeCost = 120, Reward1 = CurrencyType.TalentScroll, Amount1 = 35, Reward2 = CurrencyType.EnhanceStone, Amount2 = 15 },
-            new MilestonePackDef { Id = 2, Title = "宗师破境特惠礼", Tag = "超值2500%", ReqStage = 4, JadeCost = 220, Reward1 = CurrencyType.SummonTicket, Amount1 = 10, Reward2 = CurrencyType.ArcaneDust, Amount2 = 800 },
+            new MilestonePackDef { Id = 0, Title = "初入江湖礼", Tag = "通关赠礼", ReqStage = 1, JadeCost = 0,   Reward1 = CurrencyType.SoulStone, Amount1 = 20, Reward2 = CurrencyType.SummonTicket, Amount2 = 3 },
+            new MilestonePackDef { Id = 1, Title = "伏妖进阶礼", Tag = "灵玉特惠", ReqStage = 2, JadeCost = 120, Reward1 = CurrencyType.TalentScroll, Amount1 = 35, Reward2 = CurrencyType.EnhanceStone, Amount2 = 15 },
+            new MilestonePackDef { Id = 2, Title = "宗师破境礼", Tag = "灵玉特惠", ReqStage = 4, JadeCost = 220, Reward1 = CurrencyType.SummonTicket, Amount1 = 10, Reward2 = CurrencyType.ArcaneDust, Amount2 = 800 },
         };
 
         public static readonly DailyFreeGiftDef[] DailyFreeGifts =
         {
-            new DailyFreeGiftDef { Id = 0, Title = "每日江湖俸禄", Tag = "免费",     RequireAd = false, Reward = CurrencyType.Jade,         Amount = 60 },
-            new DailyFreeGiftDef { Id = 1, Title = "魂晶补给包",   Tag = "超值1200%", RequireAd = true,  Reward = CurrencyType.SoulStone,    Amount = 15 },
-            new DailyFreeGiftDef { Id = 2, Title = "心法研习礼",   Tag = "超值1000%", RequireAd = true,  Reward = CurrencyType.TalentScroll, Amount = 18 },
-            new DailyFreeGiftDef { Id = 3, Title = "唤灵仙符礼",   Tag = "超值1500%", RequireAd = true,  Reward = CurrencyType.SummonTicket, Amount = 2 },
-            new DailyFreeGiftDef { Id = 4, Title = "强化精铁箱",   Tag = "超值1000%", RequireAd = true,  Reward = CurrencyType.EnhanceStone, Amount = 10 },
-            new DailyFreeGiftDef { Id = 5, Title = "灵尘聚宝袋",   Tag = "超值1200%", RequireAd = true,  Reward = CurrencyType.ArcaneDust,   Amount = 320 },
+            new DailyFreeGiftDef { Id = 0, Title = "江湖俸禄",   Tag = "每日免费", RequireAd = false, Reward = CurrencyType.Jade,         Amount = 60 },
+            new DailyFreeGiftDef { Id = 1, Title = "魂晶补给包", Tag = "每日补给", RequireAd = true,  Reward = CurrencyType.SoulStone,    Amount = 15 },
+            new DailyFreeGiftDef { Id = 2, Title = "心法研习礼", Tag = "每日补给", RequireAd = true,  Reward = CurrencyType.TalentScroll, Amount = 18 },
+            new DailyFreeGiftDef { Id = 3, Title = "唤灵仙符礼", Tag = "稀缺推荐", RequireAd = true,  Reward = CurrencyType.SummonTicket, Amount = 2 },
+            new DailyFreeGiftDef { Id = 4, Title = "强化精铁箱", Tag = "每日补给", RequireAd = true,  Reward = CurrencyType.EnhanceStone, Amount = 10 },
+            new DailyFreeGiftDef { Id = 5, Title = "红晶聚宝袋", Tag = "每日补给", RequireAd = true,  Reward = CurrencyType.ArcaneDust,   Amount = 320 },
         };
 
         // ==================== 1. 剑灵深度升级与总加成汇总 ====================
@@ -511,18 +511,65 @@ namespace ShadowForge.Sim
 
         public void GetStageBossPreview(out string bossName, out int recommendPower, out int rewardSoul, out int rewardJade)
         {
+            GetStageBossPreview(out bossName, out recommendPower, out rewardSoul, out rewardJade, out _, out _, out _, out _);
+        }
+
+        public void GetStageBossPreview(
+            out string bossName, out int recommendPower, out int rewardSoul, out int rewardJade,
+            out BossMechanicKind mechanic, out string mechTag, out string mechDesc, out int counterSpec)
+        {
             int st = Math.Max(1, Battle.StageIndex);
-            string[] titles = { "炎魔牛王", "黑煞虎尊", "幽冥骨皇", "赤焰魔君" };
-            bossName = $"{titles[(st - 1) % titles.Length]} · Lv.{st * 5}";
-            recommendPower = (int)Math.Round(1800 * Math.Pow(1.34, st - 1));
-            rewardSoul = 40 + st * 10;
-            rewardJade = 30 + st * 12;
+            BattleSim.GetBossArchetypeInfo(st, out mechanic, out string title, out mechTag, out mechDesc, out counterSpec);
+            bossName = $"{title} · Lv.{st * 5}";
+            recommendPower = SimBalance.GetBossRecommendedPower(st);
+            SimBalance.GetStageClearRewards(st, out rewardSoul, out rewardJade);
+        }
+
+        public string GetStageBossArtKey()
+        {
+            BattleSim.GetBossArchetypeInfo(Math.Max(1, Battle.StageIndex), out _, out _, out _, out string artKey, out _, out _, out _);
+            return artKey;
+        }
+
+        public string GetStageBossRoleLabel()
+        {
+            var bt = EnemyCatalog.GetStageBossArchetype(Math.Max(1, Battle.StageIndex));
+            return EnemyCatalog.Get(bt).RoleLabel;
+        }
+
+        // ==================== 6.5 妖魔图鉴（18 席水墨妖魔/首领收集，每只永久 +1.2% 全属性封顶 +25% + 首杀灵玉） ====================
+
+        public bool IsBestiaryUnlocked(EnemyArchetype type)
+        {
+            return Profile.UnlockedBestiaryIds != null && Profile.UnlockedBestiaryIds.Contains((int)type);
+        }
+
+        public int UnlockedBestiaryCount => Profile.UnlockedBestiaryIds != null ? Profile.UnlockedBestiaryIds.Count : 0;
+
+        public float GetBestiaryBonusPct() => Math.Min(0.25f, UnlockedBestiaryCount * 0.010f);
+
+        public bool RegisterBestiaryKill(EnemyArchetype type)
+        {
+            int id = (int)type;
+            if (id < 0 || id >= EnemyCatalog.TotalArchetypes) return false;
+            if (Profile.UnlockedBestiaryIds == null) Profile.UnlockedBestiaryIds = new List<int>();
+            if (Profile.UnlockedBestiaryIds.Contains(id)) return false;
+
+            Profile.UnlockedBestiaryIds.Add(id);
+            var def = EnemyCatalog.Get(type);
+            if (def.BestiaryJade > 0)
+                AddCurrency(CurrencyType.Jade, def.BestiaryJade);
+            Battle.RecalcStats(false);
+            CheckPowerChange();
+            PushLog($"收录妖魔图鉴【{def.Name}】！全属性+1% · 灵玉+{def.BestiaryJade}");
+            SaveDirty = true;
+            return true;
         }
 
         // ==================== 7. 仙盟（公会 Guild）完整养成与交互系统 ====================
 
         public static readonly string[] GuildTechNames = { "盟威 · 斩锋", "盟佑 · 护体", "盟锋 · 破绽", "盟运 · 炉火" };
-        public static readonly string[] GuildTechDescs = { "每级全员攻击 +4%", "每级全员气血 +4%", "每级暴击率 +1.2%", "每级炼炉高品运 +3%" };
+        public static readonly string[] GuildTechDescs = { "每级全员攻击 +3.5%", "每级全员气血 +3.5%", "每级暴击率 +1.2%", "每级炼炉高品运 +3%" };
 
         public static readonly (string Name, CurrencyType Cur, int Amt, int Cost, int Limit)[] GuildShopOffers =
         {
@@ -592,6 +639,27 @@ namespace ShadowForge.Sim
             return true;
         }
 
+        public bool TryEnterGuildBossBattle(out string failReason)
+        {
+            failReason = "";
+            if (Profile.DailyGuildBossLeft <= 0)
+            {
+                failReason = "今日仙盟魔尊讨伐次数已耗尽";
+                return false;
+            }
+            if (Battle.Mode != BattleMode.MainCampaign)
+            {
+                failReason = "当前已在秘境战斗中";
+                return false;
+            }
+            Profile.DailyGuildBossLeft--;
+            SaveDirty = true;
+            Battle.EnterDungeon(BattleMode.DungeonGuildBoss, Math.Max(1, Profile.GuildLevel));
+            PushLog($"踏入仙盟镇魔坛，30 秒实机讨伐【九幽焚天魔尊】！");
+            RedDots = RedDotCalculator.Evaluate(this);
+            return true;
+        }
+
         public bool TryChallengeGuildBoss(out int dmgDealt, out int contribGain, out int soulGain)
         {
             dmgDealt = 0;
@@ -601,6 +669,7 @@ namespace ShadowForge.Sim
 
             Profile.DailyGuildBossLeft--;
             dmgDealt = Math.Max(3500, Battle.Stats.TotalPower * 3 + _metaRng.Next(400, 1600));
+            if (dmgDealt > Profile.GuildBossBestDamage) Profile.GuildBossBestDamage = dmgDealt;
             contribGain = 90 + Profile.GuildLevel * 20;
             soulGain = 12 + Profile.GuildLevel * 3;
             int dustGain = 140 + Profile.GuildLevel * 30;
@@ -829,9 +898,9 @@ namespace ShadowForge.Sim
 
         public static readonly GiftCodeDef[] GiftCodes =
         {
-            new GiftCodeDef { Code = "MOHUO666",    Title = "墨火初入江湖礼", Cur1 = CurrencyType.SoulStone,    Amt1 = 25,  Cur2 = CurrencyType.Jade,         Amt2 = 120 },
-            new GiftCodeDef { Code = "MOHUO888",    Title = "问剑淬炉灵尘礼", Cur1 = CurrencyType.ArcaneDust,   Amt1 = 360, Cur2 = CurrencyType.EnhanceStone, Amt2 = 12  },
-            new GiftCodeDef { Code = "WENJIAN2026", Title = "剑灵唤魂仙符礼", Cur1 = CurrencyType.SummonTicket, Amt1 = 5,   Cur2 = CurrencyType.TalentScroll, Amt2 = 20  },
+            new GiftCodeDef { Code = "SHUABAO666",  Title = "大侠初入江湖礼", Cur1 = CurrencyType.SoulStone,    Amt1 = 25,  Cur2 = CurrencyType.Jade,         Amt2 = 120 },
+            new GiftCodeDef { Code = "SHUABAO888",  Title = "淬炉刷宝灵尘礼", Cur1 = CurrencyType.ArcaneDust,   Amt1 = 360, Cur2 = CurrencyType.EnhanceStone, Amt2 = 12  },
+            new GiftCodeDef { Code = "DAXIA2026",   Title = "剑灵唤魂仙符礼", Cur1 = CurrencyType.SummonTicket, Amt1 = 5,   Cur2 = CurrencyType.TalentScroll, Amt2 = 20  },
             new GiftCodeDef { Code = "VIP666",      Title = "侠客尊享补给礼", Cur1 = CurrencyType.Gold,         Amt1 = 1800,Cur2 = CurrencyType.SpeedupTicket,Amt2 = 5   },
         };
 

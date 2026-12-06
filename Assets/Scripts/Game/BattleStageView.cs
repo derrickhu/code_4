@@ -59,10 +59,33 @@ namespace ShadowForge
         float _hitStopTimer;
         float _shakeTrauma;
         float _slamPunchY;
+        float _lastMobCoinFloatTime = -10f;
+        float _lastDustFloatTime = -10f;
         SpriteRenderer _screenFlashSr;
         float _screenFlashTimer;
         float _screenFlashDur;
         Color _screenFlashCol;
+        // 业界顶级 5 层立体体积护盾系统（L0 透视法阵 + L1 背后凹壳 + L2 前球面菲涅尔六角晶格罩 + L3 真 3D 绕体深度排序灵符 + L4 生成/受击涟漪/碎裂！）
+        SpriteRenderer _heroShieldBackSr;
+        SpriteRenderer _heroBellAuraSr;
+        SpriteRenderer _heroBellSealSr;
+        Material _heroShieldBackMat;
+        Material _heroShieldFrontMat;
+        readonly SpriteRenderer[] _heroShieldOrbs = new SpriteRenderer[3];
+        readonly Transform[] _heroShieldOrbTrs = new Transform[3];
+        bool _heroShieldWasActive;
+        float _heroShieldSpawnTimer;
+        float _heroShieldHitFlash;
+        Vector2 _heroShieldHitDir = new Vector2(0.58f, 0.08f);
+
+        static readonly int PropShieldBaseCol = Shader.PropertyToID("_BaseColor");
+        static readonly int PropShieldRimCol = Shader.PropertyToID("_RimColor");
+        static readonly int PropShieldEdgeCol = Shader.PropertyToID("_EdgeDarkColor");
+        static readonly int PropShieldHexCol = Shader.PropertyToID("_HexColor");
+        static readonly int PropShieldPhase = Shader.PropertyToID("_Phase");
+        static readonly int PropShieldHitFlash = Shader.PropertyToID("_HitFlash");
+        static readonly int PropShieldHitDir = Shader.PropertyToID("_HitDir");
+        static readonly int PropShieldAlpha = Shader.PropertyToID("_AlphaScale");
 
         struct TransientFx
         {
@@ -132,6 +155,7 @@ namespace ShadowForge
             BuildParallaxBackground();
             BuildScreenFlashOverlay();
             Hero = HeroRigView.Create(transform, new Vector3(BattleSim.HeroX, GroundY, 0f));
+            BuildHeroBuffAuras();
             Hero.OnFootstepDust += pos => SpawnDustPuff(pos, 1, 0.55f);
             Hero.SyncAllEquipment(_sim.Equipped, false);
             _spiritRig = SpiritRigView.Create(transform);
@@ -151,6 +175,257 @@ namespace ShadowForge
             _screenFlashSr.sharedMaterial = ArtLib.VfxAdditiveSoftMat;
             _screenFlashSr.sortingOrder = 190;
             _screenFlashSr.color = new Color(1f, 1f, 1f, 0f);
+        }
+
+        void BuildHeroBuffAuras()
+        {
+            Color baseCol = ArtLib.Hex("F2A818");
+            Color rimCol = ArtLib.Hex("FFFBE0");
+            Color edgeCol = ArtLib.Hex("4A1D03");
+            Color hexCol = ArtLib.Hex("FFE066");
+
+            // L0：脚底透视压扁旋转符文法阵（order=89，把结界牢牢锚定在草皮上！）
+            var sealGo = new GameObject("HeroBellSeal");
+            sealGo.transform.SetParent(transform, false);
+            sealGo.transform.localPosition = new Vector3(BattleSim.HeroX + 0.04f, GroundY + 0.03f, 0f);
+            _heroBellSealSr = sealGo.AddComponent<SpriteRenderer>();
+            _heroBellSealSr.sprite = ArtLib.ShieldSeal;
+            _heroBellSealSr.sharedMaterial = ArtLib.VfxAnimeCoreMat;
+            _heroBellSealSr.sortingOrder = 89;
+            _heroBellSealSr.color = new Color(1f, 0.84f, 0.34f, 0f);
+            sealGo.SetActive(false);
+
+            // L1：人物背后的凹面结界内壳（order=94，严格位于主角 SortingGroup=100 之后，建立真 3D 空间包裹感！）
+            _heroShieldBackMat = ArtLib.CreateVolumetricShieldMaterial(0, baseCol, rimCol, edgeCol, hexCol, 6.0f);
+            var backGo = new GameObject("HeroShieldBackShell");
+            backGo.transform.SetParent(transform, false);
+            backGo.transform.localPosition = new Vector3(BattleSim.HeroX + 0.04f, GroundY + 1.11f, 0f);
+            _heroShieldBackSr = backGo.AddComponent<SpriteRenderer>();
+            _heroShieldBackSr.sprite = ArtLib.WhiteRect;
+            _heroShieldBackSr.sharedMaterial = _heroShieldBackMat;
+            _heroShieldBackSr.sortingOrder = 94;
+            _heroShieldBackSr.color = Color.white;
+            backGo.SetActive(false);
+
+            // L2：人物前方 3D 球面菲涅尔 + 曲率六角晶格 + 亮底轮廓高对比主罩（order=144）
+            _heroShieldFrontMat = ArtLib.CreateVolumetricShieldMaterial(1, baseCol, rimCol, edgeCol, hexCol, 6.2f);
+            var bellGo = new GameObject("HeroBellAura");
+            bellGo.transform.SetParent(transform, false);
+            bellGo.transform.localPosition = new Vector3(BattleSim.HeroX + 0.04f, GroundY + 1.11f, 0f);
+            _heroBellAuraSr = bellGo.AddComponent<SpriteRenderer>();
+            _heroBellAuraSr.sprite = ArtLib.WhiteRect;
+            _heroBellAuraSr.sharedMaterial = _heroShieldFrontMat;
+            _heroBellAuraSr.sortingOrder = 144;
+            _heroBellAuraSr.color = Color.white;
+            bellGo.SetActive(false);
+
+            // L3：3 枚真 3D 倾斜轨道绕体灵符（随 sin(θ) 实时翻转 sortingOrder 93 ↔ 148，穿行主角前后！）
+            for (int k = 0; k < 3; k++)
+            {
+                var orbGo = new GameObject($"HeroShieldOrb_{k}");
+                orbGo.transform.SetParent(transform, false);
+                var sr = orbGo.AddComponent<SpriteRenderer>();
+                sr.sprite = ArtLib.EnergyShard;
+                sr.sharedMaterial = ArtLib.VfxAnimeCoreMat;
+                sr.sortingOrder = 148;
+                sr.color = ArtLib.Hex("FFE680");
+
+                // 灵符内置星芒光核
+                var coreGo = new GameObject("Core");
+                coreGo.transform.SetParent(orbGo.transform, false);
+                coreGo.transform.localPosition = Vector3.zero;
+                coreGo.transform.localScale = Vector3.one * 0.72f;
+                var csr = coreGo.AddComponent<SpriteRenderer>();
+                csr.sprite = ArtLib.SparkStar;
+                csr.sharedMaterial = ArtLib.VfxAdditiveMat;
+                csr.sortingOrder = 1;
+                csr.color = new Color(1f, 0.98f, 0.85f, 0.92f);
+
+                _heroShieldOrbs[k] = sr;
+                _heroShieldOrbTrs[k] = orbGo.transform;
+                orbGo.SetActive(false);
+            }
+        }
+
+        void TickHeroBuffAuras()
+        {
+            if (_heroBellAuraSr == null || _sim == null) return;
+            bool hasShield = _sim.HeroShield > 0 && _sim.HeroShieldTimer > 0f;
+            bool hasFrenzy = _sim.FrenzyTimer > 0f;
+            bool active = hasShield || hasFrenzy;
+
+            if (active && !_heroShieldWasActive)
+                _heroShieldSpawnTimer = 0.24f;
+            _heroShieldWasActive = active;
+
+            if (_heroBellAuraSr.gameObject.activeSelf != active)
+                _heroBellAuraSr.gameObject.SetActive(active);
+            if (_heroShieldBackSr != null && _heroShieldBackSr.gameObject.activeSelf != active)
+                _heroShieldBackSr.gameObject.SetActive(active);
+            if (_heroBellSealSr != null && _heroBellSealSr.gameObject.activeSelf != active)
+                _heroBellSealSr.gameObject.SetActive(active);
+            for (int k = 0; k < 3; k++)
+            {
+                if (_heroShieldOrbTrs[k] != null && _heroShieldOrbTrs[k].gameObject.activeSelf != active)
+                    _heroShieldOrbTrs[k].gameObject.SetActive(active);
+            }
+            if (!active) return;
+
+            float dt = Time.deltaTime;
+            if (_heroShieldSpawnTimer > 0f)
+                _heroShieldSpawnTimer = Mathf.Max(0f, _heroShieldSpawnTimer - dt);
+            if (_heroShieldHitFlash > 0f)
+                _heroShieldHitFlash = Mathf.Max(0f, _heroShieldHitFlash - dt / 0.36f);
+
+            // 生成回弹缩放（EaseOutBack 从地面法阵撑开！）
+            float spawnU = 1f - (_heroShieldSpawnTimer / 0.24f);
+            float spawnEase = spawnU >= 1f ? 1f : (1f + 2.1f * Mathf.Pow(spawnU - 1f, 3f) + 1.1f * Mathf.Pow(spawnU - 1f, 2f));
+            float spawnScale = Mathf.Lerp(0.45f, 1.0f, spawnEase);
+
+            float t = Time.time;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(t * 5.2f);
+            float remainSec = hasShield ? _sim.HeroShieldTimer : _sim.FrenzyTimer;
+            float fadeOut = Mathf.Clamp01(remainSec / 0.55f);
+            // 残余盾量不足 25% 时轻微高频闪烁预警即将破盾
+            float lowFlicker = (hasShield && _sim.HeroShieldTimer < 1.2f) ? (0.76f + 0.24f * Mathf.Sin(t * 24f)) : 1f;
+            float alphaScale = fadeOut * lowFlicker * (hasShield ? 1.02f : 0.78f);
+
+            // 护盾色系随状态实时切换：玄甲金钟（鎏金暖玉）/ 金钟血怒（炽焰鎏金）/ 纯血怒（赤炎战意）
+            Color baseCol, rimCol, edgeCol, hexCol, orbCol;
+            if (hasFrenzy && !hasShield)
+            {
+                baseCol = ArtLib.Hex("E83A1E");
+                rimCol = ArtLib.Hex("FFE6A3");
+                edgeCol = ArtLib.Hex("4D0806");
+                hexCol = ArtLib.Hex("FF7E38");
+                orbCol = ArtLib.Hex("FF6A38");
+            }
+            else if (hasFrenzy)
+            {
+                baseCol = ArtLib.Hex("FA8218");
+                rimCol = ArtLib.Hex("FFF6C4");
+                edgeCol = ArtLib.Hex("541604");
+                hexCol = ArtLib.Hex("FFD254");
+                orbCol = ArtLib.Hex("FFB442");
+            }
+            else
+            {
+                baseCol = ArtLib.Hex("F2A818");
+                rimCol = ArtLib.Hex("FFFBE0");
+                edgeCol = ArtLib.Hex("4A1D03");
+                hexCol = ArtLib.Hex("FFE478");
+                orbCol = ArtLib.Hex("FFE88A");
+            }
+
+            // 紧贴身形的轻盈护体罡气尺寸（1.62×1.88 严丝贴合侠客身姿，告别笨重塑料大泡泡！）
+            Vector3 domeCenter = new Vector3(BattleSim.HeroX + 0.03f, GroundY + 0.96f, 0f);
+            float w = (1.62f + 0.03f * pulse) * spawnScale;
+            float h = (1.88f + 0.03f * pulse) * spawnScale;
+            Vector3 domeScale = new Vector3(w, h, 1f);
+
+            void ApplyShieldMat(Material mat, float aMul)
+            {
+                if (mat == null) return;
+                mat.SetColor(PropShieldBaseCol, baseCol);
+                mat.SetColor(PropShieldRimCol, rimCol);
+                mat.SetColor(PropShieldEdgeCol, edgeCol);
+                mat.SetColor(PropShieldHexCol, hexCol);
+                mat.SetFloat(PropShieldPhase, t);
+                mat.SetFloat(PropShieldHitFlash, _heroShieldHitFlash);
+                mat.SetVector(PropShieldHitDir, new Vector4(_heroShieldHitDir.x, _heroShieldHitDir.y, 0f, 0f));
+                mat.SetFloat(PropShieldAlpha, alphaScale * aMul);
+            }
+
+            ApplyShieldMat(_heroShieldBackMat, 0.26f);
+            ApplyShieldMat(_heroShieldFrontMat, 0.78f);
+
+            _heroShieldBackSr.transform.localPosition = domeCenter;
+            _heroShieldBackSr.transform.localScale = domeScale * 1.01f;
+
+            _heroBellAuraSr.transform.localPosition = domeCenter;
+            _heroBellAuraSr.transform.localScale = domeScale;
+
+            // L0 地面法阵：轻盈贴地小巧符环，不喧宾夺主
+            if (_heroBellSealSr != null)
+            {
+                _heroBellSealSr.color = new Color(hexCol.r, hexCol.g, hexCol.b, (0.38f + 0.14f * pulse) * fadeOut);
+                _heroBellSealSr.transform.localPosition = new Vector3(BattleSim.HeroX + 0.03f, GroundY + 0.02f, 0f);
+                _heroBellSealSr.transform.localScale = new Vector3(1.06f * spawnScale, 0.30f * spawnScale, 1f);
+                _heroBellSealSr.transform.localRotation = Quaternion.Euler(0f, 0f, -t * 32f);
+            }
+
+            // L3 3 枚纤巧倾斜绕体灵光（紧贴身周 0.86 轨道，穿行主角前后）
+            const float tiltRad = 14f * Mathf.Deg2Rad;
+            float cosT = Mathf.Cos(tiltRad);
+            float sinT = Mathf.Sin(tiltRad);
+            for (int k = 0; k < 3; k++)
+            {
+                var orbTr = _heroShieldOrbTrs[k];
+                var orbSr = _heroShieldOrbs[k];
+                if (orbTr == null || orbSr == null) continue;
+                float ang = t * 2.5f + k * (Mathf.PI * 2f / 3f);
+                float ex = Mathf.Cos(ang) * 0.86f * spawnScale;
+                float ey = Mathf.Sin(ang) * 0.24f * spawnScale;
+                float ox = ex * cosT - ey * sinT;
+                float oy = ex * sinT + ey * cosT;
+                float zDepth = -Mathf.Sin(ang); // +1 在前，-1 在后
+
+                orbTr.localPosition = new Vector3(domeCenter.x + ox, domeCenter.y - 0.04f + oy, 0f);
+                float oSc = Mathf.Lerp(0.13f, 0.20f, 0.5f + 0.5f * zDepth) * spawnScale;
+                orbTr.localScale = new Vector3(oSc, oSc * 1.24f, 1f);
+                orbTr.localRotation = Quaternion.Euler(0f, 0f, Mathf.Cos(ang) * -18f);
+
+                bool inFront = zDepth >= 0f;
+                orbSr.sortingOrder = inFront ? 148 : 93;
+                float dim = inFront ? 1.0f : 0.72f;
+                orbSr.color = new Color(orbCol.r * dim, orbCol.g * dim, orbCol.b * dim, (inFront ? 0.78f : 0.45f) * fadeOut);
+            }
+        }
+
+        void TriggerHeroShieldHitFx(int absorbed, bool broken)
+        {
+            _heroShieldHitFlash = 1.0f;
+            _heroShieldHitDir = new Vector2(0.56f, UnityEngine.Random.Range(-0.18f, 0.24f));
+            Vector3 impactPos = new Vector3(BattleSim.HeroX + 0.88f, GroundY + 1.08f + UnityEngine.Random.Range(-0.18f, 0.22f), 0f);
+            Color gold = ArtLib.Hex("FFE678");
+            SpawnHitSparks(impactPos, gold, broken ? 10 : 5);
+            SpawnShockwave(impactPos, gold, broken ? 2.1f : 1.25f);
+            if (absorbed > 0)
+                SpawnFloatingText($"格挡 {absorbed}", impactPos + new Vector3(-0.15f, 0.42f, 0f), ArtLib.Hex("FFF2A6"), 0.88f, false);
+
+            if (broken)
+            {
+                // 护盾碎裂：8 枚结界能量碎片四散抛飞 + 震屏反馈！
+                Vector3 center = new Vector3(BattleSim.HeroX + 0.04f, GroundY + 1.11f, 0f);
+                SpawnShockwave(center, ArtLib.Hex("FFD84A"), 2.8f);
+                AddShake(0.26f);
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = (i / 8f) * Mathf.PI * 2f + UnityEngine.Random.Range(-0.2f, 0.2f);
+                    float spd = UnityEngine.Random.Range(3.2f, 5.6f);
+                    Vector3 pos = center + new Vector3(Mathf.Cos(a) * 0.72f, Mathf.Sin(a) * 0.72f, 0f);
+                    var shardSr = CreateFxObj("ShieldShard", pos, a * Mathf.Rad2Deg, ArtLib.EnergyShard, 149, ArtLib.Hex("FFE57A"), FxMatKind.AnimeCore);
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = shardSr.gameObject,
+                        Sr = shardSr,
+                        Life = 0.46f,
+                        Vel = new Vector3(Mathf.Cos(a) * spd, Mathf.Sin(a) * spd + 1.8f, 0f),
+                        StartScale = new Vector3(0.30f, 0.36f, 1f),
+                        EndScale = new Vector3(0.06f, 0.08f, 1f),
+                        RotSpeed = UnityEngine.Random.Range(-420f, 420f),
+                        Gravity = 11.5f,
+                        Drag = 1.8f,
+                        FadeStartU = 0.35f,
+                        BaseCol = ArtLib.Hex("FFE57A")
+                    });
+                }
+                ProceduralSfx.I?.Play("crit", 0.58f);
+            }
+            else
+            {
+                ProceduralSfx.I?.Play("upgrade", 0.38f);
+            }
         }
 
         public void TriggerScreenFlash(Color col, float alpha, float dur)
@@ -308,32 +583,37 @@ namespace ShadowForge
                     Hero.SyncAllEquipment(_sim.Equipped, false);
                 }
 
-                // 平滑阻尼滚动（自然起跑与遇敌缓冲减速，告别突兀急刹）
-                float targetScroll = _sim.ScrollSpeed;
-                _smoothScrollSpeed = Mathf.Lerp(_smoothScrollSpeed, targetScroll, 1f - Mathf.Exp(-12f * battleDt));
-                if (_smoothScrollSpeed < 0.02f) _smoothScrollSpeed = 0f;
-
-                float scroll = _smoothScrollSpeed * battleDt * _sim.SpeedScale;
-                if (scroll > 0.0001f)
+                // 暂停期间定格战场卷轴、主角与怪物动画，仅保留界面/换装同步！
+                if (!_sim.IsPaused)
                 {
-                    ScrollLayer(_farTiles, _farW, scroll * 0.18f);
-                    ScrollLayer(_midTiles, _midW, scroll * 0.48f);
-                    ScrollLayer(_groundTiles, _groundW, scroll * 1.00f);
-                }
+                    // 平滑阻尼滚动（自然起跑与遇敌缓冲减速，告别突兀急刹）
+                    float targetScroll = _sim.ScrollSpeed;
+                    _smoothScrollSpeed = Mathf.Lerp(_smoothScrollSpeed, targetScroll, 1f - Mathf.Exp(-12f * battleDt));
+                    if (_smoothScrollSpeed < 0.02f) _smoothScrollSpeed = 0f;
 
-                bool isRunning = _smoothScrollSpeed > 0.35f || _sim.Phase == BattlePhase.Running || _sim.Phase == BattlePhase.StageClear;
-                if (_sim.Phase == BattlePhase.Defeated) Hero.PlayAnim(HeroAnimState.Die);
-                Hero.TickVisual(battleDt * _sim.SpeedScale, isRunning, _smoothScrollSpeed);
-                if (_spiritRig != null)
-                {
-                    _spiritRig.SyncEquipped(_sim.ActiveSpiritIds);
-                    _spiritRig.TickVisual(battleDt, new Vector3(BattleSim.HeroX, GroundY, 0f));
+                    float scroll = _smoothScrollSpeed * battleDt * _sim.SpeedScale;
+                    if (scroll > 0.0001f)
+                    {
+                        ScrollLayer(_farTiles, _farW, scroll * 0.18f);
+                        ScrollLayer(_midTiles, _midW, scroll * 0.48f);
+                        ScrollLayer(_groundTiles, _groundW, scroll * 1.00f);
+                    }
+
+                    bool isRunning = _smoothScrollSpeed > 0.35f || _sim.Phase == BattlePhase.Running || _sim.Phase == BattlePhase.StageClear;
+                    if (_sim.Phase == BattlePhase.Defeated) Hero.PlayAnim(HeroAnimState.Die);
+                    Hero.TickVisual(battleDt * _sim.SpeedScale, isRunning, _smoothScrollSpeed);
+                    if (_spiritRig != null)
+                    {
+                        _spiritRig.SyncEquipped(_sim.ActiveSpiritIds);
+                        _spiritRig.TickVisual(battleDt, new Vector3(BattleSim.HeroX, GroundY, 0f));
+                    }
+                    SyncEnemies(battleDt * _sim.SpeedScale);
                 }
-                SyncEnemies(battleDt * _sim.SpeedScale);
             }
 
             TickCameraShake(unscaledDt);
             TickScreenFlash(unscaledDt);
+            TickHeroBuffAuras();
             TickAmbientLeaves(unscaledDt);
             TickTransientFx(unscaledDt);
             TickLootBeams(unscaledDt);
@@ -371,7 +651,7 @@ namespace ShadowForge
                                     : ev.IntParam == 1 ? HeroAnimState.Attack2
                                     : HeroAnimState.Attack3, ev.FloatParam);
                         SpawnDustPuff(new Vector3(BattleSim.HeroX - 0.15f, GroundY + 0.02f, 0f), ev.IntParam == 2 ? 3 : 1, 0.7f);
-                        ProceduralSfx.I?.Play("slash", ev.IntParam == 2 ? 0.68f : 0.48f);
+                        ProceduralSfx.I?.Play(ev.IntParam == 2 ? "slash_heavy" : "slash", ev.IntParam == 2 ? 0.72f : 0.52f);
                         break;
 
                     case BattleEventType.HeroSkill:
@@ -382,7 +662,7 @@ namespace ShadowForge
                             // 利落剑锋聚气火星（克制预兆，不糊脸）
                             SpawnHitSparks(new Vector3(BattleSim.HeroX + 0.10f, GroundY + 1.25f, 0f), Hero.GetSlashColor(), 4);
                             SpawnDustPuff(new Vector3(BattleSim.HeroX - 0.15f, GroundY + 0.02f, 0f), 2, 0.85f);
-                            ProceduralSfx.I?.Play("slash", 0.72f);
+                            ProceduralSfx.I?.Play("slash_heavy", 0.80f);
                         }
                         else if (sk == SkillId.Whirlwind)
                         {
@@ -404,18 +684,24 @@ namespace ShadowForge
                         }
                         else if (sk == SkillId.IronShield)
                         {
-                            Color buffCol = ArtLib.Hex("F5C85B");
-                            SpawnShockwave(new Vector3(BattleSim.HeroX, GroundY + 0.85f, 0f), buffCol, 2.2f);
-                            SpawnFloatingText("金钟血怒!", new Vector3(BattleSim.HeroX, GroundY + 2.35f, 0f), buffCol, 1.32f, true);
-                            ProceduralSfx.I?.Play("upgrade", 0.72f);
+                            // 金钟血怒 5 层手绘大招演出（与前 3 技能 100% 同级：八卦金阵起手 → 气旋聚能 → 龙纹金钟结界 → 血怒震爆星芒 → 护体余韵！）
+                            int runeIdx = _sim.Skills[(int)SkillId.IronShield].RuneIndex;
+                            Hero.PlayAnim(HeroAnimState.Attack2);
+                            SpawnIronShieldCastChoreography(runeIdx);
+                            TriggerScreenFlash(runeIdx == 1 ? ArtLib.Hex("FF6B3D") : (runeIdx == 2 ? ArtLib.Hex("4BF27C") : ArtLib.Hex("FFE068")), 0.16f, 0.09f);
+                            TriggerHitStop(0.036f);
+                            AddShake(0.34f);
+                            ProceduralSfx.I?.Play("upgrade", 0.86f);
                         }
                         else if (sk == SkillId.SwordRain)
                         {
+                            // 万剑归宗 5 层手绘大招演出：起手天幕太极剑阵展开 → 多波手绘青金飞剑贯地 → 星芒爆裂 + 地面剑痕残影！
                             Hero.PlayAnim(HeroAnimState.Attack2);
-                            TriggerScreenFlash(ArtLib.Hex("38E0FF"), 0.14f, 0.10f);
-                            AddShake(0.32f);
+                            SpawnSwordRainPortal();
+                            TriggerScreenFlash(ArtLib.Hex("38E0FF"), 0.16f, 0.10f);
+                            AddShake(0.36f);
                             SpawnFloatingText("万剑归宗!", new Vector3(BattleSim.HeroX + 0.35f, GroundY + 2.55f, 0f), ArtLib.Hex("6CF5FF"), 1.46f, true);
-                            ProceduralSfx.I?.Play("whirlwind", 0.80f);
+                            ProceduralSfx.I?.Play("sword_rain", 0.88f);
                         }
                         break;
 
@@ -466,11 +752,54 @@ namespace ShadowForge
                             atkEnemy.TriggerAttackStart(ev.FloatParam, false);
                             if (ev.BoolParam)
                             {
-                                // 沼泽骨弓：前摇拉满弓弦后，真正发射一支幽青魂焰箭飞向主角！
-                                SpawnEnemyArrowProjectile(atkEnemy.GetAttackOriginWorldPos(), ev.FloatParam);
+                                // 真远程/法系/首领弹道：严格按距离匹配飞行时长并支持连射！
+                                SpawnEnemyProjectile(
+                                    atkEnemy.GetAttackOriginWorldPos(),
+                                    ev.FloatParam,
+                                    ev.FloatParam2 > 0.05f ? ev.FloatParam2 : 0.24f,
+                                    (EnemyProjectileKind)ev.IntParam2,
+                                    ev.BoolParam2);
                             }
                         }
                         break;
+
+                    case BattleEventType.EnemySupportCast:
+                    {
+                        Vector3 targetPos = new Vector3(BattleSim.HeroX + 1.4f, GroundY + 0.9f, 0f);
+                        if (_enemies.TryGetValue(ev.TargetId, out var supTarget))
+                            targetPos = supTarget.transform.localPosition + Vector3.up * (supTarget.IsBoss ? 1.4f : 0.9f);
+
+                        if (ev.IntParam2 == 0) // 招魂祭司后排愈灵
+                        {
+                            Vector3 fromPos = targetPos + new Vector3(1.4f, 0.3f, 0f);
+                            if (_enemies.TryGetValue(ev.IntParam, out var caster))
+                                fromPos = caster.GetAttackOriginWorldPos();
+                            var sp = ArtLib.Load("Fx/fx_enemy_heal_orb") ?? ArtLib.SparkStar;
+                            var sr = CreateFxObj("EnemyHealOrb", fromPos, 0f, sp, 152, Color.white, FxMatKind.Normal);
+                            _fxList.Add(new TransientFx
+                            {
+                                Go = sr.gameObject, Sr = sr, Life = 0.26f,
+                                Vel = (targetPos - fromPos) / 0.26f,
+                                StartScale = Vector3.one * 0.62f, EndScale = Vector3.one * 0.45f,
+                                FadeStartU = 0.72f, BaseCol = Color.white
+                            });
+                            SpawnShockwave(targetPos, ArtLib.Hex("4BF2C4"), 1.35f);
+                            SpawnFloatingText($"+{Mathf.RoundToInt(ev.FloatParam)}", targetPos + Vector3.up * 0.45f, ArtLib.Hex("62FFCC"), 0.80f, false);
+                        }
+                        else if (ev.IntParam2 == 1) // 青石傀儡石肤护体
+                        {
+                            SpawnShockwave(targetPos, ArtLib.Hex("C8B894"), 1.65f);
+                            SpawnFloatingText("石肤!", targetPos + Vector3.up * 0.55f, ArtLib.Hex("E8DEC0"), 0.84f, false);
+                        }
+                        else // 赤焰力士熔火自爆
+                        {
+                            SpawnShockwave(targetPos, ArtLib.Hex("FF5B1A"), 2.45f);
+                            SpawnHitSparks(targetPos, ArtLib.Hex("FF8C24"), 7);
+                            AddShake(0.28f);
+                            SpawnFloatingText("熔火爆裂!", targetPos + Vector3.up * 0.65f, ArtLib.Hex("FF7E38"), 0.96f, true);
+                        }
+                        break;
+                    }
 
                     case BattleEventType.DamageDealt:
                         if (ev.BoolParam2)
@@ -479,7 +808,7 @@ namespace ShadowForge
                             if (_enemies.TryGetValue(ev.TargetId, out var attacker))
                             {
                                 attacker.TriggerAttackLunge();
-                                if (attacker.Archetype != EnemyArchetype.Archer)
+                                if (attacker.Projectile == EnemyProjectileKind.None)
                                     SpawnEnemyMeleeSlash(attacker);
                             }
                             SpawnHandHitBurst(new Vector3(BattleSim.HeroX + 0.30f, GroundY + 0.85f, 0f), 0.56f, false);
@@ -537,15 +866,39 @@ namespace ShadowForge
                     case BattleEventType.EnemyDied:
                         if (_enemies.TryGetValue(ev.TargetId, out var dead))
                         {
+                            Vector3 diePos = dead.transform.localPosition;
                             dead.TriggerDie();
+                            int goldDrop = ev.IntParam;
+                            float soulMult = _session != null ? _session.LiveOpsSoulGainMult : 1f;
                             if (ev.BoolParam)
                             {
                                 TriggerHitStop(0.085f);
                                 AddShake(0.65f);
-                                SpawnHandHitBurst(dead.transform.localPosition + Vector3.up * 1.15f, 1.35f, true);
-                                SpawnDustPuff(dead.transform.localPosition + Vector3.up * 0.05f, 6, 1.35f);
-                                SpawnFloatingText("炎魔牛王击破!", dead.transform.localPosition + Vector3.up * 2.4f, ArtLib.Hex("FFD84A"), 1.6f, true);
+                                SpawnHandHitBurst(diePos + Vector3.up * 1.15f, 1.35f, true);
+                                SpawnDustPuff(diePos + Vector3.up * 0.05f, 6, 1.35f);
+                                SpawnHitSparks(diePos + Vector3.up * 0.9f, ArtLib.Hex("FFD84A"), 6);
+                                string bTitle = EnemyCatalog.Get((EnemyArchetype)ev.IntParam2).Name;
+                                SpawnFloatingText($"{bTitle}击破!", new Vector3(diePos.x, GroundY + 2.85f, 0f), ArtLib.Hex("FFD84A"), 1.32f, true);
+                                int bossSoul = Mathf.Max(5, Mathf.RoundToInt(5f * soulMult));
+                                if (goldDrop > 0)
+                                    SpawnFloatingText($"+{goldDrop}铜钱  +{bossSoul}魂晶", new Vector3(diePos.x, GroundY + 1.92f, 0f), ArtLib.Hex("FFE678"), 0.96f, false);
                                 ProceduralSfx.I?.Play("upgrade", 0.85f);
+                            }
+                            else if (ev.BoolParam2)
+                            {
+                                SpawnHitSparks(diePos + Vector3.up * 0.8f, ArtLib.Hex("FFD84A"), 4);
+                                SpawnHitSparks(diePos + Vector3.up * 1.0f, ArtLib.Hex("6CF5FF"), 3);
+                                int eliteSoul = Mathf.Max(1, Mathf.RoundToInt(1f * soulMult));
+                                SpawnFloatingText($"+{goldDrop}铜钱  +{eliteSoul}魂晶", new Vector3(diePos.x, GroundY + 1.48f, 0f), ArtLib.Hex("9CF5FF"), 0.88f, false);
+                            }
+                            else if (goldDrop > 0)
+                            {
+                                SpawnHitSparks(diePos + Vector3.up * 0.65f, ArtLib.Hex("FFD448"), 2);
+                                if (Time.time - _lastMobCoinFloatTime >= 1.6f)
+                                {
+                                    _lastMobCoinFloatTime = Time.time;
+                                    SpawnFloatingText($"+{goldDrop}铜钱", new Vector3(diePos.x, GroundY + 0.98f, 0f), ArtLib.Hex("FFE37A"), 0.78f, false);
+                                }
                             }
                         }
                         break;
@@ -563,9 +916,138 @@ namespace ShadowForge
                         ProceduralSfx.I?.Play("boss_slam", 0.88f);
                         break;
 
+                    case BattleEventType.SpecProc:
+                    {
+                        Vector3 procPos = new Vector3(BattleSim.HeroX + 1.55f, GroundY + 1.25f, 0f);
+                        if (_enemies.TryGetValue(ev.TargetId, out var procTarget))
+                        {
+                            procTarget.TriggerHit(true);
+                            procPos = procTarget.transform.localPosition + new Vector3(0f, procTarget.IsBoss ? 1.70f : 1.05f, 0f);
+                        }
+                        int dmgVal = Mathf.RoundToInt(ev.FloatParam);
+                        if (ev.IntParam == 0) // 狂刃 · 炽刃爆斩
+                        {
+                            Color col = ArtLib.Hex("FF7A1A");
+                            SpawnHandHitBurst(procPos, 1.25f, true);
+                            SpawnHitSparks(procPos, col, 7);
+                            SpawnShockwave(procPos, col, 2.35f);
+                            TriggerHitStop(0.042f);
+                            AddShake(0.36f);
+                            SpawnFloatingText($"炽刃爆斩 {dmgVal}!", procPos + Vector3.up * 0.55f, ArtLib.Hex("FFAE28"), 1.12f, true);
+                            ProceduralSfx.I?.Play("crit", 0.82f);
+                        }
+                        else if (ev.IntParam == 1) // 墨风 · 墨焰引爆
+                        {
+                            Color col = ArtLib.Hex("38ECFF");
+                            SpawnShockwave(procPos, col, 2.65f);
+                            SpawnHitSparks(procPos, ArtLib.Hex("9B6CFF"), 8);
+                            TriggerHitStop(0.036f);
+                            AddShake(0.30f);
+                            SpawnFloatingText($"墨焰引爆 {dmgVal}!", procPos + Vector3.up * 0.58f, col, 1.12f, true);
+                            ProceduralSfx.I?.Play("cleave", 0.74f);
+                        }
+                        else // 霸体 · 玄甲反震
+                        {
+                            Color col = ArtLib.Hex("FFD84A");
+                            SpawnShockwave(new Vector3(BattleSim.HeroX, GroundY + 0.90f, 0f), col, 2.75f);
+                            SpawnHitSparks(procPos, col, 5);
+                            AddShake(0.24f);
+                            SpawnFloatingText($"玄甲反震 {dmgVal}!", procPos + Vector3.up * 0.45f, col, 1.08f, true);
+                            ProceduralSfx.I?.Play("upgrade", 0.66f);
+                        }
+                        break;
+                    }
+
+                    case BattleEventType.BossMechanicState:
+                    {
+                        Vector3 bPos = new Vector3(BattleSim.HeroX + 2.0f, GroundY + 1.55f, 0f);
+                        if (_enemies.TryGetValue(ev.TargetId, out var mechBoss))
+                        {
+                            bPos = mechBoss.transform.localPosition + Vector3.up * 1.65f;
+                            if (ev.IntParam == 1)
+                            {
+                                mechBoss.StopTelegraph();
+                                mechBoss.TriggerKnockUp(0.22f);
+                            }
+                        }
+                        if (ev.IntParam == 0) // 炎魔护盾开启
+                        {
+                            SpawnShockwave(bPos, ArtLib.Hex("FF8C24"), 2.9f);
+                            SpawnFloatingText("炎魔护盾!", new Vector3(bPos.x + 0.35f, GroundY + 2.42f, 0f), ArtLib.Hex("FFA834"), 1.30f, true);
+                        }
+                        else if (ev.IntParam == 1) // 破盾虚弱高光爆发！
+                        {
+                            // 破盾瞬间立即清除尚未消散的「炎魔护盾!」旧飘字，防止新旧状态飘字重叠！
+                            for (int fi = _floatTexts.Count - 1; fi >= 0; fi--)
+                            {
+                                var oldFt = _floatTexts[fi];
+                                if (oldFt.Txt != null && oldFt.Txt.text.Contains("护盾"))
+                                {
+                                    Destroy(oldFt.Rt.gameObject);
+                                    _floatTexts.RemoveAt(fi);
+                                }
+                            }
+                            TriggerScreenFlash(ArtLib.Hex("FFE268"), 0.22f, 0.13f);
+                            TriggerHitStop(0.065f);
+                            AddShake(0.62f);
+                            SpawnHandHitBurst(bPos, 1.45f, true);
+                            SpawnShockwave(bPos, ArtLib.Hex("6BFF8E"), 3.3f);
+                            SpawnHitSparks(bPos, ArtLib.Hex("FFE268"), 10);
+                            SpawnFloatingText("★ 破盾虚弱!", new Vector3(bPos.x + 0.20f, GroundY + 2.52f, 0f), ArtLib.Hex("6BFF8E"), 1.30f, true);
+                            ProceduralSfx.I?.Play("crit", 0.92f);
+                        }
+                        else if (ev.IntParam == 2) // 玄铁金身
+                        {
+                            SpawnShockwave(bPos, ArtLib.Hex("62B8FF"), 2.9f);
+                            SpawnFloatingText("玄铁金身!", new Vector3(bPos.x + 0.25f, GroundY + 2.42f, 0f), ArtLib.Hex("7CCBFF"), 1.24f, true);
+                            ProceduralSfx.I?.Play("upgrade", 0.72f);
+                        }
+                        else if (ev.IntParam == 3) // 嗜血四连袭
+                        {
+                            SpawnShockwave(bPos, ArtLib.Hex("FF2E4D"), 2.9f);
+                            SpawnFloatingText("嗜血四连袭!", new Vector3(bPos.x + 0.30f, GroundY + 2.42f, 0f), ArtLib.Hex("FF526B"), 1.24f, true);
+                            ProceduralSfx.I?.Play("boss_slam", 0.72f);
+                        }
+                        else if (ev.IntParam == 4) // 白骨毒巫王 · 幽冥召魂回血
+                        {
+                            SpawnShockwave(bPos, ArtLib.Hex("4BF27C"), 3.0f);
+                            SpawnHitSparks(bPos, ArtLib.Hex("68FF9A"), 8);
+                            SpawnFloatingText("幽冥召魂!", new Vector3(bPos.x + 0.25f, GroundY + 2.42f, 0f), ArtLib.Hex("72FF9C"), 1.24f, true);
+                            ProceduralSfx.I?.Play("upgrade", 0.76f);
+                        }
+                        else if (ev.IntParam == 5) // 玄冰剑傀主 · 寒霜荆棘
+                        {
+                            SpawnShockwave(bPos, ArtLib.Hex("5EE6FF"), 3.0f);
+                            SpawnHitSparks(bPos, ArtLib.Hex("A8F4FF"), 8);
+                            SpawnFloatingText("寒霜荆棘!", new Vector3(bPos.x + 0.25f, GroundY + 2.42f, 0f), ArtLib.Hex("8CEEFF"), 1.24f, true);
+                            ProceduralSfx.I?.Play("upgrade", 0.76f);
+                        }
+                        else if (ev.IntParam == 6) // 九幽焚天魔尊 · 半血二阶段暴走
+                        {
+                            TriggerScreenFlash(ArtLib.Hex("FF5824"), 0.22f, 0.14f);
+                            AddShake(0.56f);
+                            SpawnShockwave(bPos, ArtLib.Hex("FF4E1A"), 3.4f);
+                            SpawnHitSparks(bPos, ArtLib.Hex("FFD24C"), 12);
+                            SpawnFloatingText("★ 魔尊暴走!", new Vector3(bPos.x + 0.20f, GroundY + 2.52f, 0f), ArtLib.Hex("FF8C38"), 1.32f, true);
+                            ProceduralSfx.I?.Play("boss_slam", 0.90f);
+                        }
+                        break;
+                    }
+
+                    case BattleEventType.BurnTick:
+                    {
+                        if (_enemies.TryGetValue(ev.TargetId, out var bt))
+                        {
+                            Vector3 p = bt.transform.localPosition + new Vector3(UnityEngine.Random.Range(-0.22f, 0.22f), bt.IsBoss ? 1.45f : 0.88f, 0f);
+                            SpawnHitSparks(p, ArtLib.Hex("45E6FF"), 2);
+                            SpawnFloatingText($"焰 {ev.IntParam}", p + Vector3.up * 0.30f, ArtLib.Hex("5CF2FF"), 0.84f, false);
+                        }
+                        break;
+                    }
+
                     case BattleEventType.LootDropped:
                         SpawnLootBeam(ev.Item, ev.FloatParam);
-                        ProceduralSfx.I?.Play(ev.Item.Rarity >= Rarity.Epic ? "loot_epic" : "loot", 0.75f);
+                        ProceduralSfx.I?.PlayLootByRarity(ev.Item.Rarity);
                         break;
 
                     case BattleEventType.EquipChanged:
@@ -574,17 +1056,22 @@ namespace ShadowForge
 
                     case BattleEventType.EquipSalvaged:
                         ProceduralSfx.I?.Play("salvage", 0.45f);
+                        if (ev.IntParam > 0 && Time.time - _lastDustFloatTime >= 1.2f)
+                        {
+                            _lastDustFloatTime = Time.time;
+                            SpawnFloatingText($"+{ev.IntParam}红晶", new Vector3(BattleSim.HeroX - 0.55f, GroundY + 1.48f, 0f), ArtLib.Hex("FF96B4"), 0.78f, false);
+                        }
                         break;
 
                     case BattleEventType.ForgeUpgraded:
                         SpawnShockwave(new Vector3(BattleSim.HeroX, GroundY + 0.6f, 0f), ArtLib.Hex("FFBE3B"), 2.4f);
-                        SpawnFloatingText($"炼魂炉 Lv.{ev.IntParam}!", new Vector3(BattleSim.HeroX, GroundY + 2.5f, 0f), ArtLib.Hex("FFD44A"), 1.38f, true);
-                        ProceduralSfx.I?.Play("upgrade", 0.85f);
+                        SpawnFloatingText($"世界之树 Lv.{ev.IntParam}!", new Vector3(BattleSim.HeroX, GroundY + 2.5f, 0f), ArtLib.Hex("FFD44A"), 1.38f, true);
+                        ProceduralSfx.I?.Play("upgrade", 0.88f);
                         break;
 
                     case BattleEventType.LevelUp:
                         SpawnShockwave(new Vector3(BattleSim.HeroX, GroundY + 0.4f, 0f), ArtLib.Hex("6CF5FF"), 2.2f);
-                        SpawnFloatingText($"升级 Lv.{ev.IntParam}!", new Vector3(BattleSim.HeroX, GroundY + 2.4f, 0f), ArtLib.Hex("6CF5FF"), 1.32f, true);
+                        SpawnFloatingText($"升级 Lv.{ev.IntParam}!", new Vector3(BattleSim.HeroX - 0.65f, GroundY + 3.20f, 0f), ArtLib.Hex("6CF5FF"), 1.18f, true);
                         ProceduralSfx.I?.Play("upgrade", 0.72f);
                         break;
 
@@ -596,16 +1083,26 @@ namespace ShadowForge
                     case BattleEventType.HeroBuffed:
                     {
                         Color col = ev.IntParam == 1 ? ArtLib.Hex("FF5B4A") : (ev.IntParam == 2 ? ArtLib.Hex("4BF27C") : ArtLib.Hex("FFD85E"));
+                        _heroShieldSpawnTimer = 0.24f;
                         SpawnShockwave(new Vector3(BattleSim.HeroX, GroundY + 0.7f, 0f), col, 2.3f);
-                        string label = ev.IntParam == 1 ? "血怒狂暴!" : (ev.IntParam == 2 ? "回春护体!" : $"护盾 +{(int)ev.FloatParam}");
-                        SpawnFloatingText(label, new Vector3(BattleSim.HeroX - 0.1f, GroundY + 2.0f, 0f), col, 1.05f, true);
+                        string label = ev.IntParam == 1 ? "血怒狂暴!" : (ev.IntParam == 2 ? "回春护体!" : $"玄甲护盾 +{(int)ev.FloatParam}");
+                        SpawnFloatingText(label, new Vector3(BattleSim.HeroX - 0.55f, GroundY + 2.25f, 0f), col, 1.02f, true);
                         break;
                     }
 
+                    case BattleEventType.HeroShieldHit:
+                        TriggerHeroShieldHitFx(ev.IntParam, ev.BoolParam);
+                        break;
+
                     case BattleEventType.SwordRainStrike:
-                        SpawnSwordRainWave();
-                        AddShake(0.24f);
-                        ProceduralSfx.I?.Play("slash", 0.56f);
+                        SpawnSwordRainWave(ev.IntParam == 0);
+                        AddShake(ev.IntParam == 0 ? 0.42f : 0.24f);
+                        if (ev.IntParam == 0)
+                        {
+                            AddSlamPunch(0.16f);
+                            TriggerHitStop(0.032f);
+                        }
+                        ProceduralSfx.I?.Play(ev.IntParam == 0 ? "cleave" : "slash", ev.IntParam == 0 ? 0.76f : 0.56f);
                         break;
 
                     case BattleEventType.SpiritAssist:
@@ -614,13 +1111,20 @@ namespace ShadowForge
                         Vector3 targetPos = new Vector3(BattleSim.HeroX + 1.8f, GroundY + 1.1f, 0f);
                         if (ev.BoolParam)
                         {
-                            for (int k = 0; k < _sim.Enemies.Count; k++)
+                            if (ev.TargetId > 0 && _enemies.TryGetValue(ev.TargetId, out var spTarget))
                             {
-                                var e = _sim.Enemies[k];
-                                if (!e.Dead)
+                                targetPos = spTarget.transform.localPosition + Vector3.up * (spTarget.IsBoss ? 1.5f : 0.9f);
+                            }
+                            else
+                            {
+                                for (int k = 0; k < _sim.Enemies.Count; k++)
                                 {
-                                    targetPos = new Vector3(e.X, GroundY + (e.IsBoss ? 1.5f : 0.9f), 0f);
-                                    break;
+                                    var e = _sim.Enemies[k];
+                                    if (!e.Dead && e.X <= BattleSim.MaxVisibleCombatX)
+                                    {
+                                        targetPos = new Vector3(e.X, GroundY + (e.IsBoss ? 1.5f : 0.9f), 0f);
+                                        break;
+                                    }
                                 }
                             }
                         }
@@ -663,12 +1167,28 @@ namespace ShadowForge
         void UpdateStageThemeIfNeeded()
         {
             if (_farGradeMat == null || _midGradeMat == null || _groundGradeMat == null) return;
-            int themeKey = _sim.Mode != BattleMode.MainCampaign ? 100 + (int)_sim.Mode : ((_sim.StageIndex - 1) % 4);
+            int themeKey;
+            if (_sim.Mode != BattleMode.MainCampaign)
+            {
+                themeKey = 100 + (int)_sim.Mode;
+            }
+            else
+            {
+                EnemyCatalog.ResolveStageChapter(_sim.StageIndex, out int chIdx, out _, out _, out _);
+                themeKey = chIdx;
+            }
             if (_lastThemeKey == themeKey) return;
             _lastThemeKey = themeKey;
 
             Color farTint, midTint, gndTint, mistCol;
-            if (themeKey >= 100) // 妖窟秘境深冥氛围
+            if (themeKey == 100 + (int)BattleMode.DungeonGuildBoss) // 仙盟镇魔坛（赤炭深冥魔气）
+            {
+                farTint = new Color(0.84f, 0.66f, 0.68f, 1f);
+                midTint = new Color(0.84f, 0.68f, 0.68f, 1f);
+                gndTint = new Color(0.76f, 0.68f, 0.66f, 1f);
+                mistCol = new Color(0.80f, 0.62f, 0.64f, 1f);
+            }
+            else if (themeKey >= 100) // 妖窟秘境深冥氛围
             {
                 farTint = new Color(0.74f, 0.78f, 0.96f, 1f);
                 midTint = new Color(0.78f, 0.80f, 0.94f, 1f);
@@ -689,7 +1209,21 @@ namespace ShadowForge
                 gndTint = new Color(0.82f, 0.82f, 0.88f, 1f);
                 mistCol = new Color(0.82f, 0.81f, 0.93f, 1f);
             }
-            else if (themeKey == 3) // 第四章·赤焰妖窟（冷炭底 + 远山微绛雾）
+            else if (themeKey == 3) // 第四章·幽冥沼泽（冷翠瘴雾）
+            {
+                farTint = new Color(0.78f, 0.90f, 0.84f, 1f);
+                midTint = new Color(0.81f, 0.91f, 0.84f, 1f);
+                gndTint = new Color(0.77f, 0.86f, 0.81f, 1f);
+                mistCol = new Color(0.74f, 0.88f, 0.82f, 1f);
+            }
+            else if (themeKey == 4) // 第五章·寒霜剑冢（清冽冰青）
+            {
+                farTint = new Color(0.80f, 0.90f, 0.99f, 1f);
+                midTint = new Color(0.84f, 0.92f, 0.99f, 1f);
+                gndTint = new Color(0.80f, 0.88f, 0.94f, 1f);
+                mistCol = new Color(0.82f, 0.92f, 1.00f, 1f);
+            }
+            else if (themeKey == 5) // 第六章·赤焰妖窟（冷炭底 + 远山微绛雾）
             {
                 farTint = new Color(0.90f, 0.80f, 0.80f, 1f);
                 midTint = new Color(0.88f, 0.80f, 0.79f, 1f);
@@ -712,38 +1246,244 @@ namespace ShadowForge
             _groundGradeMat.SetColor("_MistColor", mistCol);
         }
 
-        void SpawnSwordRainWave()
+        /// <summary>技能 4【金钟血怒】完整 5 层手绘光学特效编排（亮底双通 AlphaBlend + AdditiveGlow）。</summary>
+        void SpawnIronShieldCastChoreography(int runeIdx)
         {
-            Color bladeCol = ArtLib.Hex("6CF5FF");
-            Color goldCol = ArtLib.Hex("FFD85E");
-            for (int i = 0; i < 8; i++)
+            Color mainTint = runeIdx == 1
+                ? ArtLib.Hex("FF9052")   // 血怒赤金
+                : (runeIdx == 2 ? ArtLib.Hex("74FFB0") : Color.white); // 回春翠玉 / 金钟鎏金
+            Color glowTint = runeIdx == 1
+                ? ArtLib.Hex("FF5232")
+                : (runeIdx == 2 ? ArtLib.Hex("4BF27C") : ArtLib.Hex("FFD85E"));
+
+            Vector3 feetPos = new Vector3(BattleSim.HeroX, GroundY + 0.05f, 0f);
+            Vector3 bodyPos = new Vector3(BattleSim.HeroX, GroundY + 1.05f, 0f);
+
+            // 层 1：脚下透视压扁八卦金光法阵快速展开并稳钉草皮（不再竖立成扁圆贴纸！）
+            var srSeal = CreateFxObj("IronShieldSeal", feetPos, 0f, ArtLib.ShieldSeal, 91, mainTint, FxMatKind.Normal);
+            _fxList.Add(new TransientFx
             {
-                float tx = BattleSim.HeroX + 0.5f + i * 0.65f + UnityEngine.Random.Range(-0.18f, 0.18f);
-                Color c = (i % 3 == 0) ? goldCol : bladeCol;
-                var sr = CreateFxObj(
+                Go = srSeal.gameObject,
+                Sr = srSeal,
+                Life = 0.65f,
+                StartScale = new Vector3(0.45f, 0.15f, 1f),
+                EndScale = new Vector3(1.62f, 0.50f, 1f),
+                ScalePower = 5f,
+                RotSpeed = -95f,
+                FadeStartU = 0.52f,
+                BaseCol = mainTint
+            });
+
+            // 层 2：周身聚气金焰气旋（0.24s 高速旋缩聚能导入立体结界！）
+            var srVortex = CreateFxObj("IronShieldVortex", bodyPos, 0f, ArtLib.ShieldVortex, 145, mainTint, FxMatKind.Normal);
+            _fxList.Add(new TransientFx
+            {
+                Go = srVortex.gameObject,
+                Sr = srVortex,
+                Life = 0.26f,
+                StartScale = Vector3.one * 1.42f,
+                EndScale = Vector3.one * 0.52f,
+                ScalePower = 3f,
+                RotSpeed = -460f,
+                FadeStartU = 0.42f,
+                BaseCol = mainTint
+            });
+
+            // 层 3：星芒震爆外环（延迟 0.06s 随 5 层立体球罩撑开瞬间向外释放气浪，不遮挡人物核心剪影！）
+            var srBurst = CreateFxObj("IronShieldBurst", bodyPos, 0f, ArtLib.ShieldBurst, 152, mainTint, FxMatKind.AdditiveSoft);
+            srBurst.enabled = false;
+            _fxList.Add(new TransientFx
+            {
+                Go = srBurst.gameObject,
+                Sr = srBurst,
+                Delay = 0.06f,
+                Life = 0.34f,
+                StartScale = Vector3.one * 0.55f,
+                EndScale = Vector3.one * 1.85f,
+                ScalePower = 5f,
+                RotSpeed = 48f,
+                FadeStartU = 0.36f,
+                BaseCol = new Color(glowTint.r, glowTint.g, glowTint.b, 0.72f)
+            });
+
+            // 层 4：由常驻 5 层立体体积护盾罩（L0透视阵 + L1背后凹壳 + L2前球面菲涅尔六角晶格罩 + L3 3D绕体灵符）以 EaseOutBack 弹性撑起，彻底废除旧版扁平遮脸贴纸！
+            _heroShieldSpawnTimer = 0.24f;
+
+            // 层 5：贴地扬尘与上升金焰火星余韵
+            SpawnDustPuff(feetPos, 4, 0.95f);
+            SpawnHitSparks(bodyPos, glowTint, 8);
+        }
+
+        /// <summary>技能 5【万剑归宗】层 1：战场上空展开巨幅青金太极剑阵召唤法环（0.10s 即刻悬空铺开并持续至全部剑雨结束）。</summary>
+        void SpawnSwordRainPortal()
+        {
+            Vector3 skyPos = new Vector3(BattleSim.HeroX + 2.35f, GroundY + 4.35f, 0f);
+            var srCore = CreateFxObj("SwordRainPortalCore", skyPos, 0f, ArtLib.SwordRainSeal, 146, Color.white, FxMatKind.Normal);
+            _fxList.Add(new TransientFx
+            {
+                Go = srCore.gameObject,
+                Sr = srCore,
+                Life = 1.25f,
+                StartScale = new Vector3(0.85f, 0.55f, 1f),
+                EndScale = new Vector3(2.45f, 1.72f, 1f),
+                ScalePower = 7f,
+                FadeStartU = 0.72f,
+                BaseCol = Color.white
+            });
+
+            var srGlow = CreateFxObj("SwordRainPortalGlow", skyPos, 0f, ArtLib.SwordRainSeal, 147, new Color(0.42f, 0.94f, 1f, 0.48f), FxMatKind.AdditiveSoft);
+            _fxList.Add(new TransientFx
+            {
+                Go = srGlow.gameObject,
+                Sr = srGlow,
+                Life = 1.18f,
+                StartScale = new Vector3(1.0f, 0.65f, 1f),
+                EndScale = new Vector3(2.80f, 1.95f, 1f),
+                ScalePower = 6f,
+                FadeStartU = 0.65f,
+                BaseCol = new Color(0.42f, 0.94f, 1f, 0.48f)
+            });
+        }
+
+        /// <summary>技能 5【万剑归宗】层 2~5：手绘青金灵剑倾泻贯地 + 命中十字星芒爆裂 + 地面残剑裂光（彻底告别 CircleSoft 白点！）。</summary>
+        void SpawnSwordRainWave(bool isFinalGrandWave)
+        {
+            int count = isFinalGrandWave ? 8 : 6;
+            Color cyanGlow = new Color(0.40f, 0.94f, 1f, 0.45f);
+            Color goldTint = ArtLib.Hex("FFE278");
+            // 优先将前几把飞剑精准瞄准当前可见存活敌人 X 坐标，杜绝“怪没被飞剑碰到却凭空倒下”！
+            var liveXs = new List<float>(4);
+            if (_sim != null)
+            {
+                float maxReachX = BattleSim.HeroX + (isFinalGrandWave ? 4.55f : 4.05f);
+                for (int k = 0; k < _sim.Enemies.Count; k++)
+                {
+                    var u = _sim.Enemies[k];
+                    if (u != null && !u.Dead && u.X <= BattleSim.MaxVisibleCombatX && u.X <= maxReachX)
+                        liveXs.Add(u.X);
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                bool isImperial = isFinalGrandWave && i == count / 2;
+                float tx = (i < liveXs.Count)
+                    ? liveXs[i] + UnityEngine.Random.Range(-0.12f, 0.12f)
+                    : BattleSim.HeroX + 0.65f + i * 0.62f + UnityEngine.Random.Range(-0.16f, 0.16f);
+                float startY = GroundY + (isImperial ? 5.15f : 4.35f + UnityEngine.Random.Range(0f, 0.55f));
+                float delay = i * 0.032f;
+                float flight = isImperial ? 0.22f : 0.20f;
+                // 灵剑贴合 -16° 倾角从天幕法阵斜劈贯入地面，刃尖严丝合缝朝向运动速度向量！
+                float dx = 1.05f;
+                float dy = -(startY - (GroundY + 0.25f));
+                float tiltDeg = Mathf.Atan2(dx, -dy) * Mathf.Rad2Deg;
+                Vector3 vel = new Vector3(dx / flight, dy / flight, 0f);
+                float sc = isImperial ? 1.52f : UnityEngine.Random.Range(0.92f, 1.16f);
+                Color coreCol = isImperial ? goldTint : Color.white;
+
+                var srBlade = CreateFxObj(
                     "SwordRainBlade",
-                    new Vector3(tx - 1.1f, GroundY + 4.8f + UnityEngine.Random.Range(0f, 0.8f), 0f),
-                    -68f,
-                    ArtLib.CircleSoft,
-                    152,
-                    c,
-                    FxMatKind.AdditiveSoft);
-                var go = sr.gameObject;
+                    new Vector3(tx - dx, startY, 0f),
+                    tiltDeg,
+                    ArtLib.SwordRainBlade,
+                    isImperial ? 156 : 152,
+                    coreCol,
+                    FxMatKind.Normal);
+                srBlade.enabled = delay <= 0f;
                 _fxList.Add(new TransientFx
                 {
-                    Go = go,
-                    Sr = sr,
-                    Delay = i * 0.025f,
-                    Age = 0f,
-                    Life = 0.24f,
-                    Vel = new Vector3(5.2f, -19.5f, 0f),
-                    StartScale = new Vector3(1.65f, 0.14f, 1f),
-                    EndScale = new Vector3(2.15f, 0.10f, 1f),
-                    FadeStartU = 0.65f,
-                    BaseCol = c
+                    Go = srBlade.gameObject,
+                    Sr = srBlade,
+                    Delay = delay,
+                    Life = flight + 0.05f,
+                    Vel = vel,
+                    StartScale = new Vector3(sc * 0.88f, sc * 0.96f, 1f),
+                    EndScale = new Vector3(sc * 1.05f, sc * 1.12f, 1f),
+                    FadeStartU = 0.80f,
+                    BaseCol = coreCol
                 });
-                if (i % 2 == 0)
-                    SpawnHitSparks(new Vector3(tx, GroundY + 0.35f, 0f), c, 3);
+
+                // 辅层 Additive 拖尾流光
+                var srWake = CreateFxObj(
+                    "SwordRainWake",
+                    new Vector3(tx - dx, startY + 0.18f, 0f),
+                    tiltDeg,
+                    ArtLib.SwordRainBlade,
+                    153,
+                    isImperial ? new Color(1f, 0.86f, 0.36f, 0.52f) : cyanGlow,
+                    FxMatKind.AdditiveSoft);
+                srWake.enabled = delay <= 0f;
+                _fxList.Add(new TransientFx
+                {
+                    Go = srWake.gameObject,
+                    Sr = srWake,
+                    Delay = delay,
+                    Life = flight + 0.04f,
+                    Vel = vel,
+                    StartScale = new Vector3(sc * 1.18f, sc * 1.24f, 1f),
+                    EndScale = new Vector3(sc * 1.32f, sc * 1.38f, 1f),
+                    FadeStartU = 0.60f,
+                    BaseCol = isImperial ? new Color(1f, 0.86f, 0.36f, 0.52f) : cyanGlow
+                });
+
+                // 层 3：触地瞬间手绘星芒爆裂（严格按飞行耗时 delay + flight 错峰炸开！）
+                if (isImperial || i % 2 == 0)
+                {
+                    var srImp = CreateFxObj(
+                        "SwordRainImpact",
+                        new Vector3(tx, GroundY + 0.42f, 0f),
+                        UnityEngine.Random.Range(-14f, 14f),
+                        ArtLib.SwordRainImpact,
+                        isImperial ? 158 : 154,
+                        coreCol,
+                        FxMatKind.Normal);
+                    srImp.enabled = false;
+                    float impSc = isImperial ? 1.55f : 0.98f;
+                    _fxList.Add(new TransientFx
+                    {
+                        Go = srImp.gameObject,
+                        Sr = srImp,
+                        Delay = delay + flight * 0.86f,
+                        Life = isImperial ? 0.34f : 0.24f,
+                        StartScale = Vector3.one * (impSc * 0.42f),
+                        EndScale = Vector3.one * (impSc * 1.18f),
+                        ScalePower = 5f,
+                        FadeStartU = 0.48f,
+                        BaseCol = coreCol
+                    });
+                }
+            }
+
+            // 层 5：地面三剑贯地剑痕裂光余韵（紧贴绿草皮 PinBottom，持续 0.82s 自然熄灭！）
+            int clusters = isFinalGrandWave ? 3 : 2;
+            for (int c = 0; c < clusters; c++)
+            {
+                float gx = BattleSim.HeroX + 1.25f + c * 1.45f;
+                var srGnd = CreateFxObj(
+                    "SwordRainGround",
+                    new Vector3(gx, GroundY + 0.05f, 0f),
+                    0f,
+                    ArtLib.SwordRainGround,
+                    142,
+                    Color.white,
+                    FxMatKind.Normal);
+                srGnd.enabled = false;
+                float gSc = isFinalGrandWave && c == 1 ? 1.26f : 0.96f;
+                _fxList.Add(new TransientFx
+                {
+                    Go = srGnd.gameObject,
+                    Sr = srGnd,
+                    Delay = 0.18f + c * 0.06f,
+                    Life = 0.82f,
+                    StartScale = new Vector3(gSc * 0.84f, gSc * 0.88f, 1f),
+                    EndScale = new Vector3(gSc * 1.04f, gSc * 1.02f, 1f),
+                    ScalePower = 6f,
+                    PinBottom = true,
+                    PinBottomY = GroundY - 0.04f,
+                    FadeStartU = 0.62f,
+                    BaseCol = Color.white
+                });
+                SpawnDustPuff(new Vector3(gx, GroundY + 0.04f, 0f), 2, 0.90f, 0.20f + c * 0.06f);
             }
         }
 
@@ -839,6 +1579,29 @@ namespace ShadowForge
             }
         }
 
+        public void ResetVisualsAfterReload()
+        {
+            if (_sim != null && Hero != null)
+            {
+                _lastVisualRevision = _sim.EquipVisualRevision;
+                Hero.SyncAllEquipment(_sim.Equipped, false);
+                Hero.PlayAnim(HeroAnimState.Idle);
+            }
+            _heroShieldWasActive = false;
+            _heroShieldSpawnTimer = 0f;
+            for (int i = _flyOrbs.Count - 1; i >= 0; i--)
+                if (_flyOrbs[i].Go != null) Destroy(_flyOrbs[i].Go);
+            _flyOrbs.Clear();
+            for (int i = _lootBeams.Count - 1; i >= 0; i--)
+                if (_lootBeams[i].Go != null) Destroy(_lootBeams[i].Go);
+            _lootBeams.Clear();
+            for (int i = _floatTexts.Count - 1; i >= 0; i--)
+                if (_floatTexts[i].Rt != null) Destroy(_floatTexts[i].Rt.gameObject);
+            _floatTexts.Clear();
+            foreach (var kv in _enemies)
+                if (kv.Value != null && !kv.Value.IsDying) kv.Value.TriggerFadeOut();
+        }
+
         void SyncEnemies(float dt)
         {
             _simUnitMap.Clear();
@@ -854,6 +1617,20 @@ namespace ShadowForge
             foreach (var kv in _enemies)
             {
                 _simUnitMap.TryGetValue(kv.Key, out var u);
+                if (kv.Value != null)
+                {
+                    if (u != null && u.Dead && !kv.Value.IsDying)
+                    {
+                        // 兜底保护：若任何死亡事件漏网，立刻触发击飞死亡动画，绝不让怪僵在 0 血随后瞬间消失
+                        kv.Value.TriggerDie();
+                    }
+                    else if (u == null && !kv.Value.IsDying)
+                    {
+                        // 非死亡切场退场（如切关/进副本/清档）：单次轻烟 + 0.24s 平滑淡出，彻底告别 0 帧凭空消失！
+                        SpawnDustPuff(kv.Value.transform.localPosition + Vector3.up * 0.4f, 2, 0.65f);
+                        kv.Value.TriggerFadeOut();
+                    }
+                }
                 if (!kv.Value.TickView(u, dt, GroundY))
                     _enemiesToRemove.Add(kv.Key);
             }
@@ -861,40 +1638,77 @@ namespace ShadowForge
                 _enemies.Remove(_enemiesToRemove[i]);
         }
 
-        /// <summary>沼泽骨弓远程幽青魂焰箭飞行投射物（拉弓前摇结束瞬间离弦射向主角！）。</summary>
-        void SpawnEnemyArrowProjectile(Vector3 startPos, float delay)
+        /// <summary>全 7 类远程/法系/首领飞行投射物（按真实距离飞行时长与弹道类型差异化呈现，支持二连射！）。</summary>
+        void SpawnEnemyProjectile(Vector3 startPos, float delay, float travelDur, EnemyProjectileKind kind, bool isMultiShot)
         {
-            var sp = ArtLib.Load("Fx/fx_enemy_arrow") ?? ArtLib.EnergyShard;
-            Vector3 targetPos = new Vector3(BattleSim.HeroX + 0.25f, GroundY + 0.92f, 0f);
-            float flightDur = 0.18f;
-            Vector3 vel = (targetPos - startPos) / flightDur;
-            var sr = CreateFxObj("EnemyArrow", startPos, 0f, sp, 154, Color.white, FxMatKind.Normal);
-            sr.enabled = delay <= 0f;
-            _fxList.Add(new TransientFx
+            string fxKey = kind switch
             {
-                Go = sr.gameObject,
-                Sr = sr,
-                Delay = delay,
-                Life = flightDur,
-                Vel = vel,
-                StartScale = new Vector3(0.72f, 0.72f, 1f),
-                EndScale = new Vector3(0.78f, 0.78f, 1f),
-                FadeStartU = 0.85f,
-                BaseCol = Color.white
-            });
+                EnemyProjectileKind.CrossbowBolt => "Fx/fx_enemy_bolt",
+                EnemyProjectileKind.TalismanOrb => "Fx/fx_enemy_talisman",
+                EnemyProjectileKind.VenomGlob => "Fx/fx_enemy_venom",
+                EnemyProjectileKind.FrostBlade => "Fx/fx_enemy_frost_blade",
+                EnemyProjectileKind.InfernoMeteor => "Fx/fx_enemy_meteor",
+                EnemyProjectileKind.SoulHealBolt => "Fx/fx_enemy_heal_orb",
+                _ => "Fx/fx_enemy_arrow"
+            };
+            var sp = ArtLib.Load(fxKey) ?? ArtLib.Load("Fx/fx_enemy_arrow") ?? ArtLib.EnergyShard;
+            float baseScale = kind switch
+            {
+                EnemyProjectileKind.InfernoMeteor => 1.05f,
+                EnemyProjectileKind.FrostBlade => 0.92f,
+                EnemyProjectileKind.VenomGlob => 0.80f,
+                EnemyProjectileKind.TalismanOrb => 0.82f,
+                _ => 0.74f
+            };
+            bool lobbed = kind == EnemyProjectileKind.VenomGlob || kind == EnemyProjectileKind.InfernoMeteor;
+            float flight = Mathf.Clamp(travelDur, 0.16f, 0.54f);
+            int shots = isMultiShot ? 2 : 1;
+
+            for (int s = 0; s < shots; s++)
+            {
+                float shotDelay = delay + s * 0.15f;
+                Vector3 from = startPos + new Vector3(0f, s * 0.14f, 0f);
+                Vector3 targetPos = new Vector3(BattleSim.HeroX + 0.25f, GroundY + 0.92f + (s == 1 ? 0.12f : 0f), 0f);
+                Vector3 vel = (targetPos - from) / flight;
+                float grav = lobbed ? 5.2f : 0f;
+                if (lobbed) vel.y += 0.5f * grav * flight;
+
+                var sr = CreateFxObj("EnemyProj_" + kind, from, 0f, sp, 154, Color.white, FxMatKind.Normal);
+                sr.enabled = shotDelay <= 0f;
+                _fxList.Add(new TransientFx
+                {
+                    Go = sr.gameObject,
+                    Sr = sr,
+                    Delay = shotDelay,
+                    Life = flight,
+                    Vel = vel,
+                    Gravity = grav,
+                    StartScale = Vector3.one * (baseScale * 0.94f),
+                    EndScale = Vector3.one * (baseScale * 1.04f),
+                    FadeStartU = 0.86f,
+                    BaseCol = Color.white
+                });
+            }
         }
 
-        /// <summary>怪物近战挥砸/爪击/重戟/炎魔重拳命中刀弧特效，让每一次怪物出手清晰可见！</summary>
+        /// <summary>怪物近战挥砸/爪击/重戟/首领重拳命中刀弧特效，让每一次怪物出手清晰可见！</summary>
         void SpawnEnemyMeleeSlash(EnemyView attacker)
         {
             Color col = attacker.Archetype switch
             {
                 EnemyArchetype.Wolf => ArtLib.Hex("FF4B3A"),
+                EnemyArchetype.ShadowAssassin => ArtLib.Hex("C84BFF"),
+                EnemyArchetype.BossBloodWolf => ArtLib.Hex("FF2644"),
                 EnemyArchetype.Knight => ArtLib.Hex("B8D2E8"),
+                EnemyArchetype.StoneGolem => ArtLib.Hex("D6C8A0"),
+                EnemyArchetype.BossIronGolem => ArtLib.Hex("8CE0FF"),
+                EnemyArchetype.FlameBrute => ArtLib.Hex("FF741A"),
                 EnemyArchetype.BossTreant => ArtLib.Hex("FF6A1A"),
+                EnemyArchetype.BossInfernoLord => ArtLib.Hex("FF4818"),
+                EnemyArchetype.BoneSpearman => ArtLib.Hex("F2E4B8"),
                 _ => ArtLib.Hex("E8C478")
             };
-            float sc = attacker.IsBoss ? 1.32f : (attacker.Archetype == EnemyArchetype.Knight ? 0.96f : 0.76f);
+            float sc = attacker.IsBoss ? 1.32f : (attacker.Role == EnemyRole.Tank ? 0.96f : 0.78f);
             Vector3 pos = new Vector3(BattleSim.HeroX + 0.42f, GroundY + (attacker.IsBoss ? 1.15f : 0.90f), 0f);
             var sr = CreateFxObj("EnemySlash", pos, 185f, ArtLib.SlashArc, 149, col, FxMatKind.AnimeCore);
             _fxList.Add(new TransientFx
@@ -1359,8 +2173,33 @@ namespace ShadowForge
             if (_floatCanvas == null || _cam == null) return;
             Vector3 sp = _cam.WorldToScreenPoint(worldPos);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_floatCanvas, sp, null, out Vector2 lp);
-            // 防止左侧主角头上较长中文飘字贴边被裁切
-            lp.x = Mathf.Clamp(lp.x, -310f, 310f);
+            float baseFont = isCrit ? 48f : 34f;
+            float peakScale = isCrit ? scale * 1.38f : scale;
+            Vector2 myHalf = EstimateFloatHalfSize(text, baseFont, peakScale);
+            // 防止左侧主角头上较长中文飘字贴边被裁切 + 精准包围盒防重叠错位（绝不堆叠成一团看不清！）
+            lp.x = Mathf.Clamp(lp.x, -340f + myHalf.x * 0.5f, 340f - myHalf.x * 0.5f);
+            for (int iter = 0; iter < 8; iter++)
+            {
+                bool hit = false;
+                for (int k = 0; k < _floatTexts.Count; k++)
+                {
+                    var fx = _floatTexts[k];
+                    if (fx.Rt == null || fx.Txt == null) continue;
+                    Vector2 other = fx.Rt.anchoredPosition;
+                    Vector2 otherHalf = EstimateFloatHalfSize(fx.Txt.text, fx.Txt.fontSize, Mathf.Max(fx.BaseScale, fx.Rt.localScale.x));
+                    float minDx = myHalf.x + otherHalf.x + 18f;
+                    float minDy = myHalf.y + otherHalf.y + 14f;
+                    if (Mathf.Abs(lp.x - other.x) < minDx && Mathf.Abs(lp.y - other.y) < minDy)
+                    {
+                        lp.y = other.y + minDy + 6f;
+                        lp.x = Mathf.Clamp(lp.x + ((iter % 2 == 0) ? 36f : -36f), -310f, 310f);
+                        hit = true;
+                        break;
+                    }
+                }
+                if (!hit) break;
+            }
+            lp.y = Mathf.Clamp(lp.y, -180f, 440f);
 
             var go = new GameObject("DmgText");
             go.transform.SetParent(_floatCanvas, false);
@@ -1369,10 +2208,24 @@ namespace ShadowForge
             rt.sizeDelta = new Vector2(420f, 96f);
 
             var t = go.AddComponent<Text>();
-            bool isPureNum = !string.IsNullOrEmpty(text) && (char.IsDigit(text[0]) || text[0] == '-' || text[0] == '+');
+            bool isPureNum = !string.IsNullOrEmpty(text);
+            if (isPureNum)
+            {
+                for (int ci = 0; ci < text.Length; ci++)
+                {
+                    char ch = text[ci];
+                    if (!(char.IsDigit(ch) || ch == '+' || ch == '-' || ch == '!' || ch == ',' || ch == '.' || ch == ' ' || ch == '×' || ch == 'x' || ch == '%'))
+                    {
+                        isPureNum = false;
+                        break;
+                    }
+                }
+            }
             t.font = isPureNum ? ArtLib.FontNumber : (isCrit ? ArtLib.FontHeavy : ArtLib.FontBold);
             t.fontSize = isCrit ? 48 : 34;
             t.alignment = TextAnchor.MiddleCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
             t.color = col;
             t.text = text;
             t.raycastTarget = false;
@@ -1530,10 +2383,65 @@ namespace ShadowForge
                 ft.Txt.color = c;
                 _floatTexts[i] = ft;
             }
+
+            // 连续帧防追尾分离：防止高速暴击/技能大字中途追上上方慢速跳字发生重叠
+            for (int pass = 0; pass < 3; pass++)
+            {
+                bool moved = false;
+                for (int i = 0; i < _floatTexts.Count; i++)
+                {
+                    var a = _floatTexts[i];
+                    if (a.Rt == null || a.Txt == null) continue;
+                    Vector2 posA = a.Rt.anchoredPosition;
+                    Vector2 halfA = EstimateFloatHalfSize(a.Txt.text, a.Txt.fontSize, a.Rt.localScale.x);
+                    for (int j = i + 1; j < _floatTexts.Count; j++)
+                    {
+                        var b = _floatTexts[j];
+                        if (b.Rt == null || b.Txt == null) continue;
+                        Vector2 posB = b.Rt.anchoredPosition;
+                        Vector2 halfB = EstimateFloatHalfSize(b.Txt.text, b.Txt.fontSize, b.Rt.localScale.x);
+                        float minDx = halfA.x + halfB.x + 14f;
+                        float minDy = halfA.y + halfB.y + 10f;
+                        if (Mathf.Abs(posA.x - posB.x) < minDx && Mathf.Abs(posA.y - posB.y) < minDy)
+                        {
+                            float push = (minDy - Mathf.Abs(posA.y - posB.y)) * 0.52f + 2f;
+                            if (posA.y >= posB.y)
+                            {
+                                posA.y += push;
+                                posB.y -= push * 0.45f;
+                            }
+                            else
+                            {
+                                posB.y += push;
+                                posA.y -= push * 0.45f;
+                            }
+                            a.Rt.anchoredPosition = posA;
+                            b.Rt.anchoredPosition = posB;
+                            moved = true;
+                        }
+                    }
+                }
+                if (!moved) break;
+            }
+        }
+
+        static Vector2 EstimateFloatHalfSize(string text, float fontSize, float scale)
+        {
+            float units = 0f;
+            if (!string.IsNullOrEmpty(text))
+            {
+                for (int i = 0; i < text.Length; i++)
+                    units += text[i] > 127 ? 1.05f : 0.62f;
+            }
+            float w = Mathf.Max(68f, units * fontSize * scale);
+            float h = Mathf.Max(34f, fontSize * 1.28f * scale);
+            return new Vector2(w * 0.5f, h * 0.5f);
         }
 
         void OnDestroy()
         {
+            if (_heroShieldBackMat != null) Destroy(_heroShieldBackMat);
+            if (_heroShieldFrontMat != null) Destroy(_heroShieldFrontMat);
             if (_farGradeMat != null) Destroy(_farGradeMat);
             if (_midGradeMat != null) Destroy(_midGradeMat);
             if (_groundGradeMat != null) Destroy(_groundGradeMat);

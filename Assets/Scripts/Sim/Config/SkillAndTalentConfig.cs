@@ -97,8 +97,26 @@ namespace ShadowForge.Sim
         public static readonly string[] SpecSubtitles =
         {
             "极暴破甲 · 刀刀烈火",
-            "疾风旋斩 · 怒气永动",
-            "玄甲吸血 · 越残越勇"
+            "墨焰蚀骨 · 怒气永动",
+            "玄甲反震 · 越残越勇"
+        };
+        public static readonly string[] SpecMechanicTitles =
+        {
+            "炽刃印记 · 破盾爆斩",
+            "墨焰蚀骨 · 真伤引爆",
+            "玄甲反震 · 不灭战魂"
+        };
+        public static readonly string[] SpecMechanicDescs =
+        {
+            "暴击 4 层触发炽刃爆斩 · 专破首领护盾",
+            "叠墨焰真伤穿透金身 · 引爆极速回怒",
+            "自动凝盾受击强力反伤 · 越残越猛"
+        };
+        public static readonly string[] SpecCounterTags =
+        {
+            "克制【狂怒护盾】首领",
+            "克制【玄铁金身】首领",
+            "克制【嗜血狂攻】首领"
         };
 
         public static readonly TalentNodeDef[] TalentNodes = BuildTalentNodes();
@@ -172,25 +190,25 @@ namespace ShadowForge.Sim
 
         public static readonly SkillRuneDef[] SkillRunes =
         {
-            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 0, Name = "疾风符", Desc = "冷却缩减 25%" },
-            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 1, Name = "破甲符", Desc = "命中挂 4s 易伤(+25%)" },
-            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 2, Name = "聚怒符", Desc = "额外回复 18 点怒气" },
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 0, Name = "疾风符", Desc = "冷却 -25%" },
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 1, Name = "破甲符", Desc = "5秒易伤 +25%" },
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 2, Name = "聚怒符", Desc = "额外回怒 +18" },
 
-            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 0, Name = "墨岚符", Desc = "旋风额外 +2 段斩击" },
-            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 1, Name = "炽焰符", Desc = "每段伤害提升 28%" },
-            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 2, Name = "噬魂符", Desc = "旋风期间吸血翻倍" },
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 0, Name = "墨岚符", Desc = "旋风 +2 段斩" },
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 1, Name = "炽焰符", Desc = "每段伤 +28%" },
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 2, Name = "噬魂符", Desc = "旋风吸血翻倍" },
 
-            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 0, Name = "震岳符", Desc = "命中眩晕妖魔 1.4 秒" },
-            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 1, Name = "裂岩符", Desc = "伤害倍率提升 35%" },
-            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 2, Name = "斩妖符", Desc = "对妖王伤害 +45%" },
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 0, Name = "震岳符", Desc = "命中眩晕 2秒" },
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 1, Name = "余震符", Desc = "二次震地波" },
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 2, Name = "斩妖符", Desc = "首领伤 +35%" },
 
-            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 0, Name = "金钟符", Desc = "获得 32% 最大生命护盾" },
-            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 1, Name = "血怒符", Desc = "6s 攻速+40% 吸血+15%" },
-            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 2, Name = "回春符", Desc = "立刻回复 28% 生命并加盾" },
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 0, Name = "金钟符", Desc = "35% 生命护盾" },
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 1, Name = "血怒符", Desc = "速+35% 吸+12%" },
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 2, Name = "回春符", Desc = "回24%血 +20%盾" },
 
-            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 0, Name = "万剑符", Desc = "全屏 5 波高频剑雨洗地" },
-            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 1, Name = "诛仙符", Desc = "锁定主目标 7.5x 毁灭斩" },
-            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 2, Name = "灵脉符", Desc = "释放后重置其余技能冷却" },
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 0, Name = "万剑符", Desc = "4波高频剑雨" },
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 1, Name = "诛仙符", Desc = "2波极爆 · 王+35%" },
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 2, Name = "灵脉符", Desc = "余技冷却 -45%" },
         };
 
         public static SkillRuneDef GetRune(SkillId skill, int runeIdx)
@@ -201,14 +219,14 @@ namespace ShadowForge.Sim
 
         public static readonly SpiritDef[] Spirits =
         {
-            new SpiritDef { Id = 0, Name = "青霜剑灵", Rarity = Rarity.Rare,      Role = SpiritRole.Burst,  ColorHex = "22E2FF", SkillName = "霜刃齐射", SkillDesc = "每4.2s发射冰青剑气(160%攻)", Cooldown = 4.2f, PowerMult = 1.60f, BaseAtk = 32,  BaseHp = 280 },
-            new SpiritDef { Id = 1, Name = "玄甲灵龟", Rarity = Rarity.Rare,      Role = SpiritRole.Shield, ColorHex = "5CE698", SkillName = "玄水结界", SkillDesc = "每6.5s附加14%最大生命护盾", Cooldown = 6.5f, PowerMult = 0.14f, BaseAtk = 20,  BaseHp = 480 },
-            new SpiritDef { Id = 2, Name = "墨影灵狐", Rarity = Rarity.Epic,      Role = SpiritRole.Burst,  ColorHex = "B96BFF", SkillName = "幽狐三矢", SkillDesc = "每3.8s暗影剑气(210%攻+破甲)", Cooldown = 3.8f, PowerMult = 2.10f, BaseAtk = 58,  BaseHp = 420 },
-            new SpiritDef { Id = 3, Name = "碧玉青鸾", Rarity = Rarity.Epic,      Role = SpiritRole.Heal,   ColorHex = "32F0A8", SkillName = "青莲甘霖", SkillDesc = "每5.5s为侠客回复15%生命", Cooldown = 5.5f, PowerMult = 0.15f, BaseAtk = 44,  BaseHp = 560 },
-            new SpiritDef { Id = 4, Name = "赤霄火灵", Rarity = Rarity.Legendary, Role = SpiritRole.Burst,  ColorHex = "FF6E24", SkillName = "焚天剑羽", SkillDesc = "每3.4s赤焰剑气(290%攻)", Cooldown = 3.4f, PowerMult = 2.90f, BaseAtk = 110, BaseHp = 780 },
-            new SpiritDef { Id = 5, Name = "镇岳金鳌", Rarity = Rarity.Legendary, Role = SpiritRole.Shield, ColorHex = "FFC842", SkillName = "不动金钟", SkillDesc = "每5.8s附加22%生命护盾", Cooldown = 5.8f, PowerMult = 0.22f, BaseAtk = 76,  BaseHp = 1120 },
-            new SpiritDef { Id = 6, Name = "幽冥玄凤", Rarity = Rarity.Mythic,    Role = SpiritRole.Heal,   ColorHex = "FF4B82", SkillName = "涅槃圣焰", SkillDesc = "每4.8s回复22%生命+180%火羽", Cooldown = 4.8f, PowerMult = 0.22f, BaseAtk = 165, BaseHp = 1480 },
-            new SpiritDef { Id = 7, Name = "太古剑魂", Rarity = Rarity.Mythic,    Role = SpiritRole.Burst,  ColorHex = "FFD954", SkillName = "诛仙剑意", SkillDesc = "每3.0s太古神剑(420%攻)", Cooldown = 3.0f, PowerMult = 4.20f, BaseAtk = 230, BaseHp = 1600 },
+            new SpiritDef { Id = 0, Name = "青霜剑灵", Rarity = Rarity.Rare,      Role = SpiritRole.Burst,  ColorHex = "22E2FF", SkillName = "霜刃齐射", SkillDesc = "4.2秒 · 160% 冰剑气", Cooldown = 4.2f, PowerMult = 1.60f, BaseAtk = 32,  BaseHp = 280 },
+            new SpiritDef { Id = 1, Name = "玄甲灵龟", Rarity = Rarity.Rare,      Role = SpiritRole.Shield, ColorHex = "5CE698", SkillName = "玄水结界", SkillDesc = "6.5秒 · 14% 生命护盾", Cooldown = 6.5f, PowerMult = 0.14f, BaseAtk = 20,  BaseHp = 480 },
+            new SpiritDef { Id = 2, Name = "墨影灵狐", Rarity = Rarity.Epic,      Role = SpiritRole.Burst,  ColorHex = "B96BFF", SkillName = "幽狐三矢", SkillDesc = "3.8秒 · 210% 破甲影刃", Cooldown = 3.8f, PowerMult = 2.10f, BaseAtk = 58,  BaseHp = 420 },
+            new SpiritDef { Id = 3, Name = "碧玉青鸾", Rarity = Rarity.Epic,      Role = SpiritRole.Heal,   ColorHex = "32F0A8", SkillName = "青莲甘霖", SkillDesc = "5.5秒 · 回复 15% 生命", Cooldown = 5.5f, PowerMult = 0.15f, BaseAtk = 44,  BaseHp = 560 },
+            new SpiritDef { Id = 4, Name = "赤霄火灵", Rarity = Rarity.Legendary, Role = SpiritRole.Burst,  ColorHex = "FF6E24", SkillName = "焚天剑羽", SkillDesc = "3.4秒 · 290% 赤焰剑气", Cooldown = 3.4f, PowerMult = 2.90f, BaseAtk = 110, BaseHp = 780 },
+            new SpiritDef { Id = 5, Name = "镇岳金鳌", Rarity = Rarity.Legendary, Role = SpiritRole.Shield, ColorHex = "FFC842", SkillName = "不动金钟", SkillDesc = "5.8秒 · 22% 生命护盾", Cooldown = 5.8f, PowerMult = 0.22f, BaseAtk = 76,  BaseHp = 1120 },
+            new SpiritDef { Id = 6, Name = "幽冥玄凤", Rarity = Rarity.Mythic,    Role = SpiritRole.Heal,   ColorHex = "FF4B82", SkillName = "涅槃圣焰", SkillDesc = "4.8秒 · 22% 疗伤+火羽", Cooldown = 4.8f, PowerMult = 0.22f, BaseAtk = 165, BaseHp = 1480 },
+            new SpiritDef { Id = 7, Name = "太古剑魂", Rarity = Rarity.Mythic,    Role = SpiritRole.Burst,  ColorHex = "FFD954", SkillName = "诛仙剑意", SkillDesc = "3.0秒 · 420% 太古神剑", Cooldown = 3.0f, PowerMult = 4.20f, BaseAtk = 230, BaseHp = 1600 },
         };
 
         public static readonly AchievementDef[] Achievements =

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using ShadowForge.Platform;
+using ShadowForge.Sim;
 using UnityEngine;
 #if MOHUO_WX_AD
 using WeChatWASM;
@@ -12,7 +13,7 @@ using WeChatWASM;
 namespace ShadowForge
 {
     /// <summary>
-    /// 《墨火问剑》全 IAA 激励视频广告位与统一权益网关：
+    /// 《刷宝大侠》全 IAA 激励视频广告位与统一权益网关：
     /// 1. 微信多广告位铁律：按 adUnitId 缓存实例且必传 multiton = true；
     /// 2. isAdShowing 全局互斥锁防重入 + 播放期间静音 + 严格校验 res.isEnded == true 才发奖；
     /// 3. 全链路同步上报经分 Analytics.AdRequest / AdShow / AdClose / AdError；
@@ -42,10 +43,14 @@ namespace ShadowForge
 
         public static string ResolveAdUnitId(string sceneId)
         {
+            // 优先使用远程活服热下发的广告位 ID（备案通过后免发包即可远程填正式广告位生效！）
+            string remote = LiveOpsEvaluator.ResolveAdUnitId(LiveOpsClient.Current, sceneId);
+            if (!string.IsNullOrEmpty(remote)) return remote;
+
             string id = "";
             if (sceneId == "offline_double") id = UnitOfflineDouble;
             else if (sceneId == "auto_privilege") id = UnitAutoPrivilege;
-            else if (sceneId == "forge_speedup") id = UnitForgeSpeedup;
+            else if (sceneId == "forge_speedup" || sceneId == "worldtree_speedup") id = UnitForgeSpeedup;
             else if (sceneId == "cavern_stamina") id = UnitCavernStamina;
             else if (sceneId == "equip_reforge") id = UnitEquipReforge;
             else if (!string.IsNullOrEmpty(sceneId) && sceneId.StartsWith("shop_")) id = UnitShopSupply;
@@ -54,6 +59,13 @@ namespace ShadowForge
 
         public static void RequestReward(string sceneId, Action onGranted, Action onCancelled = null)
         {
+            var liveAds = LiveOpsClient.Current != null ? LiveOpsClient.Current.ads : null;
+            if (liveAds != null && !liveAds.enabled)
+            {
+                Analytics.AdError(sceneId, "liveops_ads_killswitch", "disabled");
+                onCancelled?.Invoke();
+                return;
+            }
             if (IsAdShowing)
             {
                 onCancelled?.Invoke();
@@ -72,7 +84,7 @@ namespace ShadowForge
             }
 
             string unitId = ResolveAdUnitId(sceneId);
-            Analytics.AdRequest(sceneId, string.IsNullOrEmpty(unitId) ? "reward_default" : unitId);
+            Analytics.AdRequest(sceneId, string.IsNullOrEmpty(unitId) ? "reward_reserved" : unitId);
 
 #if MOHUO_WX_AD
             if (!string.IsNullOrEmpty(unitId))
@@ -80,18 +92,20 @@ namespace ShadowForge
                 ShowWechatRewarded(sceneId, unitId, onGranted, onCancelled);
                 return;
             }
-            if (!Gm.IsDevEnv)
+            bool preFilingAllow = liveAds != null && liveAds.allowPreFilingFreeClaim;
+            if (!Gm.IsDevEnv && !preFilingAllow)
             {
-                Analytics.AdError(sceneId, "ad_unit_not_configured", "reward_default");
+                Analytics.AdError(sceneId, "ad_unit_not_configured", "reward_reserved");
                 Debug.LogWarning($"[RewardGate] Rewarded ad unit not configured for scene={sceneId}");
                 onCancelled?.Invoke();
                 return;
             }
 #endif
-            // 编辑器 / 微信开发者工具无广告位时演示发放
-            Analytics.AdShow(sceneId, "dev_mock");
-            Analytics.AdClose(sceneId, true, "dev_mock");
-            Debug.Log($"[RewardGate] DevEnv mock granted scene={sceneId}");
+            // 编辑器 / 开发者工具 / 备案前广告位预留模式（allowPreFilingFreeClaim=true）直发演示并记录漏斗
+            string mockUnit = Gm.IsDevEnv ? "dev_mock" : "pre_filing_reserved";
+            Analytics.AdShow(sceneId, mockUnit);
+            Analytics.AdClose(sceneId, true, mockUnit);
+            Debug.Log($"[RewardGate] Reserved/Dev granted scene={sceneId} mode={mockUnit}");
             onGranted?.Invoke();
         }
 
@@ -105,8 +119,10 @@ namespace ShadowForge
             _pendingCancel = onCancelled;
             AudioListener.pause = true;
 
+            bool createdNow = false;
             if (!_adPool.TryGetValue(unitId, out var ad) || ad == null)
             {
+                createdNow = true;
                 ad = WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam
                 {
                     adUnitId = unitId,
@@ -136,6 +152,27 @@ namespace ShadowForge
                     cancel?.Invoke();
                 });
                 _adPool[unitId] = ad;
+            }
+
+            // 微信 multiton 首建实例须先 Load 再 Show，避免盲调 Show 触发双倍请求导致曝光率腰斩（AD_DOUBLE_LOAD_WASTE 防线）
+            if (createdNow)
+            {
+                ad.Load(
+                    _ => ad.Show(__ => Analytics.AdShow(sceneId, unitId), err =>
+                    {
+                        AudioListener.pause = false;
+                        IsAdShowing = false;
+                        Analytics.AdError(sceneId, err != null ? err.errMsg : "show_failed", unitId);
+                        onCancelled?.Invoke();
+                    }),
+                    err =>
+                    {
+                        AudioListener.pause = false;
+                        IsAdShowing = false;
+                        Analytics.AdError(sceneId, err != null ? err.errMsg : "load_failed", unitId);
+                        onCancelled?.Invoke();
+                    });
+                return;
             }
 
             ad.Show(

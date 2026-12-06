@@ -14,7 +14,9 @@ namespace ShadowForge.Sim
     {
         public const float HeroX = -2.05f;
         public const float MeleeReach = 1.72f;
-        public const float SpawnX = 5.8f;
+        public const float SpawnX = 5.2f;
+        public const float MaxVisibleCombatX = 3.55f; // 严禁击杀仍在屏幕右侧未露面的怪物（防“没打到怪却消失”）
+        public const float MaxKnockbackX = 3.25f;     // 击退严禁将怪物推出屏幕右侧视野外
         public const int WavesPerStage = 5;
         public const float BossTimeLimit = 40f;
 
@@ -33,7 +35,8 @@ namespace ShadowForge.Sim
 
         public int HeroLevel { get; private set; } = 1;
         public int HeroExp { get; private set; } = 0;
-        public int HeroExpNeed => 80 + (HeroLevel - 1) * 55;
+        // 阶梯稳健升级曲线：前 3 级约 25~55s 渐进解锁二阶技能，5m 约 Lv.6~7，15m 约 Lv.11~14，彻底告别每 5 秒刷屏升级
+        public int HeroExpNeed => 105 + (HeroLevel - 1) * 90 + (HeroLevel - 1) * (HeroLevel - 1) * 22;
         public int HeroHp { get; private set; }
         public int HeroShield { get; private set; }
         public float HeroShieldTimer { get; private set; }
@@ -46,20 +49,71 @@ namespace ShadowForge.Sim
         public int ForgeLevel { get; private set; } = 1;
         public int TotalKills { get; private set; } = 0;
         public int TotalDrops { get; private set; } = 0;
+        public int TotalModalPopups { get; private set; } = 0;
         public int EquipVisualRevision { get; private set; } = 0;
 
+        public bool AutoCastSkills { get; set; } = true;
+        public bool IsPaused { get; set; } = false;
         public bool AutoEquipBetter { get; set; } = false;
-        public bool AutoSalvageWorse { get; set; } = false;
+        public bool AutoSalvageWorse { get; set; } = true;
         public bool AutoChallengeBoss { get; set; } = false;
-        public int MinKeepRarity { get; set; } = 4;
+        public int MinKeepRarity { get; set; } = 3;
         public float SpeedScale { get; set; } = 1.0f;
         public float ForgeLuckBoost { get; set; } = 0f;
+        public float LiveOpsBossHpMult { get; set; } = 1.0f;
+        public float LiveOpsDropRateMult { get; set; } = 1.0f;
         public int ForgeEpicPity { get; set; } = 0;
         public int ForgeLegPity { get; set; } = 0;
         public Action<HeroStats> MetaStatsHook { get; set; }
+        /// <summary>主线/波次综合首领挑战门控钩子（由 GameSession 注入，自动挑战与手动挑战共用唯一真源）。</summary>
+        public Func<bool> CanChallengeBossHook { get; set; }
+        /// <summary>打怪掉落时消耗魂晶催化多倍择优爆装的回调（入参=期望倍率，返回=实际消耗魂晶数；<=0 代表无魂晶走基础掉落）。</summary>
+        public Func<int, int> ConsumeSoulForBattleDropHook { get; set; }
+        public int SoulDropMultiplier { get; set; } = 1;
+
+        // 三大武学流派实时战斗触发链状态（0=狂刃炽印破盾 / 1=墨风墨焰引爆 / 2=霸体玄甲反震）
+        public int ActiveSpecIndex { get; private set; } = 0;
+        public int BlazingMarkStacks { get; private set; } = 0;
+        public float BulwarkShieldCooldown { get; private set; } = 0f;
+        public float BulwarkReflectCooldown { get; private set; } = 0f;
+        public int LastSpecProcCount { get; private set; } = 0;
+        public int LastBossShieldBreaks { get; private set; } = 0;
+
+        public void SetActiveSpec(int specIdx)
+        {
+            int next = Math.Clamp(specIdx, 0, 2);
+            if (ActiveSpecIndex != next)
+            {
+                ActiveSpecIndex = next;
+                BlazingMarkStacks = 0;
+                BulwarkShieldCooldown = 0.6f;
+                BulwarkReflectCooldown = 0f;
+            }
+        }
+
+        public static BossMechanicKind GetStageBossMechanic(int stageIndex)
+            => EnemyCatalog.GetStageBossMechanic(stageIndex);
+
+        public static int GetCounterSpecForMechanic(BossMechanicKind mech)
+            => EnemyCatalog.GetCounterSpecForMechanic(mech);
+
+        public static void GetBossArchetypeInfo(
+            int stageIndex, out BossMechanicKind mech, out string title,
+            out string mechTag, out string mechDesc, out int counterSpec)
+        {
+            GetBossArchetypeInfo(stageIndex, out mech, out _, out title, out _, out mechTag, out mechDesc, out counterSpec);
+        }
+
+        public static void GetBossArchetypeInfo(
+            int stageIndex, out BossMechanicKind mech, out EnemyArchetype bossType,
+            out string title, out string artKey, out string mechTag, out string mechDesc, out int counterSpec)
+        {
+            mech = EnemyCatalog.GetStageBossMechanic(stageIndex);
+            EnemyCatalog.GetBossDisplayInfo(mech, out bossType, out title, out artKey, out mechTag, out mechDesc, out counterSpec);
+        }
 
         public float BossTimerLeft { get; private set; }
-        public bool BossReady => WaveInStage >= WavesPerStage && Phase != BattlePhase.BossFight && Phase != BattlePhase.BossIntro;
+        public bool BossReady => WaveInStage >= WavesPerStage && Phase != BattlePhase.BossFight && Phase != BattlePhase.BossIntro && Phase != BattlePhase.StageClear;
 
         public readonly EquipItem[] Equipped = new EquipItem[12];
         public readonly List<SkillSlotState> Skills = new List<SkillSlotState>();
@@ -67,6 +121,19 @@ namespace ShadowForge.Sim
         public readonly List<GroundLoot> GroundLoots = new List<GroundLoot>();
         public readonly Queue<EquipItem> PendingLoot = new Queue<EquipItem>();
         public EquipItem ActiveModalLoot { get; private set; }
+        public bool ActiveModalLootFromSoulCrystal { get; private set; }
+        public bool ActiveModalLootFromBoss { get; private set; }
+
+        public int EquippedSlotCount
+        {
+            get
+            {
+                int cnt = 0;
+                for (int i = 0; i < Equipped.Length; i++)
+                    if (Equipped[i] != null) cnt++;
+                return cnt;
+            }
+        }
 
         public readonly List<BattleEvent> Events = new List<BattleEvent>(64);
         readonly List<BattleEvent> _outOfTickEvents = new List<BattleEvent>(32);
@@ -76,15 +143,19 @@ namespace ShadowForge.Sim
         {
             public float Delay;
             public float DamageMult;
+            public float MinReach;
             public float Reach;
             public float Knockback;
-            public int StrikeKind; // 0/1/2 普攻三连，10 狂怒顺劈，12 裂地重斩，14 万剑归宗
+            public int StrikeKind; // 0/1/2 普攻三连，10 狂怒顺劈，12 裂地重斩，14 万剑归宗，15 剑灵飞弹
             public bool Heavy;
             public float RageGain;
             public bool ApplyVulnerable;
             public float StunSeconds;
             public bool BonusBossDamage;
             public bool IsSkill;
+            public int SpecificTargetId;
+            public int MaxTargets;
+            public bool SuppressImpactEvent;
         }
         readonly List<PendingStrike> _pendingStrikes = new List<PendingStrike>(8);
 
@@ -92,14 +163,19 @@ namespace ShadowForge.Sim
         {
             public int EnemyId;
             public EnemyArchetype Type;
+            public EnemyProjectileKind Projectile;
+            public bool IsProjectile;
+            public bool IsVampiric;
             public float Delay;
             public int Damage;
         }
-        readonly List<PendingEnemyStrike> _pendingEnemyStrikes = new List<PendingEnemyStrike>(12);
+        readonly List<PendingEnemyStrike> _pendingEnemyStrikes = new List<PendingEnemyStrike>(16);
+        float _thornsReflectCd;
 
         float _attackCooldown;
         int _comboIndex;
         float _skillLockTimer;
+        float _autoSkillGcd;
         int _whirlwindTicksLeft;
         float _whirlwindTickTimer;
         bool _whirlwindBloodRune;
@@ -131,43 +207,45 @@ namespace ShadowForge.Sim
         void InitSkills()
         {
             Skills.Clear();
+            // 对标《无尽宝藏》《英雄没有闪》独立冷却循环体系（RageCost = 0，彻底消灭低费技能吸干怒气导致高阶技能永不自动释放的饿死病！）
+            // 怒气条改为「战意沸腾」通用增伤引擎（>=60 怒气自动触发技能伤害 +12%），所有已解锁技能均按各自独立冷却流畅轮换自动施放！
             Skills.Add(new SkillSlotState
             {
                 Id = SkillId.HeavySlash,
                 Name = "破空焰斩",
                 IconKey = "Icons/skill_slash",
-                Cooldown = 2.4f,
-                RageCost = 30f,
+                Cooldown = 2.8f,
+                RageCost = 0f,
                 Unlocked = true,
-                DamageMult = 2.25f
+                DamageMult = 2.55f
             });
             Skills.Add(new SkillSlotState
             {
                 Id = SkillId.Whirlwind,
                 Name = "墨火旋风",
                 IconKey = "Icons/skill_whirlwind",
-                Cooldown = 5.0f,
-                RageCost = 45f,
+                Cooldown = 6.8f,
+                RageCost = 0f,
                 Unlocked = true,
-                DamageMult = 0.94f // 6段旋转 = 5.64x AOE
+                DamageMult = 0.76f // 6段旋转 = 4.56x AOE
             });
             Skills.Add(new SkillSlotState
             {
                 Id = SkillId.EarthCleave,
                 Name = "崩山裂地",
                 IconKey = "Icons/skill_cleave",
-                Cooldown = 7.5f,
-                RageCost = 60f,
+                Cooldown = 9.8f,
+                RageCost = 0f,
                 Unlocked = true,
-                DamageMult = 4.05f
+                DamageMult = 3.35f
             });
             Skills.Add(new SkillSlotState
             {
                 Id = SkillId.IronShield,
                 Name = "金钟血怒",
                 IconKey = "Icons/skill_shield",
-                Cooldown = 11.0f,
-                RageCost = 40f,
+                Cooldown = 12.2f,
+                RageCost = 0f,
                 Unlocked = true,
                 DamageMult = 0.35f // 护盾/回复比例基准
             });
@@ -176,10 +254,10 @@ namespace ShadowForge.Sim
                 Id = SkillId.SwordRain,
                 Name = "万剑归宗",
                 IconKey = "Icons/skill_rain",
-                Cooldown = 13.5f,
-                RageCost = 75f,
+                Cooldown = 14.5f,
+                RageCost = 0f,
                 Unlocked = true,
-                DamageMult = 1.65f // 每波伤害倍率（默认 3 波 = 4.95x 全屏）
+                DamageMult = 1.38f // 每波伤害倍率（默认 3 波 = 4.14x 全屏）
             });
         }
 
@@ -209,9 +287,9 @@ namespace ShadowForge.Sim
         {
             float hpPct = Stats.MaxHp > 0 ? (float)HeroHp / Stats.MaxHp : 1f;
 
-            int maxHp = 420 + (HeroLevel - 1) * 75;
-            int atk = 34 + (HeroLevel - 1) * 6;
-            int def = 10 + (HeroLevel - 1) * 2;
+            int maxHp = 420 + (HeroLevel - 1) * 85;
+            int atk = 36 + (HeroLevel - 1) * 8;
+            int def = 10 + (HeroLevel - 1) * 3;
             float crit = 0.16f;
             float critDmg = 0f;
             float lifesteal = 0.14f;
@@ -260,7 +338,15 @@ namespace ShadowForge.Sim
                     _outOfTickEvents.Clear();
                 }
 
-                float dt = Math.Clamp(rawDt, 0f, 0.1f) * SpeedScale;
+                // 战斗暂停门控：冻结战斗进度、计时、怪物移动与攻击，同时保持界面/装备/设置 100% 流畅操作！
+                if (IsPaused)
+                {
+                    ScrollSpeed = 0f;
+                    return;
+                }
+
+                float realDt = Math.Clamp(rawDt, 0f, 0.1f);
+                float dt = realDt * SpeedScale;
 
                 // 技能 CD、护盾与狂暴 Buff 刷新
                 for (int i = 0; i < Skills.Count; i++)
@@ -275,9 +361,28 @@ namespace ShadowForge.Sim
                 }
                 if (FrenzyTimer > 0f)
                     FrenzyTimer = Math.Max(0f, FrenzyTimer - dt);
+                if (BulwarkReflectCooldown > 0f)
+                    BulwarkReflectCooldown = Math.Max(0f, BulwarkReflectCooldown - dt);
+                if (_thornsReflectCd > 0f)
+                    _thornsReflectCd = Math.Max(0f, _thornsReflectCd - dt);
 
-                // 地面掉落装备自动拾取流转
-                TickGroundLoots(dt);
+                // 霸体流派（Spec 2）：每 4.5s 自动凝聚 16% 最大生命玄甲护体
+                if (ActiveSpecIndex == 2 && (Phase == BattlePhase.Fighting || Phase == BattlePhase.BossFight))
+                {
+                    BulwarkShieldCooldown -= dt;
+                    if (BulwarkShieldCooldown <= 0f)
+                    {
+                        BulwarkShieldCooldown = 4.5f;
+                        int cap = Math.Max(50, (int)Math.Round(Stats.MaxHp * 0.55f));
+                        int add = Math.Max(30, (int)Math.Round(Stats.MaxHp * 0.16f));
+                        HeroShield = Math.Min(cap, HeroShield + add);
+                        HeroShieldTimer = Math.Max(HeroShieldTimer, 5.5f);
+                        Emit(new BattleEvent { Type = BattleEventType.HeroBuffed, IntParam = 0, FloatParam = HeroShield });
+                    }
+                }
+
+                // 地面掉落装备自动拾取流转（掉落/弹窗冷却按真实秒 realDt 计时，避免开启 2× 战斗倍速时把弹窗频率加倍！）
+                TickGroundLoots(dt, realDt);
 
                 if (Phase == BattlePhase.Defeated)
                 {
@@ -345,11 +450,11 @@ namespace ShadowForge.Sim
                         var ww = Skills[(int)SkillId.Whirlwind];
                         float wwMult = ww.DamageMult * (1f + (ww.Level - 1) * 0.14f) * (ww.RuneIndex == 1 ? 1.28f : 1f);
                         Emit(new BattleEvent { Type = BattleEventType.HeroStrikeImpact, IntParam = 11 });
-                        DealAoeDamage(wwMult, 3.65f, 0.30f, isSkill: true, lifestealScale: _whirlwindBloodRune ? 2.0f : 1.0f);
+                        DealAoeDamage(wwMult, 2.25f, 0.22f, isSkill: true, lifestealScale: _whirlwindBloodRune ? 2.0f : 1.0f, isWhirlwindTick: true);
                     }
                 }
 
-                // 万剑归宗多波剑雨判定
+                // 万剑归宗多波剑雨判定（所见即所打：先落剑雨特效，0.22s 飞剑真正贯地瞬间再结算伤害，杜绝走着的怪还没被剑碰到就凭空消失！）
                 if (_swordRainWavesLeft > 0)
                 {
                     _swordRainTimer -= dt;
@@ -360,18 +465,32 @@ namespace ShadowForge.Sim
                         var sr = Skills[(int)SkillId.SwordRain];
                         float srMult = sr.DamageMult * (1f + (sr.Level - 1) * 0.15f) * (_swordRainSingleBurst ? 1.65f : 1.0f);
                         Emit(new BattleEvent { Type = BattleEventType.SwordRainStrike, IntParam = _swordRainWavesLeft });
-                        DealAoeDamage(srMult, 7.2f, 0.25f, isSkill: true, bonusBossDmg: _swordRainSingleBurst);
+                        _pendingStrikes.Add(new PendingStrike
+                        {
+                            Delay = 0.22f,
+                            DamageMult = srMult,
+                            Reach = _swordRainWavesLeft == 0 ? 4.55f : 4.05f,
+                            Knockback = 0.20f,
+                            StrikeKind = 14,
+                            Heavy = _swordRainWavesLeft == 0,
+                            BonusBossDamage = _swordRainSingleBurst,
+                            IsSkill = true,
+                            SuppressImpactEvent = true
+                        });
                     }
                 }
 
                 if (_skillLockTimer > 0f)
                     _skillLockTimer = Math.Max(0f, _skillLockTimer - dt);
+                if (_autoSkillGcd > 0f)
+                    _autoSkillGcd = Math.Max(0f, _autoSkillGcd - dt);
 
                 if (Phase == BattlePhase.Running)
                 {
                     ScrollSpeed = 2.65f;
                     RunProgressTimer -= dt;
                     MoveEnemies(dt, 1.35f);
+                    TickRangedOpeningVolleys(dt);
                     if (RunProgressTimer <= 0f || HasEnemyInRange(MeleeReach + 0.15f))
                     {
                         Phase = BattlePhase.Fighting;
@@ -387,8 +506,8 @@ namespace ShadowForge.Sim
                     DungeonTimerLeft -= dt;
                     if (DungeonTimerLeft <= 0f)
                     {
-                        // 灵尘矿脉时间到即胜利结算累计伤害；其它副本超时算失败
-                        FinishDungeon(Mode == BattleMode.DungeonDustMine);
+                        // 灵尘矿脉 & 仙盟魔尊实机战：时间到即结算累计伤害判胜；其它副本超时算失败
+                        FinishDungeon(Mode == BattleMode.DungeonDustMine || Mode == BattleMode.DungeonGuildBoss);
                         return;
                     }
                 }
@@ -438,7 +557,8 @@ namespace ShadowForge.Sim
                     else
                     {
                         if (WaveInStage < WavesPerStage) WaveInStage++;
-                        if (BossReady && AutoChallengeBoss)
+                        bool bossAllowed = CanChallengeBossHook == null || CanChallengeBossHook();
+                        if (BossReady && AutoChallengeBoss && bossAllowed)
                             TriggerBossFight();
                         else
                             StartNextWave();
@@ -460,17 +580,23 @@ namespace ShadowForge.Sim
                 if (s.Delay <= 0f)
                 {
                     _pendingStrikes.RemoveAt(i);
-                    Emit(new BattleEvent
+                    if (!s.SuppressImpactEvent)
                     {
-                        Type = BattleEventType.HeroStrikeImpact,
-                        IntParam = s.StrikeKind,
-                        BoolParam = s.Heavy
-                    });
+                        Emit(new BattleEvent
+                        {
+                            Type = BattleEventType.HeroStrikeImpact,
+                            IntParam = s.StrikeKind,
+                            BoolParam = s.Heavy
+                        });
+                    }
                     DealAoeDamage(s.DamageMult, s.Reach, s.Knockback,
                         isSkill: s.IsSkill,
                         applyVulnerable: s.ApplyVulnerable,
                         stunSec: s.StunSeconds,
-                        bonusBossDmg: s.BonusBossDamage);
+                        bonusBossDmg: s.BonusBossDamage,
+                        maxTargets: s.MaxTargets > 0 ? s.MaxTargets : 99,
+                        minReach: s.MinReach,
+                        specificTargetId: s.SpecificTargetId);
                     if (s.RageGain > 0f) AddRage(s.RageGain);
                 }
                 else
@@ -497,9 +623,36 @@ namespace ShadowForge.Sim
 
                 if (def.Role == SpiritRole.Burst)
                 {
+                    // 仅对已在屏幕内可见的前方敌群生效（<= MaxVisibleCombatX），杜绝剑灵隔屏秒杀尚未露面的怪物！
+                    EnemyUnit frontTarget = null;
+                    for (int k = 0; k < Enemies.Count; k++)
+                    {
+                        var cand = Enemies[k];
+                        if (!cand.Dead && cand.X <= MaxVisibleCombatX && cand.X - HeroX <= 4.35f)
+                        {
+                            if (frontTarget == null || cand.X < frontTarget.X) frontTarget = cand;
+                        }
+                    }
+                    if (frontTarget == null)
+                    {
+                        _spiritCooldowns[s] = 0.45f;
+                        continue;
+                    }
                     float dmgMult = 1.25f * powerMult;
-                    Emit(new BattleEvent { Type = BattleEventType.SpiritAssist, IntParam = spId, BoolParam = true, FloatParam = s });
-                    DealAoeDamage(dmgMult, 6.5f, 0.2f, isSkill: true);
+                    Emit(new BattleEvent { Type = BattleEventType.SpiritAssist, TargetId = frontTarget.Id, IntParam = spId, BoolParam = true, FloatParam = s });
+                    // 延迟 0.20s 对齐剑灵光弹真实飞行触达目标瞬间，且精确锁定该目标 ID，杜绝光弹还没飞到就让远处走着的怪莫名消失！
+                    _pendingStrikes.Add(new PendingStrike
+                    {
+                        Delay = 0.20f,
+                        DamageMult = dmgMult,
+                        Reach = 4.35f,
+                        Knockback = 0.16f,
+                        StrikeKind = 15,
+                        IsSkill = true,
+                        SpecificTargetId = frontTarget.Id,
+                        MaxTargets = 1,
+                        SuppressImpactEvent = true
+                    });
                 }
                 else if (def.Role == SpiritRole.Heal)
                 {
@@ -569,8 +722,10 @@ namespace ShadowForge.Sim
             else if (mode == BattleMode.DungeonBossBounty)
             {
                 DungeonTimerLeft = 40f;
-                var boss = CreateEnemy(EnemyArchetype.BossTreant, scale * 0.85f, HeroX + 2.8f);
-                boss.Name = $"悬赏妖王·第{StageIndex}阶";
+                int chIdx = (Math.Max(1, StageIndex) + Math.Max(1, DungeonFloor) - 2) % EnemyCatalog.TotalChapters;
+                var ch = EnemyCatalog.Chapters[chIdx];
+                var boss = CreateEnemy(ch.BossType, scale * 0.85f, HeroX + 3.0f, overrideMech: ch.BossMechanic);
+                boss.Name = $"悬赏·{EnemyCatalog.Get(ch.BossType).Name}";
                 boss.MaxHp = Math.Max(900, (int)(Stats.Attack * 68f));
                 boss.Hp = boss.MaxHp;
                 boss.Attack = Math.Max(18, (int)(Stats.MaxHp * 0.09f));
@@ -578,13 +733,36 @@ namespace ShadowForge.Sim
             }
             else if (mode == BattleMode.DungeonEndlessTower)
             {
-                DungeonTimerLeft = 40f;
-                float tScale = 0.75f * (float)Math.Pow(1.24, Math.Max(0, DungeonFloor - 1));
-                Enemies.Add(CreateEnemy(EnemyArchetype.Wolf, tScale, HeroX + 2.2f));
-                Enemies.Add(CreateEnemy(EnemyArchetype.Knight, tScale * 1.15f, HeroX + 3.0f));
-                var chief = CreateEnemy(EnemyArchetype.Knight, tScale * 1.35f, HeroX + 3.8f);
-                chief.Name = $"剑塔镇守·{DungeonFloor}层";
-                Enemies.Add(chief);
+                DungeonTimerLeft = 42f;
+                float tScale = 0.75f * (float)Math.Pow(1.22, Math.Max(0, DungeonFloor - 1));
+                var ch = EnemyCatalog.Chapters[(Math.Max(1, DungeonFloor) - 1) % EnemyCatalog.TotalChapters];
+                if (DungeonFloor % 5 == 0)
+                {
+                    // 每 5 层登台一位独立章节大妖首领 + 1 名后排远程卫兵
+                    var boss = CreateEnemy(ch.BossType, tScale * 0.14f, HeroX + 3.1f, tScale * 0.45f,
+                        EnemyCatalog.RollAffixes(StageIndex + DungeonFloor, true, EnemyCatalog.Get(ch.BossType).Projectile != EnemyProjectileKind.None, _rng),
+                        ch.BossMechanic);
+                    boss.Name = $"剑塔首领·{EnemyCatalog.Get(ch.BossType).Name}";
+                    boss.MaxHp = Math.Max(1100, (int)(boss.MaxHp * 1.15f));
+                    boss.Hp = boss.MaxHp;
+                    Enemies.Add(boss);
+
+                    var backType = ch.BackPool[_rng.Next(ch.BackPool.Length)];
+                    Enemies.Add(CreateEnemy(backType, tScale * 0.85f, HeroX + 4.35f, tScale * 0.55f));
+                }
+                else
+                {
+                    var fType = ch.FrontPool[_rng.Next(ch.FrontPool.Length)];
+                    var mType = ch.MidPool[_rng.Next(ch.MidPool.Length)];
+                    var bType = ch.BackPool[_rng.Next(ch.BackPool.Length)];
+                    var eType = ch.ElitePool[_rng.Next(ch.ElitePool.Length)];
+                    Enemies.Add(CreateEnemy(fType, tScale, HeroX + 2.0f));
+                    Enemies.Add(CreateEnemy(mType, tScale * 1.05f, HeroX + 2.8f));
+                    var chief = CreateEnemy(eType, tScale * 1.25f, HeroX + 3.4f);
+                    chief.Name = $"剑塔镇守·{DungeonFloor}层";
+                    Enemies.Add(chief);
+                    Enemies.Add(CreateEnemy(bType, tScale * 0.95f, HeroX + 4.45f));
+                }
             }
             else if (mode == BattleMode.DungeonArena)
             {
@@ -595,6 +773,17 @@ namespace ShadowForge.Sim
                 rival.Hp = rival.MaxHp;
                 rival.Attack = Math.Max(22, (int)(Stats.Attack * 0.45f));
                 Enemies.Add(rival);
+            }
+            else if (mode == BattleMode.DungeonGuildBoss)
+            {
+                DungeonTimerLeft = 30f;
+                var raidBoss = CreateEnemy(EnemyArchetype.BossInfernoLord, scale, HeroX + 2.95f, overrideMech: BossMechanicKind.InfernoPhase);
+                raidBoss.Name = $"仙盟魔尊·九幽焚天 (Lv.{DungeonFloor * 10})";
+                raidBoss.MaxHp = int.MaxValue / 4;
+                raidBoss.Hp = raidBoss.MaxHp;
+                raidBoss.Attack = Math.Max(14, (int)Math.Round(Stats.MaxHp * 0.06f));
+                raidBoss.SpecialCooldown = 4.2f;
+                Enemies.Add(raidBoss);
             }
             return true;
         }
@@ -634,44 +823,156 @@ namespace ShadowForge.Sim
         {
             Enemies.Clear();
             Phase = BattlePhase.Running;
-            RunProgressTimer = 0.95f;
+            RunProgressTimer = 1.30f;
             ScrollSpeed = 2.65f;
 
             float stageScale = SimBalance.StageMobScale(StageIndex);
+            float atkScale = SimBalance.StageEnemyAtkScale(StageIndex);
+            EnemyCatalog.ResolveStageChapter(StageIndex, out int chIdx, out _, out _, out _);
+            var ch = EnemyCatalog.Chapters[chIdx];
             int waveSeed = WaveInStage % 4;
-            int count = waveSeed == 3 ? 3 : 4;
 
-            for (int i = 0; i < count; i++)
+            if (waveSeed == 3)
             {
-                EnemyArchetype type;
-                if (waveSeed == 3 && i == 0)
-                    type = EnemyArchetype.Knight;
-                else if (i == count - 1 && waveSeed >= 1)
-                    type = EnemyArchetype.Archer;
-                else if (waveSeed == 2 && i < 2)
-                    type = EnemyArchetype.Wolf;
-                else
-                    type = (i % 2 == 0) ? EnemyArchetype.Goblin : EnemyArchetype.Wolf;
+                // 精英阵型：1 名词缀精英前排 + 1 名中距卫兵 + 1 名真远程后排（总计 3 只）
+                var eliteType = ch.ElitePool[(StageIndex + WaveInStage) % ch.ElitePool.Length];
+                var eliteDef = EnemyCatalog.Get(eliteType);
+                var eliteAffix = EnemyCatalog.RollAffixes(StageIndex, isBoss: false, isRanged: eliteDef.Projectile != EnemyProjectileKind.None, _rng);
+                Enemies.Add(CreateEnemy(eliteType, stageScale, SpawnX + 0.10f, atkScale, eliteAffix));
 
-                var e = CreateEnemy(type, stageScale, SpawnX + i * 0.95f + (float)_rng.NextDouble() * 0.25f);
-                Enemies.Add(e);
+                var midType = ch.MidPool[(StageIndex + WaveInStage) % ch.MidPool.Length];
+                Enemies.Add(CreateEnemy(midType, stageScale, SpawnX + 1.25f, atkScale));
+
+                var backType = ch.BackPool[(StageIndex + WaveInStage) % ch.BackPool.Length];
+                Enemies.Add(CreateEnemy(backType, stageScale, SpawnX + 2.55f, atkScale));
+            }
+            else
+            {
+                // 标准立体阵型（总计 4 只）：前排冲锋(2) + 中距长柄/喷毒(1) + 后排真远程/法系/辅助(1)
+                var f0 = ch.FrontPool[(StageIndex + waveSeed) % ch.FrontPool.Length];
+                var f1 = ch.FrontPool[(StageIndex + waveSeed + 1) % ch.FrontPool.Length];
+                var mid = ch.MidPool[(StageIndex + waveSeed) % ch.MidPool.Length];
+                var back = ch.BackPool[(StageIndex + waveSeed) % ch.BackPool.Length];
+
+                Enemies.Add(CreateEnemy(f0, stageScale, SpawnX + 0.05f + (float)_rng.NextDouble() * 0.18f, atkScale));
+                Enemies.Add(CreateEnemy(f1, stageScale, SpawnX + 0.72f + (float)_rng.NextDouble() * 0.20f, atkScale));
+                Enemies.Add(CreateEnemy(mid, stageScale, SpawnX + 1.55f + (float)_rng.NextDouble() * 0.20f, atkScale));
+                Enemies.Add(CreateEnemy(back, stageScale, SpawnX + 2.55f + (float)_rng.NextDouble() * 0.22f, atkScale));
             }
         }
 
-        public void TriggerBossFight()
+        public void TriggerBossFight() => TriggerBossFight(null);
+
+        public void TriggerBossFight(BossMechanicKind? overrideMech)
         {
+            Mode = BattleMode.MainCampaign;
+            IsPaused = false;
+            WaveInStage = WavesPerStage;
             Enemies.Clear();
             _pendingStrikes.Clear();
             _pendingEnemyStrikes.Clear();
+            _whirlwindTicksLeft = 0;
+            _whirlwindTickTimer = 0f;
+            _swordRainWavesLeft = 0;
+            _swordRainTimer = 0f;
+            _attackCooldown = 0f;
+            _skillLockTimer = 0f;
+            _autoSkillGcd = 0f;
+            BlazingMarkStacks = 0;
+            BulwarkShieldCooldown = ActiveSpecIndex == 2 ? 0.35f : 0f;
             Phase = BattlePhase.BossIntro;
             _phaseTimer = 0.60f;
             BossTimerLeft = BossTimeLimit;
             HeroHp = Stats.MaxHp;
+            HeroShield = 0;
             HeroRage = Math.Max(HeroRage, 40f);
+            // Boss 开场渐进蓄势错峰：避免 0 秒同时砸出 4 个大招秒杀首关 Boss 跳过蓄力重砸心跳节奏
+            if (Skills.Count >= 5)
+            {
+                Skills[(int)SkillId.Whirlwind].CooldownLeft = Math.Max(Skills[(int)SkillId.Whirlwind].CooldownLeft, 3.6f);
+                Skills[(int)SkillId.EarthCleave].CooldownLeft = Math.Max(Skills[(int)SkillId.EarthCleave].CooldownLeft, 5.4f);
+                Skills[(int)SkillId.SwordRain].CooldownLeft = Math.Max(Skills[(int)SkillId.SwordRain].CooldownLeft, 7.2f);
+            }
 
             float stageScale = SimBalance.StageBossScale(StageIndex);
-            var boss = CreateEnemy(EnemyArchetype.BossTreant, stageScale, HeroX + 3.45f);
+            float atkScale = SimBalance.StageEnemyAtkScale(StageIndex);
+            BossMechanicKind mech = overrideMech ?? EnemyCatalog.GetStageBossMechanic(StageIndex);
+            EnemyCatalog.GetBossDisplayInfo(mech, out var bossType, out _, out _, out _, out _, out _);
+            var def = EnemyCatalog.Get(bossType);
+            var affixes = overrideMech.HasValue
+                ? EnemyAffixFlags.None
+                : EnemyCatalog.RollAffixes(StageIndex, isBoss: true, isRanged: def.Projectile != EnemyProjectileKind.None, _rng);
+            var boss = CreateEnemy(bossType, stageScale, HeroX + 3.45f, atkScale, affixes, mech);
             Enemies.Add(boss);
+        }
+
+        /// <summary>GM 调试专用：直接跳转至指定主线关卡第 1 波并满状态进入推图。</summary>
+        public void GmJumpToStage(int targetStage)
+        {
+            Mode = BattleMode.MainCampaign;
+            StageIndex = Math.Max(1, targetStage);
+            WaveInStage = 0;
+            Phase = BattlePhase.Running;
+            _phaseTimer = 0f;
+            Enemies.Clear();
+            _pendingStrikes.Clear();
+            _pendingEnemyStrikes.Clear();
+            HeroHp = Stats.MaxHp;
+            HeroShield = 0;
+            StartNextWave();
+        }
+
+        /// <summary>GM 调试专用：瞬间清场当前波/首领，快速验证击杀掉落与过关流程。</summary>
+        public int GmInstantClearCurrentWave()
+        {
+            int killed = 0;
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                var e = Enemies[i];
+                if (e == null || e.Dead || e.IsDummy) continue;
+                e.Shield = 0;
+                ApplyDamageToEnemy(e, e.Hp + 9999999, isCrit: true, isTrueDot: true, shieldShredMult: 1f, emitDamageEvent: false);
+                killed++;
+            }
+            return killed;
+        }
+
+        /// <summary>供自动化验收与 3×3 / 6-Boss BD 克制矩阵测试精准开启指定关卡与流派的 Boss 实机战。</summary>
+        public void DebugStartBossStageForInspect(int stageIndex, int specIndex, float initialSpecialCd = 0.25f, BossMechanicKind? overrideMech = null)
+        {
+            Mode = BattleMode.MainCampaign;
+            StageIndex = Math.Max(1, stageIndex);
+            WaveInStage = WavesPerStage;
+            SetActiveSpec(specIndex);
+            TriggerBossFight(overrideMech);
+            Phase = BattlePhase.BossFight;
+            _phaseTimer = 0f;
+            if (Enemies.Count > 0)
+            {
+                Enemies[0].X = HeroX + 1.82f;
+                Enemies[0].SpecialCooldown = initialSpecialCd;
+            }
+        }
+
+        /// <summary>供自动化测试生成自定义编队（近战+中距+远程）验证真远程射程与主角追击解耦物理。</summary>
+        public EnemyUnit DebugSpawnCustomEnemy(EnemyArchetype type, float spawnX, EnemyAffixFlags affixes = EnemyAffixFlags.None, int customHp = -1)
+        {
+            Phase = BattlePhase.Fighting;
+            ScrollSpeed = 0f;
+            var e = CreateEnemy(type, 1f, spawnX, 1f, affixes);
+            if (customHp > 0) { e.MaxHp = customHp; e.Hp = customHp; }
+            Enemies.Add(e);
+            return e;
+        }
+
+        public void DebugClearEnemiesForFormationTest()
+        {
+            Enemies.Clear();
+            _pendingStrikes.Clear();
+            _pendingEnemyStrikes.Clear();
+            Phase = BattlePhase.Fighting;
+            ScrollSpeed = 0f;
+            HeroHp = Stats.MaxHp;
         }
 
         /// <summary>供自动化怪物动作验收（-enemy-study）精准生成单只满血目标演示完整走路与 4 拍攻击循环。</summary>
@@ -692,88 +993,160 @@ namespace ShadowForge.Sim
             return e;
         }
 
-        EnemyUnit CreateEnemy(EnemyArchetype type, float scale, float spawnX)
+        EnemyUnit CreateEnemy(
+            EnemyArchetype type, float scale, float spawnX,
+            float atkScale = -1f, EnemyAffixFlags affixes = EnemyAffixFlags.None,
+            BossMechanicKind? overrideMech = null)
         {
+            float effAtkScale = atkScale > 0f ? atkScale : scale;
+            var def = EnemyCatalog.Get(type);
+            string affixPrefix = EnemyCatalog.FormatAffixPrefix(affixes);
+
             var e = new EnemyUnit
             {
                 Id = _nextId++,
                 Type = type,
+                Role = def.Role,
+                Projectile = def.Projectile,
+                ProjectileSpeed = def.ProjectileSpeed,
+                BurstCount = def.BurstCount,
+                Affixes = affixes,
+                ArtKey = def.ArtKey,
+                VisualScale = def.VisualScale,
+                IsElite = def.IsElite || affixes != EnemyAffixFlags.None,
+                IsBoss = def.IsBoss,
+                MoveSpeed = def.MoveSpeed,
+                AttackRange = def.AttackRange,
+                AttackInterval = def.AttackInterval,
                 X = spawnX,
                 Y = 0f,
-                AttackTimer = 0.75f + (float)_rng.NextDouble() * 0.35f
+                AttackTimer = def.Projectile != EnemyProjectileKind.None
+                    ? (0.48f + (float)_rng.NextDouble() * 0.25f)
+                    : (0.68f + (float)_rng.NextDouble() * 0.30f),
+                SupportCooldown = 3.2f,
+                RegenTimer = 2.5f
             };
-            switch (type)
+
+            if (def.IsBoss)
             {
-                case EnemyArchetype.Goblin:
-                    e.Name = "朽木矿工";
-                    e.ArtKey = "Enemies/en_goblin";
-                    e.MaxHp = (int)Math.Round(135f * scale);
-                    e.Attack = (int)Math.Round(16f * scale);
-                    e.MoveSpeed = 2.75f;
-                    e.AttackRange = 1.28f;
-                    e.AttackInterval = 1.45f;
-                    break;
-                case EnemyArchetype.Wolf:
-                    e.Name = "狂啸影狼";
-                    e.ArtKey = "Enemies/en_wolf";
-                    e.MaxHp = (int)Math.Round(115f * scale);
-                    e.Attack = (int)Math.Round(21f * scale);
-                    e.MoveSpeed = 3.9f;
-                    e.AttackRange = 1.36f;
-                    e.AttackInterval = 1.15f;
-                    break;
-                case EnemyArchetype.Archer:
-                    e.Name = "沼泽骨弓";
-                    e.ArtKey = "Enemies/en_archer";
-                    e.MaxHp = (int)Math.Round(105f * scale);
-                    e.Attack = (int)Math.Round(19f * scale);
-                    e.MoveSpeed = 2.6f;
-                    e.AttackRange = 2.65f;
-                    e.AttackInterval = 1.85f;
-                    break;
-                case EnemyArchetype.Knight:
-                    e.Name = "掘墓铁卫";
-                    e.ArtKey = "Enemies/en_knight";
-                    e.IsElite = true;
-                    e.MaxHp = (int)Math.Round(340f * scale);
-                    e.Attack = (int)Math.Round(30f * scale);
-                    e.MoveSpeed = 2.0f;
-                    e.AttackRange = 1.45f;
-                    e.AttackInterval = 1.80f;
-                    break;
-                case EnemyArchetype.BossTreant:
-                    e.Name = $"炎魔牛王 Lv.{StageIndex * 5}";
-                    e.ArtKey = "Enemies/boss_treant";
-                    e.IsBoss = true;
-                    e.MaxHp = (int)Math.Round(10800f * scale);
-                    e.Attack = (int)Math.Round(56f * scale);
-                    e.MoveSpeed = 2.15f;
-                    e.AttackRange = 1.88f;
-                    e.AttackInterval = 1.75f;
-                    e.SpecialCooldown = 0.85f;
-                    e.SpecialChargeDuration = 0.90f;
-                    break;
+                var bMech = overrideMech ?? EnemyCatalog.GetStageBossMechanic(StageIndex);
+                e.BossMechanic = bMech;
+                e.Name = $"{affixPrefix}{def.Name} Lv.{StageIndex * 5}";
+                e.MaxHp = Math.Max(100, (int)Math.Round(def.BaseHp * scale * Math.Clamp(LiveOpsBossHpMult, 0.6f, 2.0f)));
+                e.Attack = Math.Max(10, (int)Math.Round(def.BaseAtk * effAtkScale));
+                e.SpecialCooldown = 0.45f;
+                e.SpecialChargeDuration = 0.85f;
             }
+            else
+            {
+                e.Name = $"{affixPrefix}{def.Name}";
+                e.MaxHp = Math.Max(20, (int)Math.Round(def.BaseHp * scale));
+                e.Attack = Math.Max(3, (int)Math.Round(def.BaseAtk * effAtkScale));
+            }
+
+            // 应用 8 种高周目/精英机制词缀
+            if ((affixes & EnemyAffixFlags.Swift) != 0)
+            {
+                e.MoveSpeed *= 1.25f;
+                e.AttackInterval = Math.Max(0.72f, e.AttackInterval * 0.82f);
+            }
+            if ((affixes & EnemyAffixFlags.Frenzy) != 0)
+            {
+                e.Attack = Math.Max(3, (int)Math.Round(e.Attack * 1.32f));
+            }
+            if ((affixes & EnemyAffixFlags.Shielded) != 0)
+            {
+                e.ShieldMax = Math.Max(80, (int)Math.Round(e.MaxHp * 0.28f));
+                e.Shield = e.ShieldMax;
+            }
+            if ((affixes & EnemyAffixFlags.Multishot) != 0)
+            {
+                e.BurstCount = Math.Max(2, e.BurstCount);
+            }
+
             e.Hp = e.MaxHp;
             return e;
         }
 
+        bool HasAnyAliveEnemy()
+        {
+            for (int i = 0; i < Enemies.Count; i++)
+                if (!Enemies[i].Dead) return true;
+            return false;
+        }
+
+        /// <summary>是否有活敌正在主动步入主角近战斩击范围内（<= MeleeReach + 0.16f）；若无则主角必主动疾奔贴脸，数学级杜绝任何射程僵持死锁！</summary>
+        bool HasEnemyApproachingMelee()
+        {
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                var e = Enemies[i];
+                if (e.Dead || e.IsDummy || e.StunTimer > 0f) continue;
+                if (e.AttackRange <= MeleeReach + 0.16f && e.X > HeroX + e.AttackRange + 0.04f)
+                    return true;
+            }
+            return false;
+        }
+
         void MoveEnemies(float dt, float speedMult)
         {
-            // 若近战距离内没有活怪，主角自动追近远程怪，绝不挥空
-            bool needChase = Phase == BattlePhase.Fighting && !HasEnemyInRange(MeleeReach + 0.15f);
-            if (needChase) ScrollSpeed = 2.45f;
+            // 物理分离核心：
+            // 1. 屏幕右侧远程/中距怪到达自身射程内（<= Min(MaxVisibleCombatX - 0.15, HeroX + AttackRange)）立即原地定脚（IsSelfMoving=false）稳态输出；
+            // 2. 当主角近战范围无敌且没有任何怪正主动步入近战圈时，主角主动疾奔追近（ScrollSpeed=2.85f 驱动场景与全员左移），远程怪仍定脚原位继续放箭，数学级保证零挥空、零卡死！
+            bool inCombat = Phase == BattlePhase.Fighting || Phase == BattlePhase.BossFight;
+            bool heroChasing = inCombat && !HasEnemyInRange(MeleeReach + 0.15f) && HasAnyAliveEnemy() && !HasEnemyApproachingMelee();
+            float worldScroll = Phase == BattlePhase.Running ? ScrollSpeed : (heroChasing ? 2.85f : 0f);
+            if (heroChasing) ScrollSpeed = worldScroll;
 
             for (int i = 0; i < Enemies.Count; i++)
             {
                 var e = Enemies[i];
-                if (e.Dead) continue;
-                float stopX = HeroX + (needChase ? 1.32f : e.AttackRange);
-                if (e.X > stopX)
+                if (e.Dead) { e.IsSelfMoving = false; continue; }
+                if (e.IsDummy) { e.IsSelfMoving = false; continue; }
+
+                float minStopX = HeroX + (e.IsBoss ? 1.55f : 1.32f);
+                float desiredStopX = Math.Min(MaxVisibleCombatX - 0.15f, HeroX + e.AttackRange);
+                desiredStopX = Math.Max(minStopX, desiredStopX);
+
+                // (A) 世界卷轴位移：主角跑图或追击后排时，整个地面带着怪物相对向左靠近主角（不触发远程怪自身走路动画！）
+                if (worldScroll > 0f && e.X > minStopX)
                 {
-                    float spd = needChase ? Math.Max(e.MoveSpeed, 3.4f) : e.MoveSpeed;
-                    e.X = Math.Max(stopX, e.X - spd * speedMult * dt);
+                    e.X = Math.Max(minStopX, e.X - worldScroll * dt);
                 }
+
+                // (B) 怪物自主迈步：眩晕时静止；远程到达自身射程且已在屏幕内后彻底停步架弓/施法！
+                if (e.StunTimer > 0f)
+                {
+                    e.IsSelfMoving = false;
+                    continue;
+                }
+
+                if (e.X > desiredStopX + 0.02f)
+                {
+                    // 跑图阶段 worldScroll 已承载主角奔跑速度，叠加温和步速精准对齐 3.5f/s 接敌节奏与前期铜钱产速！
+                    float selfFactor = Phase == BattlePhase.Running ? (e.IsRanged ? 0.16f : 0.24f) : 1.0f;
+                    e.X = Math.Max(desiredStopX, e.X - e.MoveSpeed * selfFactor * speedMult * dt);
+                    e.IsSelfMoving = true;
+                }
+                else
+                {
+                    e.IsSelfMoving = false;
+                }
+            }
+        }
+
+        /// <summary>跑图接近波次期间，已在可见屏幕内且进入自身射程的远程/法系怪提前开弓放箭压制！</summary>
+        void TickRangedOpeningVolleys(float dt)
+        {
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                var e = Enemies[i];
+                if (e.Dead || e.IsDummy || e.StunTimer > 0f || !e.IsRanged) continue;
+                if (e.X > MaxVisibleCombatX || e.X - HeroX > e.AttackRange + 0.15f) continue;
+
+                e.AttackTimer -= dt;
+                if (e.AttackTimer <= 0f)
+                    FireEnemyBasicAttack(e);
             }
         }
 
@@ -794,13 +1167,25 @@ namespace ShadowForge.Sim
 
             if (!HasEnemyInRange(MeleeReach + 0.18f)) return;
 
-            // 自动优先放高阶技能（万剑归宗 > 金钟血怒 > 崩山裂地 > 墨火旋风 > 破空焰斩）
-            if (_skillLockTimer <= 0f)
+            // 自动技能循环（受 AutoCastSkills 显式控制 + 0.72s 全局间隔，全部已解锁技能按独立冷却均衡轮换，绝不饿死！）
+            if (AutoCastSkills && _skillLockTimer <= 0f && _autoSkillGcd <= 0f)
             {
-                for (int i = Skills.Count - 1; i >= 0; i--)
+                // 优先高光输出大招：万剑归宗 → 崩山裂地 → 墨火旋风 → 破空焰斩；金钟血怒仅在盾弱/需防御或 Boss 战时智能施放
+                SkillId[] autoOrder = { SkillId.SwordRain, SkillId.EarthCleave, SkillId.Whirlwind, SkillId.HeavySlash, SkillId.IronShield };
+                for (int k = 0; k < autoOrder.Length; k++)
                 {
-                    if (TryCastSkill((SkillId)i))
+                    var sid = autoOrder[k];
+                    if (sid == SkillId.IronShield)
+                    {
+                        bool needDefense = HeroShield <= (int)(Stats.MaxHp * 0.12f)
+                                        && (Phase == BattlePhase.BossFight || HeroHp < (int)(Stats.MaxHp * 0.94f) || HasEnemyInRange(MeleeReach + 0.45f));
+                        if (!needDefense) continue;
+                    }
+                    if (TryCastSkill(sid))
+                    {
+                        _autoSkillGcd = 1.25f;
                         return;
+                    }
                 }
             }
 
@@ -808,19 +1193,20 @@ namespace ShadowForge.Sim
             {
                 int combo = _comboIndex % 3;
                 _comboIndex++;
-                float effectiveAspd = Stats.AttackSpeed * (FrenzyTimer > 0f ? 1.35f : 1f);
+                float specAspdBoost = ActiveSpecIndex == 0 ? (1f + BlazingMarkStacks * 0.04f) : 1f;
+                float effectiveAspd = Stats.AttackSpeed * (FrenzyTimer > 0f ? 1.35f : 1f) * specAspdBoost;
                 float baseCd = combo == 2 ? 0.68f : (combo == 1 ? 0.52f : 0.54f);
                 _attackCooldown = baseCd / effectiveAspd;
 
-                // 精准侠客剑式前摇节拍（蓄势 -> 鞭打触敌 -> 沉实顿帧），让每一剑的发力与斩击清晰可读！
+                // 精准侠客剑式前摇节拍（蓄势 -> 鞭打触敌 -> 沉实顿帧），命中半径与重剑视觉挥砍严格一致！
                 float windup = (combo == 0 ? 0.155f : (combo == 1 ? 0.145f : 0.195f)) / Math.Min(1.75f, effectiveAspd);
                 Emit(new BattleEvent { Type = BattleEventType.HeroAttack, IntParam = combo, FloatParam = windup });
                 _pendingStrikes.Add(new PendingStrike
                 {
                     Delay = windup,
                     DamageMult = combo == 0 ? 1.0f : (combo == 1 ? 1.12f : 1.48f),
-                    Reach = MeleeReach + (combo == 2 ? 0.95f : 0.65f),
-                    Knockback = combo == 2 ? 0.42f : 0.22f,
+                    Reach = MeleeReach + (combo == 2 ? 0.36f : 0.24f),
+                    Knockback = combo == 2 ? 0.30f : 0.16f,
                     StrikeKind = combo,
                     Heavy = combo == 2,
                     RageGain = combo == 2 ? 14f : 10f
@@ -830,35 +1216,61 @@ namespace ShadowForge.Sim
 
         public bool TryCastSkill(SkillId id, bool ignoreRage = false)
         {
+            if (IsPaused) return false;
             int idx = (int)id;
             if (idx < 0 || idx >= Skills.Count) return false;
             var sk = Skills[idx];
             if (!sk.Unlocked || sk.CooldownLeft > 0f) return false;
-            if (!ignoreRage && HeroRage < sk.RageCost) return false;
-            if (id != SkillId.IronShield && !HasEnemyInRange(6.2f)) return false;
+            if (!ignoreRage && sk.RageCost > 0f && HeroRage < sk.RageCost) return false;
+            if (id != SkillId.IronShield && !HasEnemyInRange(5.2f)) return false;
 
-            if (!ignoreRage) HeroRage = Math.Max(0f, HeroRage - sk.RageCost);
+            // 战意沸腾加成：怒气 >= 60 时自动放大本次技能伤害 +12% 并消耗 35 怒气（绝不阻塞任何技能冷却释放！）
+            float rageOverdrive = 1f;
+            if (id != SkillId.IronShield && HeroRage >= 60f)
+            {
+                rageOverdrive = 1.12f;
+                HeroRage = Math.Max(0f, HeroRage - 35f);
+            }
+            else if (!ignoreRage && sk.RageCost > 0f)
+            {
+                HeroRage = Math.Max(0f, HeroRage - sk.RageCost);
+            }
             float cd = sk.Cooldown;
             if (id == SkillId.HeavySlash && sk.RuneIndex == 0) cd *= 0.75f; // 疾风符文：CD -25%
             sk.CooldownLeft = cd;
 
-            float levelMult = 1f + (sk.Level - 1) * 0.14f;
+            float levelMult = (1f + (sk.Level - 1) * 0.14f) * rageOverdrive;
             Emit(new BattleEvent { Type = BattleEventType.HeroSkill, IntParam = idx });
 
             if (id == SkillId.HeavySlash)
             {
                 _skillLockTimer = 0.40f;
+                // 分两段沿剑气飞行波前推进命中：0.18s 剑气出鞘扫近身，0.34s 剑气飞至中远段再扫中远目标，彻底杜绝剑气未到怪先死！
                 _pendingStrikes.Add(new PendingStrike
                 {
-                    Delay = 0.14f,
+                    Delay = 0.18f,
                     DamageMult = sk.DamageMult * levelMult,
-                    Reach = 3.25f,
-                    Knockback = 0.48f,
+                    MinReach = 0f,
+                    Reach = 2.15f,
+                    Knockback = 0.36f,
                     StrikeKind = 10,
                     Heavy = true,
                     RageGain = sk.RuneIndex == 2 ? 18f : 0f, // 聚怒符文：回怒 18
                     ApplyVulnerable = sk.RuneIndex == 1,     // 破甲符文：挂易伤 5s
                     IsSkill = true
+                });
+                _pendingStrikes.Add(new PendingStrike
+                {
+                    Delay = 0.34f,
+                    DamageMult = sk.DamageMult * levelMult,
+                    MinReach = 2.05f,
+                    Reach = 2.95f,
+                    Knockback = 0.36f,
+                    StrikeKind = 10,
+                    Heavy = true,
+                    ApplyVulnerable = sk.RuneIndex == 1,
+                    IsSkill = true,
+                    SuppressImpactEvent = true
                 });
             }
             else if (id == SkillId.Whirlwind)
@@ -874,10 +1286,10 @@ namespace ShadowForge.Sim
                 _skillLockTimer = 0.68f;
                 _pendingStrikes.Add(new PendingStrike
                 {
-                    Delay = 0.34f, // 精准对齐 HeroRigView EarthCleave 落地暴砸瞬间
+                    Delay = 0.34f, // 精准对齐 HeroRigView EarthCleave 落地暴砸瞬间与熔岩岩刺覆盖区
                     DamageMult = sk.DamageMult * levelMult,
-                    Reach = 5.4f,
-                    Knockback = 0.85f,
+                    Reach = 3.45f,
+                    Knockback = 0.56f,
                     StrikeKind = 12,
                     Heavy = true,
                     StunSeconds = sk.RuneIndex == 0 ? 2.0f : 0f, // 震岳符文：眩晕 2s
@@ -890,8 +1302,8 @@ namespace ShadowForge.Sim
                     {
                         Delay = 0.58f,
                         DamageMult = 1.65f * levelMult,
-                        Reach = 5.8f,
-                        Knockback = 0.45f,
+                        Reach = 3.65f,
+                        Knockback = 0.34f,
                         StrikeKind = 12,
                         Heavy = false,
                         IsSkill = true
@@ -943,30 +1355,146 @@ namespace ShadowForge.Sim
         }
 
         void DealAoeDamage(float mult, float reach, float knockback, bool isSkill = false,
-            bool applyVulnerable = false, float stunSec = 0f, bool bonusBossDmg = false, float lifestealScale = 1f)
+            bool applyVulnerable = false, float stunSec = 0f, bool bonusBossDmg = false, float lifestealScale = 1f,
+            bool isWhirlwindTick = false, int maxTargets = 99, float minReach = 0f, int specificTargetId = 0)
         {
             int totalDealt = 0;
+            int hitCount = 0;
             float skillFactor = isSkill ? (1f + Stats.SkillDamageBonus) : 1f;
+            float missingHpRatio = Stats.MaxHp > 0 ? Math.Clamp(1f - (float)HeroHp / Stats.MaxHp, 0f, 0.85f) : 0f;
+            float bulwarkDmgBoost = ActiveSpecIndex == 2 ? (1f + missingHpRatio * 0.55f) : 1f;
+            float shieldShredMult = isSkill && !isWhirlwindTick ? 1.75f : 1.0f;
+
             for (int i = 0; i < Enemies.Count; i++)
             {
                 var e = Enemies[i];
-                if (e.Dead || e.X - HeroX > reach) continue;
+                if (e.Dead || e.X > MaxVisibleCombatX) continue;
+                float dist = e.X - HeroX;
+                if (specificTargetId > 0)
+                {
+                    if (e.Id != specificTargetId || dist > reach) continue;
+                }
+                else
+                {
+                    if (dist < minReach || dist > reach) continue;
+                }
+                if (hitCount >= maxTargets) break;
+                hitCount++;
 
                 bool isCrit = _rng.NextDouble() < Stats.CritRate;
                 float variance = 0.92f + (float)_rng.NextDouble() * 0.16f;
                 float bossFactor = (e.IsBoss || e.IsElite) ? (1f + Stats.BossDamageBonus + (bonusBossDmg ? 0.35f : 0f)) : 1f;
                 float vulnFactor = e.VulnerableTimer > 0f ? 1.25f : 1f;
-                float raw = Stats.Attack * mult * skillFactor * bossFactor * vulnFactor * variance * (isCrit ? Stats.CritMult : 1f);
-                int dmg = Math.Max(1, (int)Math.Round(raw));
-                e.Hp = Math.Max(0, e.Hp - dmg);
+                float raw = Stats.Attack * mult * skillFactor * bossFactor * vulnFactor * bulwarkDmgBoost * variance * (isCrit ? Stats.CritMult : 1f);
+                int dmg = ApplyDamageToEnemy(e, Math.Max(1, (int)Math.Round(raw)), isCrit, isTrueDot: false, shieldShredMult, emitDamageEvent: true);
                 totalDealt += dmg;
 
-                if (applyVulnerable) e.VulnerableTimer = Math.Max(e.VulnerableTimer, 5.0f);
-                if (stunSec > 0f && !e.IsDummy) e.StunTimer = Math.Max(e.StunTimer, e.IsBoss ? stunSec * 0.5f : stunSec);
+                if (!e.Dead)
+                {
+                    if (applyVulnerable) e.VulnerableTimer = Math.Max(e.VulnerableTimer, 5.0f);
+                    if (stunSec > 0f && !e.IsDummy) e.StunTimer = Math.Max(e.StunTimer, e.IsBoss ? stunSec * 0.5f : stunSec);
 
-                if (!e.IsBoss && !e.IsDummy)
-                    e.X = Math.Min(SpawnX - 0.5f, e.X + knockback * (e.IsElite ? 0.30f : 0.85f));
+                    if (!e.IsBoss && !e.IsDummy)
+                        e.X = Math.Min(MaxKnockbackX, e.X + knockback * (e.IsElite ? 0.30f : 0.72f));
 
+                    // --- 流派 0（狂刃）：暴击叠炽刃印记（上限 4 层），满层引爆 240% 炽刃爆斩 + 3.8x 破盾倍率！ ---
+                    if (ActiveSpecIndex == 0 && isCrit)
+                    {
+                        BlazingMarkStacks++;
+                        if (BlazingMarkStacks >= 4)
+                        {
+                            BlazingMarkStacks = 0;
+                            LastSpecProcCount++;
+                            int burstRaw = Math.Max(1, (int)Math.Round(Stats.Attack * 2.40f * bossFactor * vulnFactor * (Stats.CritMult * 0.88f)));
+                            int burstDealt = ApplyDamageToEnemy(e, burstRaw, isCrit: true, isTrueDot: false, shieldShredMult: 3.80f, emitDamageEvent: false);
+                            totalDealt += burstDealt;
+                            Emit(new BattleEvent { Type = BattleEventType.SpecProc, TargetId = e.Id, IntParam = 0, FloatParam = burstDealt });
+                        }
+                    }
+
+                    // --- 流派 1（墨风）：普攻/旋风叠墨焰灼烧（无视玄铁金身），主技能/满层引爆墨焰真伤 + 大幅回怒！ ---
+                    if (ActiveSpecIndex == 1 && !e.Dead)
+                    {
+                        if (!isSkill || isWhirlwindTick)
+                        {
+                            e.BurnStacks = Math.Min(8, e.BurnStacks + 1);
+                            e.BurnTimer = 5.0f;
+                            if (e.BurnTickTimer <= 0f) e.BurnTickTimer = 0.65f;
+                        }
+                        if (((isSkill && !isWhirlwindTick && e.BurnStacks >= 2) || e.BurnStacks >= 8) && !e.Dead)
+                        {
+                            int stacks = e.BurnStacks;
+                            e.BurnStacks = 0;
+                            float ironPenBonus = e.IronArmorTimer > 0f ? 1.55f : 1.0f;
+                            int detRaw = Math.Max(1, (int)Math.Round(Stats.Attack * 0.62f * stacks * bossFactor * ironPenBonus));
+                            int detDealt = ApplyDamageToEnemy(e, detRaw, isCrit: true, isTrueDot: true, shieldShredMult: 0.35f, emitDamageEvent: false);
+                            totalDealt += detDealt;
+                            LastSpecProcCount++;
+                            AddRage(6f + stacks * 1.5f);
+                            Emit(new BattleEvent { Type = BattleEventType.SpecProc, TargetId = e.Id, IntParam = 1, FloatParam = detDealt });
+                        }
+                    }
+                }
+            }
+
+            if (totalDealt > 0 && HeroHp < Stats.MaxHp)
+            {
+                float bulwarkLs = ActiveSpecIndex == 2 ? missingHpRatio * 0.14f : 0f;
+                float ls = Math.Min(SimBalance.MaxTempLifesteal, (Stats.Lifesteal + (FrenzyTimer > 0f ? 0.12f : 0f) + bulwarkLs) * lifestealScale);
+                int heal = Math.Max(1, (int)Math.Round(totalDealt * ls));
+                int before = HeroHp;
+                HeroHp = Math.Min(Stats.MaxHp, HeroHp + heal);
+                if (HeroHp > before)
+                    Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = HeroHp - before });
+            }
+        }
+
+        int ApplyDamageToEnemy(EnemyUnit e, int rawDmg, bool isCrit, bool isTrueDot, float shieldShredMult, bool emitDamageEvent)
+        {
+            if (e == null || e.Dead) return 0;
+            float finalDmg = rawDmg;
+            if (e.Shield > 0)
+                finalDmg *= 0.50f;                             // 炎魔护盾/结界：减伤 50%（需狂刃高破盾率炸碎！）
+            if (!isTrueDot && e.IronArmorTimer > 0f)
+                finalDmg *= 0.36f;                             // 玄铁金身：物理直伤减免 64%（持续墨焰真伤可完全穿透！）
+            if (!isTrueDot && e.StoneSkinTimer > 0f)
+                finalDmg *= 0.70f;                             // 青石傀儡石肤：减直伤 30%
+            if (!isTrueDot && (e.Affixes & EnemyAffixFlags.Ironhide) != 0)
+                finalDmg *= 0.76f;                             // 坚甲词缀：减直伤 24%
+            if (!isTrueDot && e.FrenzyHitsLeft > 0)
+                finalDmg *= 0.68f;                             // 嗜血四连袭：疾影扑击减免 32% 直击，唯有霸体反震无视闪避直击要害！
+            if (e.ShieldBreakWeakTimer > 0f)
+                finalDmg *= 1.55f;                             // 破盾虚弱期间额外受伤害 +55%
+
+            int dmg = Math.Max(1, (int)Math.Round(finalDmg));
+
+            if (e.Shield > 0)
+            {
+                float effShred = isTrueDot ? Math.Min(shieldShredMult, 0.35f) : shieldShredMult;
+                int shieldHit = Math.Max(1, (int)Math.Round(dmg * effShred));
+                e.Shield = Math.Max(0, e.Shield - shieldHit);
+                if (e.Shield <= 0)
+                {
+                    e.StunTimer = Math.Max(e.StunTimer, 1.15f);
+                    e.ShieldBreakWeakTimer = 3.6f;
+                    e.SpecialCooldown = Math.Max(e.SpecialCooldown, 5.8f);
+                    LastBossShieldBreaks++;
+                    Emit(new BattleEvent
+                    {
+                        Type = BattleEventType.BossMechanicState,
+                        TargetId = e.Id,
+                        IntParam = 1,
+                        FloatParam = e.ShieldBreakWeakTimer
+                    });
+                }
+            }
+
+            e.Hp = Math.Max(0, e.Hp - dmg);
+            if (Mode != BattleMode.MainCampaign && dmg > 0)
+                DungeonDamageDealt += dmg;
+
+            if (emitDamageEvent)
+            {
                 Emit(new BattleEvent
                 {
                     Type = BattleEventType.DamageDealt,
@@ -975,22 +1503,72 @@ namespace ShadowForge.Sim
                     BoolParam = isCrit,
                     BoolParam2 = false
                 });
-
-                if (e.Dead)
-                    OnEnemyKilled(e);
             }
 
-            if (Mode != BattleMode.MainCampaign && totalDealt > 0)
-                DungeonDamageDealt += totalDealt;
-
-            if (totalDealt > 0 && HeroHp < Stats.MaxHp)
+            if (e.Dead)
+                OnEnemyKilled(e);
+            else if (!isTrueDot && _thornsReflectCd <= 0f && HeroHp > 1
+                     && (e.ThornsTimer > 0f || (e.Affixes & EnemyAffixFlags.Thorns) != 0))
             {
-                float ls = Math.Min(SimBalance.MaxTempLifesteal, (Stats.Lifesteal + (FrenzyTimer > 0f ? 0.12f : 0f)) * lifestealScale);
-                int heal = Math.Max(1, (int)Math.Round(totalDealt * ls));
-                int before = HeroHp;
-                HeroHp = Math.Min(Stats.MaxHp, HeroHp + heal);
-                if (HeroHp > before)
-                    Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = HeroHp - before });
+                // 寒霜荆棘 / 荆棘词缀：温和反伤（带 0.55s 防多段瞬秒节流，护盾优先吸收）
+                _thornsReflectCd = 0.55f;
+                int reflectDmg = Math.Clamp((int)Math.Round(dmg * 0.06f), 2, Math.Max(6, (int)Math.Round(Stats.MaxHp * 0.035f)));
+                ApplyDamageToHero(reflectDmg, e.Id, false);
+            }
+
+            return dmg;
+        }
+
+        void FireEnemyBasicAttack(EnemyUnit e, float damageScale = 1.0f, EnemyProjectileKind? overrideProj = null)
+        {
+            var def = EnemyCatalog.Get(e.Type);
+            e.AttackTimer = e.AttackInterval;
+            float defDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
+            int dmg = Math.Max(3, (int)Math.Round(e.Attack * damageScale * (1f - defDr)));
+            float windup = def.Windup > 0f ? def.Windup : 0.28f;
+            var proj = overrideProj ?? e.Projectile;
+            bool isProj = proj != EnemyProjectileKind.None;
+            float dist = Math.Max(0.4f, e.X - HeroX);
+            float projSpd = Math.Max(4.8f, e.ProjectileSpeed > 0f ? e.ProjectileSpeed : 8.5f);
+            float travel = isProj ? Math.Clamp(dist / projSpd, 0.16f, 0.52f) : 0f;
+            int shots = Math.Clamp(e.BurstCount, 1, 2);
+            bool isVamp = (e.Affixes & EnemyAffixFlags.Vampiric) != 0;
+
+            Emit(new BattleEvent
+            {
+                Type = BattleEventType.EnemyAttackStart,
+                TargetId = e.Id,
+                IntParam = (int)e.Type,
+                IntParam2 = (int)proj,
+                FloatParam = windup,
+                FloatParam2 = travel,
+                BoolParam = isProj,
+                BoolParam2 = shots > 1
+            });
+
+            _pendingEnemyStrikes.Add(new PendingEnemyStrike
+            {
+                EnemyId = e.Id,
+                Type = e.Type,
+                Projectile = proj,
+                IsProjectile = isProj,
+                IsVampiric = isVamp,
+                Delay = windup + travel,
+                Damage = dmg
+            });
+
+            if (shots > 1)
+            {
+                _pendingEnemyStrikes.Add(new PendingEnemyStrike
+                {
+                    EnemyId = e.Id,
+                    Type = e.Type,
+                    Projectile = proj,
+                    IsProjectile = isProj,
+                    IsVampiric = isVamp,
+                    Delay = windup + travel + 0.15f,
+                    Damage = Math.Max(2, (int)Math.Round(dmg * 0.78f))
+                });
             }
         }
 
@@ -1002,6 +1580,28 @@ namespace ShadowForge.Sim
                 if (e.Dead) continue;
 
                 if (e.VulnerableTimer > 0f) e.VulnerableTimer = Math.Max(0f, e.VulnerableTimer - dt);
+                if (e.ShieldBreakWeakTimer > 0f) e.ShieldBreakWeakTimer = Math.Max(0f, e.ShieldBreakWeakTimer - dt);
+                if (e.IronArmorTimer > 0f) e.IronArmorTimer = Math.Max(0f, e.IronArmorTimer - dt);
+                if (e.StoneSkinTimer > 0f) e.StoneSkinTimer = Math.Max(0f, e.StoneSkinTimer - dt);
+                if (e.ThornsTimer > 0f) e.ThornsTimer = Math.Max(0f, e.ThornsTimer - dt);
+
+                // 墨风流派「墨焰灼烧」持续真实伤害（无视玄铁金身并享 +55% 蚀甲穿透）
+                if (e.BurnStacks > 0 && e.BurnTimer > 0f)
+                {
+                    e.BurnTimer = Math.Max(0f, e.BurnTimer - dt);
+                    e.BurnTickTimer -= dt;
+                    if (e.BurnTickTimer <= 0f)
+                    {
+                        e.BurnTickTimer = 0.65f;
+                        float ironPen = e.IronArmorTimer > 0f ? 1.55f : 1.0f;
+                        int tickRaw = Math.Max(1, (int)Math.Round(Stats.Attack * 0.24f * e.BurnStacks * ironPen));
+                        int tickDealt = ApplyDamageToEnemy(e, tickRaw, isCrit: false, isTrueDot: true, shieldShredMult: 0.25f, emitDamageEvent: false);
+                        Emit(new BattleEvent { Type = BattleEventType.BurnTick, TargetId = e.Id, IntParam = tickDealt, FloatParam = e.BurnStacks });
+                        if (e.Dead) continue;
+                    }
+                    if (e.BurnTimer <= 0f) e.BurnStacks = 0;
+                }
+
                 if (e.StunTimer > 0f)
                 {
                     e.StunTimer = Math.Max(0f, e.StunTimer - dt);
@@ -1009,73 +1609,215 @@ namespace ShadowForge.Sim
                 }
                 if (e.IsDummy) continue;
 
+                // 再生词缀（未被灼烧/眩晕时每 2.6s 回血 4.5%）
+                if ((e.Affixes & EnemyAffixFlags.Regen) != 0 && e.BurnStacks == 0 && e.Hp < e.MaxHp)
+                {
+                    e.RegenTimer -= dt;
+                    if (e.RegenTimer <= 0f)
+                    {
+                        e.RegenTimer = 2.6f;
+                        int healAmt = Math.Max(8, (int)Math.Round(e.MaxHp * 0.045f));
+                        e.Hp = Math.Min(e.MaxHp, e.Hp + healAmt);
+                    }
+                }
+
+                // 职能小怪主动特性：青石傀儡石肤 / 招魂祭司后排回血套盾
+                if (!e.IsBoss)
+                {
+                    if (e.Type == EnemyArchetype.StoneGolem)
+                    {
+                        e.SupportCooldown -= dt;
+                        if (e.SupportCooldown <= 0f && e.X <= MaxVisibleCombatX)
+                        {
+                            e.StoneSkinTimer = 3.2f;
+                            e.SupportCooldown = 7.5f;
+                            Emit(new BattleEvent { Type = BattleEventType.EnemySupportCast, TargetId = e.Id, IntParam = e.Id, IntParam2 = 1, FloatParam = 3.2f });
+                        }
+                    }
+                    else if (e.Type == EnemyArchetype.SoulShaman && e.X <= MaxVisibleCombatX)
+                    {
+                        e.SupportCooldown -= dt;
+                        if (e.SupportCooldown <= 0f)
+                        {
+                            EnemyUnit injured = null;
+                            float lowestPct = 0.96f;
+                            for (int k = 0; k < Enemies.Count; k++)
+                            {
+                                var ally = Enemies[k];
+                                if (ally.Dead || ally.Id == e.Id || ally.IsDummy) continue;
+                                float pct = ally.MaxHp > 0 ? (float)ally.Hp / ally.MaxHp : 1f;
+                                if (pct < lowestPct) { lowestPct = pct; injured = ally; }
+                            }
+                            if (injured != null)
+                            {
+                                e.SupportCooldown = 4.2f;
+                                int heal = Math.Max(14, (int)Math.Round(injured.MaxHp * 0.14f));
+                                injured.Hp = Math.Min(injured.MaxHp, injured.Hp + heal);
+                                Emit(new BattleEvent { Type = BattleEventType.EnemySupportCast, TargetId = injured.Id, IntParam = e.Id, IntParam2 = 0, FloatParam = heal });
+                            }
+                            else
+                            {
+                                e.SupportCooldown = 1.2f;
+                            }
+                        }
+                    }
+                }
+
                 if (e.IsBoss)
                 {
-                    if (e.IsTelegraphing)
+                    if (e.BossMechanic == BossMechanicKind.MoltenShield)
                     {
-                        e.SpecialTelegraphTimer -= dt;
-                        if (e.SpecialTelegraphTimer <= 0f)
+                        if (e.IsTelegraphing)
                         {
-                            e.IsTelegraphing = false;
-                            e.SpecialCooldown = 5.4f;
-                            Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id });
-                            float slamDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
-                            int rawSlam = Math.Max((int)Math.Round(e.Attack * 2.6f), (int)Math.Round(Stats.MaxHp * 0.42f));
-                            int slamDmg = Math.Max(16, (int)Math.Round(rawSlam * (1f - slamDr * 0.18f)));
-                            ApplyDamageToHero(slamDmg, e.Id, true);
-                        }
-                        continue;
-                    }
-                    else
-                    {
-                        e.SpecialCooldown -= dt;
-                        if (e.SpecialCooldown <= 0f && e.X - HeroX <= e.AttackRange + 0.5f)
-                        {
-                            e.IsTelegraphing = true;
-                            e.SpecialTelegraphTimer = e.SpecialChargeDuration;
-                            Emit(new BattleEvent
+                            e.SpecialTelegraphTimer -= dt;
+                            if (e.SpecialTelegraphTimer <= 0f)
                             {
-                                Type = BattleEventType.BossTelegraph,
-                                TargetId = e.Id,
-                                FloatParam = e.SpecialChargeDuration
-                            });
+                                e.IsTelegraphing = false;
+                                e.SpecialCooldown = 5.6f;
+                                Emit(new BattleEvent { Type = BattleEventType.BossSlam, TargetId = e.Id });
+                                float slamDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
+                                int rawSlam = Math.Max((int)Math.Round(e.Attack * 2.6f), (int)Math.Round(Stats.MaxHp * 0.45f));
+                                int slamDmg = Math.Max(16, (int)Math.Round(rawSlam * (1f - slamDr * 0.16f)));
+                                ApplyDamageToHero(slamDmg, e.Id, true);
+                            }
+                            continue;
+                        }
+                        else
+                        {
+                            e.SpecialCooldown -= dt;
+                            if (e.SpecialCooldown <= 0f && e.X - HeroX <= e.AttackRange + 0.5f)
+                            {
+                                e.IsTelegraphing = true;
+                                e.SpecialTelegraphTimer = e.SpecialChargeDuration;
+                                if (e.Shield <= 0)
+                                {
+                                    e.ShieldMax = Math.Max(260, (int)Math.Round(e.MaxHp * 0.30f));
+                                    e.Shield = e.ShieldMax;
+                                    Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 0, FloatParam = e.ShieldMax });
+                                }
+                                Emit(new BattleEvent { Type = BattleEventType.BossTelegraph, TargetId = e.Id, FloatParam = e.SpecialChargeDuration });
+                                continue;
+                            }
+                        }
+                    }
+                    else if (e.BossMechanic == BossMechanicKind.IronArmor)
+                    {
+                        if (e.IronArmorTimer <= 0f)
+                        {
+                            e.SpecialCooldown -= dt;
+                            if (e.SpecialCooldown <= 0f && e.X - HeroX <= e.AttackRange + 0.5f)
+                            {
+                                e.IronArmorTimer = 4.6f;
+                                e.SpecialCooldown = 7.4f;
+                                Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 2, FloatParam = e.IronArmorTimer });
+                            }
+                        }
+                    }
+                    else if (e.BossMechanic == BossMechanicKind.FrenzyAssault)
+                    {
+                        if (e.FrenzyHitsLeft > 0)
+                        {
+                            e.FrenzyHitTimer -= dt;
+                            if (e.FrenzyHitTimer <= 0f)
+                            {
+                                e.FrenzyHitsLeft--;
+                                e.FrenzyHitTimer = 0.42f;
+                                float defDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
+                                int fDmg = Math.Max(6, (int)Math.Round(e.Attack * 1.05f * (1f - defDr)));
+                                Emit(new BattleEvent
+                                {
+                                    Type = BattleEventType.EnemyAttackStart,
+                                    TargetId = e.Id,
+                                    IntParam = (int)e.Type,
+                                    FloatParam = 0.16f,
+                                    BoolParam = false
+                                });
+                                _pendingEnemyStrikes.Add(new PendingEnemyStrike
+                                {
+                                    EnemyId = e.Id,
+                                    Type = e.Type,
+                                    Delay = 0.16f,
+                                    Damage = fDmg
+                                });
+                            }
+                            continue;
+                        }
+                        else
+                        {
+                            e.SpecialCooldown -= dt;
+                            if (e.SpecialCooldown <= 0f && e.X - HeroX <= e.AttackRange + 0.5f)
+                            {
+                                e.FrenzyHitsLeft = 4;
+                                e.FrenzyHitTimer = 0.14f;
+                                e.SpecialCooldown = 6.6f;
+                                Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 3, FloatParam = 4f });
+                                continue;
+                            }
+                        }
+                    }
+                    else if (e.BossMechanic == BossMechanicKind.VenomSummon)
+                    {
+                        // 白骨毒巫王：周期召唤 2 只骸骨护卫 + 冥毒回血（眩晕打断）
+                        e.SpecialCooldown -= dt;
+                        if (e.SpecialCooldown <= 0f && e.X <= MaxVisibleCombatX)
+                        {
+                            e.SpecialCooldown = 7.2f;
+                            int liveSummons = 0;
+                            for (int k = 0; k < Enemies.Count; k++)
+                                if (!Enemies[k].Dead && Enemies[k].IsSummon) liveSummons++;
+                            int toSpawn = Math.Max(0, 2 - liveSummons);
+                            for (int s = 0; s < toSpawn; s++)
+                            {
+                                var mType = s == 0 ? EnemyArchetype.Goblin : EnemyArchetype.BoneSpearman;
+                                var add = CreateEnemy(mType, SimBalance.StageMobScale(StageIndex) * 0.65f, Math.Min(MaxVisibleCombatX - 0.15f, e.X - 0.55f + s * 0.45f), SimBalance.StageEnemyAtkScale(StageIndex) * 0.7f);
+                                add.IsSummon = true;
+                                add.Name = "白骨召卒";
+                                Enemies.Add(add);
+                            }
+                            int healAmt = Math.Max(30, (int)Math.Round(e.MaxHp * 0.055f));
+                            e.Hp = Math.Min(e.MaxHp, e.Hp + healAmt);
+                            Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 4, FloatParam = healAmt });
+                        }
+                    }
+                    else if (e.BossMechanic == BossMechanicKind.FrostThorns)
+                    {
+                        // 玄冰剑傀主：周期开启寒霜荆棘护体（4.2s 反伤）+ 飞剑连射
+                        if (e.ThornsTimer <= 0f)
+                        {
+                            e.SpecialCooldown -= dt;
+                            if (e.SpecialCooldown <= 0f && e.X <= MaxVisibleCombatX)
+                            {
+                                e.ThornsTimer = 4.2f;
+                                e.SpecialCooldown = 7.2f;
+                                Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 5, FloatParam = e.ThornsTimer });
+                            }
+                        }
+                    }
+                    else // BossMechanicKind.InfernoPhase（九幽焚天魔尊：半血二阶段护盾狂暴 + 周期陨火轰击）
+                    {
+                        if (!e.Phase2Triggered && e.MaxHp < int.MaxValue / 8 && e.Hp <= e.MaxHp / 2)
+                        {
+                            e.Phase2Triggered = true;
+                            e.ShieldMax = Math.Max(280, (int)Math.Round(e.MaxHp * 0.24f));
+                            e.Shield = e.ShieldMax;
+                            e.AttackInterval = Math.Max(0.95f, e.AttackInterval * 0.80f);
+                            Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 6, FloatParam = e.ShieldMax });
+                        }
+                        e.SpecialCooldown -= dt;
+                        if (e.SpecialCooldown <= 0f && e.X <= MaxVisibleCombatX)
+                        {
+                            e.SpecialCooldown = 5.8f;
+                            FireEnemyBasicAttack(e, damageScale: 1.65f, overrideProj: EnemyProjectileKind.InfernoMeteor);
                             continue;
                         }
                     }
                 }
 
-                if (e.X - HeroX <= e.AttackRange + 0.15f)
+                if (e.X <= MaxVisibleCombatX && e.X - HeroX <= e.AttackRange + 0.15f)
                 {
                     e.AttackTimer -= dt;
                     if (e.AttackTimer <= 0f)
-                    {
-                        e.AttackTimer = e.AttackInterval;
-                        float defDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
-                        int dmg = Math.Max(3, (int)Math.Round(e.Attack * (1f - defDr)));
-                        float windup = e.Type switch
-                        {
-                            EnemyArchetype.Wolf => 0.20f,
-                            EnemyArchetype.Goblin => 0.24f,
-                            EnemyArchetype.Archer => 0.30f,
-                            EnemyArchetype.Knight => 0.32f,
-                            _ => 0.32f
-                        };
-                        Emit(new BattleEvent
-                        {
-                            Type = BattleEventType.EnemyAttackStart,
-                            TargetId = e.Id,
-                            IntParam = (int)e.Type,
-                            FloatParam = windup,
-                            BoolParam = e.Type == EnemyArchetype.Archer
-                        });
-                        _pendingEnemyStrikes.Add(new PendingEnemyStrike
-                        {
-                            EnemyId = e.Id,
-                            Type = e.Type,
-                            Delay = windup + (e.Type == EnemyArchetype.Archer ? 0.18f : 0f),
-                            Damage = dmg
-                        });
-                    }
+                        FireEnemyBasicAttack(e);
                 }
             }
         }
@@ -1094,10 +1836,18 @@ namespace ShadowForge.Sim
                     {
                         if (Enemies[k].Id == ps.EnemyId) { attacker = Enemies[k]; break; }
                     }
-                    if (ps.Type != EnemyArchetype.Archer && (attacker == null || attacker.Dead || attacker.StunTimer > 0f))
+                    // 已射出的空中弹道不受施法者死亡取消；近战挥击若施法者被击杀或打断则取消
+                    if (!ps.IsProjectile && (attacker == null || attacker.Dead || attacker.StunTimer > 0f))
                         continue;
-                    if (Phase == BattlePhase.Fighting || Phase == BattlePhase.BossFight)
+                    if (Phase == BattlePhase.Fighting || Phase == BattlePhase.BossFight || (ps.IsProjectile && Phase == BattlePhase.Running))
+                    {
                         ApplyDamageToHero(ps.Damage, ps.EnemyId, false);
+                        if (ps.IsVampiric && attacker != null && !attacker.Dead)
+                        {
+                            int vampHeal = Math.Max(8, (int)Math.Round(ps.Damage * 0.55f));
+                            attacker.Hp = Math.Min(attacker.MaxHp, attacker.Hp + vampHeal);
+                        }
+                    }
                 }
                 else
                 {
@@ -1114,6 +1864,15 @@ namespace ShadowForge.Sim
                 int absorb = Math.Min(HeroShield, remain);
                 HeroShield -= absorb;
                 remain -= absorb;
+                bool broken = HeroShield <= 0;
+                if (broken) HeroShieldTimer = 0f;
+                Emit(new BattleEvent
+                {
+                    Type = BattleEventType.HeroShieldHit,
+                    TargetId = attackerId,
+                    IntParam = absorb,
+                    BoolParam = broken
+                });
             }
             HeroHp = Math.Max(0, HeroHp - remain);
             AddRage(6f);
@@ -1126,6 +1885,28 @@ namespace ShadowForge.Sim
                 BoolParam2 = true
             });
 
+            // 霸体流派（Spec 2）：受击立即触发「玄甲反震」，将高频狂攻反杀成高额震波反伤并回怒！
+            if (HeroHp > 0 && ActiveSpecIndex == 2 && BulwarkReflectCooldown <= 0f)
+            {
+                EnemyUnit atkUnit = null;
+                for (int k = 0; k < Enemies.Count; k++)
+                {
+                    if (Enemies[k].Id == attackerId) { atkUnit = Enemies[k]; break; }
+                }
+                if (atkUnit != null && !atkUnit.Dead && !atkUnit.IsDummy)
+                {
+                    BulwarkReflectCooldown = 0.20f;
+                    bool inFrenzyWindow = atkUnit.FrenzyHitsLeft > 0
+                                       || (atkUnit.IsBoss && atkUnit.BossMechanic == BossMechanicKind.FrenzyAssault && atkUnit.SpecialCooldown >= 5.9f);
+                    float frenzyBonus = inFrenzyWindow ? 4.45f : 1.0f;
+                    int refRaw = Math.Max(16, (int)Math.Round((Stats.Defense * 6.8f + Stats.Attack * 1.65f) * frenzyBonus));
+                    int refDealt = ApplyDamageToEnemy(atkUnit, refRaw, isCrit: true, isTrueDot: true, shieldShredMult: 0.45f, emitDamageEvent: false);
+                    AddRage(5f);
+                    LastSpecProcCount++;
+                    Emit(new BattleEvent { Type = BattleEventType.SpecProc, TargetId = atkUnit.Id, IntParam = 2, FloatParam = refDealt });
+                }
+            }
+
             if (HeroHp <= 0)
             {
                 Phase = BattlePhase.Defeated;
@@ -1136,55 +1917,115 @@ namespace ShadowForge.Sim
         void OnEnemyKilled(EnemyUnit e)
         {
             TotalKills++;
-            Gold += e.IsBoss ? 120 * StageIndex : (e.IsElite ? 28 * StageIndex : 8 * StageIndex);
-            GainExp(e.IsBoss ? 90 : (e.IsElite ? 26 : 12));
+            // 赤焰力士阵亡熔火自爆溅射（紧贴主角时触发轻微炙伤 + 爆发特效）
+            if (e.Type == EnemyArchetype.FlameBrute && !e.IsDummy && e.X - HeroX <= 2.35f && HeroHp > 1)
+            {
+                float defDr = SimBalance.CalcDefenseReduction(Stats.Defense, StageIndex);
+                int blast = Math.Max(4, (int)Math.Round(e.Attack * 0.62f * (1f - defDr)));
+                Emit(new BattleEvent { Type = BattleEventType.EnemySupportCast, TargetId = e.Id, IntParam = (int)e.Type, IntParam2 = 2, FloatParam = blast });
+                ApplyDamageToHero(blast, e.Id, false);
+            }
+
+            // 对标《无尽宝藏》《英雄没有闪》铜钱收敛产出曲线：前期克制（第1关小怪4/首领55），中后期温和增长防后期百万铜钱通胀
+            float goldStageFactor = 1f + (StageIndex - 1) * 0.42f;
+            int goldDrop = e.IsSummon ? 0
+                : e.IsBoss
+                    ? Math.Max(55, (int)Math.Round(55f * goldStageFactor))
+                    : (e.IsElite
+                        ? Math.Max(14, (int)Math.Round(14f * goldStageFactor))
+                        : Math.Max(4, (int)Math.Round(4f * goldStageFactor)));
+            if (goldDrop > 0) Gold += goldDrop;
+            if (!e.IsSummon) GainExp(e.IsBoss ? 85 : (e.IsElite ? 24 : 10));
 
             Emit(new BattleEvent
             {
                 Type = BattleEventType.EnemyDied,
                 TargetId = e.Id,
-                BoolParam = e.IsBoss
+                IntParam = goldDrop,
+                IntParam2 = (int)e.Type,
+                BoolParam = e.IsBoss,
+                BoolParam2 = e.IsElite && !e.IsSummon
             });
 
-            if (Mode != BattleMode.MainCampaign)
+            if (Mode != BattleMode.MainCampaign || e.IsSummon)
                 return;
 
-            // 舒缓从容的掉落节奏：普通小怪降率并加 4.2s 冷却防刷屏；精英 75%（2.6s 冷却）；Boss 吐 2 件核心极品
+            // 三阶段递减爆装节奏（对齐《无尽宝藏》《英雄没有闪》《寻道大千》）：
+            // - 前期（St.1~3 且未满 8 槽）较快爽感填槽；中期（St.4~10）明显放慢；后期（St.11+）长线更慢重策略；
+            // - 掉落冷却严格按真实时间走表，不受 2× 倍速压缩；普通小怪主产魂晶/经验/铜钱，关底妖王 100% 必掉核心高品装！
+            SimBalance.GetLootPacingParams(
+                StageIndex, EquippedSlotCount,
+                out float mobDropCd, out float mobDropChance,
+                out float eliteDropCd, out float eliteDropChance,
+                out _, out _);
+
             int drops = 0;
+            bool forceFirstStarterArmor = false;
             if (e.IsBoss)
             {
-                drops = 2;
-                _dropCooldown = 3.5f;
+                drops = 1;
+                _dropCooldown = Math.Max(10.0f, mobDropCd * 0.55f);
+            }
+            else if (_firstDropGuaranteed && TotalKills >= 2)
+            {
+                drops = 1;
+                forceFirstStarterArmor = true;
+                _firstDropGuaranteed = false;
+                _dropCooldown = Math.Min(mobDropCd, 7.5f);
             }
             else if (e.IsElite)
             {
-                if (_dropCooldown <= 1.6f && _rng.NextDouble() < 0.78)
+                if (_dropCooldown <= 2.0f && _rng.NextDouble() < eliteDropChance)
                 {
                     drops = 1;
-                    _dropCooldown = 3.2f;
+                    _dropCooldown = eliteDropCd;
                 }
             }
-            else if (_firstDropGuaranteed)
+            else if (_dropCooldown <= 0f && _rng.NextDouble() < Math.Min(0.45, mobDropChance * Math.Clamp(LiveOpsDropRateMult, 0.5f, 2.5f)))
             {
                 drops = 1;
-                _firstDropGuaranteed = false;
-                _dropCooldown = 4.2f;
-            }
-            else if (_dropCooldown <= 0f && _rng.NextDouble() < 0.24)
-            {
-                drops = 1;
-                _dropCooldown = 4.2f;
+                _dropCooldown = mobDropCd;
             }
             for (int d = 0; d < drops; d++)
             {
-                var item = RollEquipDrop(e.IsBoss ? 2 : (e.IsElite ? 1 : 0));
+                EquipItem item;
+                if (forceFirstStarterArmor)
+                {
+                    item = CreatePresetItem(EquipSlot.Chest, Rarity.Uncommon, Math.Max(2, HeroLevel + 1), 1);
+                }
+                else
+                {
+                    // 对标《无尽宝藏》《英雄没有闪》核心战斗爆装法则：
+                    // 装备 100% 由打怪现场爆出；若储有魂晶，自动消耗魂晶催化 1~3 重择优爆装（余装静默化红晶喂世界之树）！
+                    int wantRolls = Math.Clamp(SoulDropMultiplier, 1, 3);
+                    int soulUsed = ConsumeSoulForBattleDropHook != null ? ConsumeSoulForBattleDropHook(wantRolls) : 0;
+                    int rolls = Math.Max(1, soulUsed);
+                    int boost = e.IsBoss ? 1 : 0;
+                    EquipItem best = null;
+                    for (int r = 0; r < rolls; r++)
+                    {
+                        var rolled = RollEquipDrop(boost);
+                        if (best == null) best = rolled;
+                        else if (rolled.Power > best.Power)
+                        {
+                            SalvageItem(best, true);
+                            best = rolled;
+                        }
+                        else
+                        {
+                            SalvageItem(rolled, true);
+                        }
+                    }
+                    item = best;
+                }
                 float dropX = e.X + (d - (drops - 1) * 0.5f) * 0.55f;
                 GroundLoots.Add(new GroundLoot
                 {
                     Id = _nextId++,
                     Item = item,
                     X = dropX,
-                    Age = 0f
+                    Age = 0f,
+                    FromBoss = e.IsBoss
                 });
                 TotalDrops++;
                 Emit(new BattleEvent
@@ -1196,57 +2037,90 @@ namespace ShadowForge.Sim
             }
         }
 
-        void TickGroundLoots(float dt)
+        void TickGroundLoots(float dt, float realDt)
         {
-            if (_dropCooldown > 0f) _dropCooldown = Math.Max(0f, _dropCooldown - dt);
-            if (_modalGapTimer > 0f) _modalGapTimer = Math.Max(0f, _modalGapTimer - dt);
+            if (_dropCooldown > 0f) _dropCooldown = Math.Max(0f, _dropCooldown - realDt);
+            if (_modalGapTimer > 0f) _modalGapTimer = Math.Max(0f, _modalGapTimer - realDt);
 
             for (int i = GroundLoots.Count - 1; i >= 0; i--)
             {
                 var g = GroundLoots[i];
                 g.Age += dt;
-                if (g.Age >= 1.05f)
+                if (g.Age >= 1.15f)
                 {
                     GroundLoots.RemoveAt(i);
-                    ProcessCollectedLoot(g.Item);
+                    ProcessCollectedLoot(g.Item, bypassAutoSalvage: false, fromSoulCrystal: false, fromBoss: g.FromBoss);
                 }
             }
 
             if (ActiveModalLoot == null && _modalGapTimer <= 0f && PendingLoot.Count > 0)
             {
                 ActiveModalLoot = PendingLoot.Dequeue();
+                ActiveModalLootFromSoulCrystal = false;
+                ActiveModalLootFromBoss = false;
+                TotalModalPopups++;
                 Emit(new BattleEvent { Type = BattleEventType.LootPending, Item = ActiveModalLoot });
             }
         }
 
-        void ProcessCollectedLoot(EquipItem item)
+        void ProcessCollectedLoot(EquipItem item, bool bypassAutoSalvage = false, bool fromSoulCrystal = false, bool fromBoss = false)
         {
             var cur = Equipped[(int)item.Slot];
-            bool isBetter = cur == null || item.Power > cur.Power;
+            bool isEmptySlot = cur == null;
+            bool isBetter = isEmptySlot || item.Power > cur.Power;
+            bool isRarityJump = !isEmptySlot && item.Rarity > cur.Rarity;
+            bool isHighRarity = (int)item.Rarity >= MinKeepRarity;
 
             if (isBetter && AutoEquipBetter)
             {
                 EquipDirect(item);
                 return;
             }
-            if (!isBetter && AutoSalvageWorse && (int)item.Rarity < MinKeepRarity)
+            if (!bypassAutoSalvage && !isBetter && AutoSalvageWorse && !isHighRarity)
             {
-                SalvageItem(item);
+                SalvageItem(item, true);
                 return;
             }
 
-            if (ActiveModalLoot == null && _modalGapTimer <= 0f)
+            // 中后期被动小怪微涨过滤：非空槽、非妖王、非主动魂晶炼装、非升品/史诗以上的微弱白绿蓝装，不频繁弹窗打断战斗心流！
+            if (!bypassAutoSalvage && !fromSoulCrystal && !fromBoss && !isEmptySlot && !isRarityJump && !isHighRarity && AutoSalvageWorse)
+            {
+                SimBalance.GetLootPacingParams(StageIndex, EquippedSlotCount, out _, out _, out _, out _, out _, out float minGain);
+                float gainRatio = cur.Power > 0 ? (float)(item.Power - cur.Power) / cur.Power : 1f;
+                if (gainRatio < minGain)
+                {
+                    SalvageItem(item, true);
+                    return;
+                }
+            }
+
+            bool immediate = fromSoulCrystal || fromBoss || bypassAutoSalvage;
+            if (ActiveModalLoot == null && (_modalGapTimer <= 0f || immediate))
             {
                 ActiveModalLoot = item;
+                ActiveModalLootFromSoulCrystal = fromSoulCrystal;
+                ActiveModalLootFromBoss = fromBoss;
+                TotalModalPopups++;
                 Emit(new BattleEvent { Type = BattleEventType.LootPending, Item = item });
             }
-            else if (PendingLoot.Count < 3)
+            else if (PendingLoot.Count < 1)
             {
                 PendingLoot.Enqueue(item);
             }
             else
             {
-                SalvageItem(item);
+                // 队列已满：只保留更高战力的 1 件待对比，其余静默化尘防连环弹窗折磨！
+                var queued = PendingLoot.Peek();
+                if (item.Power > queued.Power)
+                {
+                    PendingLoot.Dequeue();
+                    SalvageItem(queued, true);
+                    PendingLoot.Enqueue(item);
+                }
+                else
+                {
+                    SalvageItem(item, true);
+                }
             }
         }
 
@@ -1255,7 +2129,10 @@ namespace ShadowForge.Sim
             if (ActiveModalLoot == null) return;
             var item = ActiveModalLoot;
             ActiveModalLoot = null;
-            _modalGapTimer = 0.45f;
+            ActiveModalLootFromSoulCrystal = false;
+            ActiveModalLootFromBoss = false;
+            SimBalance.GetLootPacingParams(StageIndex, EquippedSlotCount, out _, out _, out _, out _, out float gapSec, out _);
+            _modalGapTimer = gapSec;
             EquipDirect(item);
         }
 
@@ -1264,8 +2141,11 @@ namespace ShadowForge.Sim
             if (ActiveModalLoot == null) return;
             var item = ActiveModalLoot;
             ActiveModalLoot = null;
-            _modalGapTimer = 0.45f;
-            SalvageItem(item);
+            ActiveModalLootFromSoulCrystal = false;
+            ActiveModalLootFromBoss = false;
+            SimBalance.GetLootPacingParams(StageIndex, EquippedSlotCount, out _, out _, out _, out _, out float gapSec, out _);
+            _modalGapTimer = gapSec;
+            SalvageItem(item, false);
         }
 
         void TryPopNextModal()
@@ -1273,6 +2153,7 @@ namespace ShadowForge.Sim
             if (PendingLoot.Count > 0)
             {
                 ActiveModalLoot = PendingLoot.Dequeue();
+                TotalModalPopups++;
                 Emit(new BattleEvent { Type = BattleEventType.LootPending, Item = ActiveModalLoot });
             }
         }
@@ -1285,7 +2166,7 @@ namespace ShadowForge.Sim
             Equipped[idx] = item;
             EquipVisualRevision++;
             if (old != null)
-                SalvageItem(old);
+                SalvageItem(old, true);
             RecalcStats(false);
             Emit(new BattleEvent
             {
@@ -1295,16 +2176,17 @@ namespace ShadowForge.Sim
             });
         }
 
-        public void SalvageItem(EquipItem item)
+        public void SalvageItem(EquipItem item, bool isAutoSalvage = false)
         {
-            int dust = SimBalance.SalvageDustByRarity[(int)item.Rarity] + item.Level * 3;
+            // 单一货币职责清晰分工：分解装备纯粹产出【红晶】（供世界之树升阶），不再双倍滥发铜钱导致一键强化通胀！
+            int dust = SimBalance.SalvageDustByRarity[(int)item.Rarity] + Math.Min(45, item.Level / 2);
             ArcaneDust += dust;
-            Gold += 5 + item.Level * 2;
             Emit(new BattleEvent
             {
                 Type = BattleEventType.EquipSalvaged,
                 Item = item,
-                IntParam = dust
+                IntParam = dust,
+                BoolParam = isAutoSalvage
             });
         }
 
@@ -1325,11 +2207,11 @@ namespace ShadowForge.Sim
             return item;
         }
 
-        public void DeliverCraftedLoot(EquipItem item)
+        public void DeliverCraftedLoot(EquipItem item, bool bypassAutoSalvage = false, bool fromSoulCrystal = true)
         {
             if (item == null) return;
             TotalDrops++;
-            ProcessCollectedLoot(item);
+            ProcessCollectedLoot(item, bypassAutoSalvage, fromSoulCrystal: fromSoulCrystal, fromBoss: false);
         }
 
         public void AddCurrencies(int goldDelta, int dustDelta)
@@ -1396,13 +2278,92 @@ namespace ShadowForge.Sim
 
             _firstDropGuaranteed = TotalDrops == 0;
             EquipVisualRevision++;
+            // 清零全部瞬态战斗状态与缓存队列，杜绝 GM 清档或云档重载后残留旧弹道/冷却/护盾/待弹装备！
+            Mode = BattleMode.MainCampaign;
+            IsPaused = false;
+            _savedCampaignStage = StageIndex;
+            _savedCampaignWave = WaveInStage;
+            _pendingStrikes.Clear();
+            _pendingEnemyStrikes.Clear();
+            _outOfTickEvents.Clear();
+            Events.Clear();
+            _whirlwindTicksLeft = 0;
+            _whirlwindTickTimer = 0f;
+            _swordRainWavesLeft = 0;
+            _swordRainTimer = 0f;
+            _attackCooldown = 0f;
+            _comboIndex = 0;
+            _skillLockTimer = 0f;
+            _autoSkillGcd = 0f;
+            _dropCooldown = 0f;
+            _modalGapTimer = 0f;
+            TotalModalPopups = 0;
+            HeroShield = 0;
+            HeroShieldTimer = 0f;
+            HeroRage = 0f;
+            FrenzyTimer = 0f;
+            BlazingMarkStacks = 0;
+            BulwarkShieldCooldown = 0f;
+            BulwarkReflectCooldown = 0f;
+            _thornsReflectCd = 0f;
+            for (int i = 0; i < Skills.Count; i++) Skills[i].CooldownLeft = 0f;
             RecalcStats(true);
             Enemies.Clear();
             GroundLoots.Clear();
             PendingLoot.Clear();
             ActiveModalLoot = null;
+            ActiveModalLootFromSoulCrystal = false;
+            ActiveModalLootFromBoss = false;
             Phase = BattlePhase.Running;
             StartNextWave();
+        }
+
+        /// <summary>
+        /// 运行期后台云档温和同步：仅合入更优的局外货币/树等级/装备/统计，
+        /// 严禁清空当前战场敌人、严禁打断首领激战、严禁抹掉玩家尚未点击的装备对比弹窗！
+        /// </summary>
+        public void SoftSyncMetaFromSave(SaveData data)
+        {
+            if (data == null) return;
+            data.EnsureArrayIntegrity();
+            if (data.StageIndex > StageIndex && Mode == BattleMode.MainCampaign
+                && Phase != BattlePhase.BossFight && Phase != BattlePhase.BossIntro)
+            {
+                StageIndex = data.StageIndex;
+                WaveInStage = Math.Clamp(data.WaveInStage, 0, WavesPerStage);
+            }
+            if (data.HeroLevel > HeroLevel)
+            {
+                HeroLevel = data.HeroLevel;
+                HeroExp = Math.Max(0, data.HeroExp);
+            }
+            else if (data.HeroLevel == HeroLevel)
+            {
+                HeroExp = Math.Max(HeroExp, data.HeroExp);
+            }
+            ForgeLevel = Math.Max(ForgeLevel, Math.Clamp(data.ForgeLevel, 1, 20));
+            ForgeEpicPity = Math.Max(ForgeEpicPity, data.ForgeEpicPity);
+            ForgeLegPity = Math.Max(ForgeLegPity, data.ForgeLegPity);
+            TotalKills = Math.Max(TotalKills, data.TotalKills);
+            TotalDrops = Math.Max(TotalDrops, data.TotalDrops);
+            Gold = Math.Max(Gold, data.Currencies[(int)CurrencyType.Gold]);
+            ArcaneDust = Math.Max(ArcaneDust, data.Currencies[(int)CurrencyType.ArcaneDust]);
+
+            bool gearChanged = false;
+            for (int i = 0; i < 12; i++)
+            {
+                var eq = data.Equipped[i];
+                if (eq != null && eq.Id == 0 && string.IsNullOrEmpty(eq.Name)) eq = null;
+                if (eq == null) continue;
+                var cur = Equipped[i];
+                if (cur == null || eq.Power > cur.Power)
+                {
+                    Equipped[i] = eq;
+                    gearChanged = true;
+                }
+            }
+            if (gearChanged) EquipVisualRevision++;
+            RecalcStats(false);
         }
 
         public void SyncToSave(SaveData data)
@@ -1423,6 +2384,16 @@ namespace ShadowForge.Sim
             for (int i = 0; i < 12; i++)
                 data.Equipped[i] = Equipped[i];
         }
+
+#if STUDIO_TEST_HARNESS
+        public void AuditForceActiveModalLoot(EquipItem item)
+        {
+            PendingLoot.Clear();
+            ActiveModalLoot = item;
+            _modalGapTimer = 0f;
+            Emit(new BattleEvent { Type = BattleEventType.LootPending, Item = item });
+        }
+#endif
 
         public void DebugEquipFullSet(int tier)
         {
@@ -1476,15 +2447,38 @@ namespace ShadowForge.Sim
 
         public EquipItem RollEquipDrop(int rarityBoost = 0)
         {
-            // 优先倾向于 7 个可视部位（80% 概率），确保玩家高频体验实时换装
+            // 开局钩子期（第 1~2 关未凑齐首套 6 件可视主装前）：优先补齐空着的可视部位，让玩家 1 分钟内痛快穿满第一套！
             EquipSlot slot;
-            if (_rng.NextDouble() < 0.80)
+            bool pickedEmptyHook = false;
+            if (StageIndex <= 2 && EquippedSlotCount < 6 && _rng.NextDouble() < 0.78)
+            {
+                int emptyCount = 0;
+                int chosenEmpty = -1;
+                for (int s = 0; s < 6; s++)
+                {
+                    if (Equipped[s] == null)
+                    {
+                        emptyCount++;
+                        if (_rng.Next(emptyCount) == 0) chosenEmpty = s;
+                    }
+                }
+                if (chosenEmpty >= 0)
+                {
+                    slot = (EquipSlot)chosenEmpty;
+                    pickedEmptyHook = true;
+                }
+                else
+                {
+                    slot = (EquipSlot)_rng.Next(0, 7);
+                }
+            }
+            else if (_rng.NextDouble() < 0.80)
                 slot = (EquipSlot)_rng.Next(0, 7);
             else
                 slot = (EquipSlot)_rng.Next(7, 12);
 
             Rarity rarity = RollRarity(ForgeLevel, rarityBoost);
-            if (slot == EquipSlot.Wing && rarity < Rarity.Legendary)
+            if (!pickedEmptyHook && slot == EquipSlot.Wing && rarity < Rarity.Legendary)
                 slot = (EquipSlot)_rng.Next(0, 6);
 
             int tier = SimBalance.RarityToVisualTier(rarity);
@@ -1494,7 +2488,7 @@ namespace ShadowForge.Sim
                 tier = 1;
             }
 
-            int level = Math.Max(1, HeroLevel + (StageIndex - 1) * 2 + _rng.Next(0, 3));
+            int level = Math.Max(1, HeroLevel + (StageIndex - 1) + _rng.Next(0, 2));
             return CreatePresetItem(slot, rarity, level, tier);
         }
 
@@ -1602,7 +2596,7 @@ namespace ShadowForge.Sim
         public EquipItem CreatePresetItem(EquipSlot slot, Rarity rarity, int level, int visualTier)
         {
             float rm = SimBalance.RarityStatMult[(int)rarity];
-            float lm = 1f + (level - 1) * 0.16f;
+            float lm = 1f + (level - 1) * 0.15f;
             float m = rm * lm;
 
             var it = new EquipItem

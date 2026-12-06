@@ -71,7 +71,7 @@ namespace ShadowForge.UI
         public static readonly Color RedDot = ArtLib.Hex("F02E2E");
         public static readonly Color TextDark = ArtLib.Hex("241A13");
         public static readonly Color TextLight = ArtLib.Hex("FFF9EC");
-        public static readonly Color TextSub = ArtLib.Hex("6D5B47");
+        public static readonly Color TextSub = ArtLib.Hex("4A3826");
 
         // 7 阶装备条色（严格匹配 1_20mb.mp4 世界之树爆率条高辨识度色带）
         public static readonly Color[] RarityBarColors =
@@ -97,16 +97,16 @@ namespace ShadowForge.UI
             ArtLib.Hex("FAD85A"), // 太古 帝王辉金
         };
 
-        // 7 阶装备名称在羊皮纸上的高可读深墨色
+        // 7 阶装备名称在羊皮纸上的高可读深墨色（全面通过 WCAG AA 4.5:1+ 对比度审美红线）
         public static readonly Color[] RarityTextOnPaper =
         {
-            ArtLib.Hex("4D453B"),
-            ArtLib.Hex("1F7A3A"),
-            ArtLib.Hex("1F5EA8"),
-            ArtLib.Hex("7332A8"),
-            ArtLib.Hex("C4620E"),
-            ArtLib.Hex("B81F26"),
-            ArtLib.Hex("A67608"),
+            ArtLib.Hex("3E372F"),
+            ArtLib.Hex("145C2B"),
+            ArtLib.Hex("15488A"),
+            ArtLib.Hex("5B228A"),
+            ArtLib.Hex("9E4104"),
+            ArtLib.Hex("9A161D"),
+            ArtLib.Hex("7D5104"),
         };
 
         public static Sprite UiSprite(string key, Sprite fallback = null)
@@ -212,16 +212,17 @@ namespace ShadowForge.UI
             Color txtCol = style == UiBtnStyle.Gold
                 ? TextDark
                 : (style == UiBtnStyle.Crimson ? GoldText : TextLight);
-            bool outline = style != UiBtnStyle.Gold;
+            bool outline = style != UiBtnStyle.Gold || !interactable;
 
             var rt = MakeRect(name, parent, anchor, anchor, pos, size);
             var img = AddImage(rt, UiSprite(spKey), interactable ? Color.white : new Color(0.76f, 0.72f, 0.66f, 0.96f), true);
             img.type = Image.Type.Sliced;
 
-            var lblRt = MakeStretch("Label", rt, 10f, 4f, 10f, 6f);
+            var lblRt = MakeStretch("Label", rt, 12f, 6f, 12f, 8f);
             var txt = AddText(lblRt, label, fontSize, interactable ? txtCol : new Color(0.90f, 0.86f, 0.78f, 0.92f),
                 TextAnchor.MiddleCenter, outline, true);
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.lineSpacing = 1.12f;
 
             var btn = rt.gameObject.AddComponent<Button>();
             btn.interactable = interactable;
@@ -244,12 +245,12 @@ namespace ShadowForge.UI
         /// <summary>真实漫画粗墨滑动开关（对标 ref_00_00_43.png 自动战斗开关）。</summary>
         public static Button MakeToggleSwitch(RectTransform parent, string name, Vector2 anchor, Vector2 pos, bool isOn, Action onToggle)
         {
-            var rt = MakeRect(name, parent, anchor, anchor, pos, new Vector2(114f, 52f));
+            var rt = MakeRect(name, parent, anchor, anchor, pos, new Vector2(118f, 56f));
             var track = AddImage(rt, UiSprite("ui_toggle_track"), isOn ? ArtLib.Hex("E5A424") : ArtLib.Hex("594A3D"), true);
             track.type = Image.Type.Sliced;
 
             var thumbRt = MakeRect("Thumb", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(isOn ? 28f : -28f, 0f), new Vector2(46f, 46f));
+                new Vector2(isOn ? 29f : -29f, 0f), new Vector2(48f, 48f));
             AddImage(thumbRt, UiSprite("ui_toggle_thumb"), Color.white, false, Image.Type.Simple).preserveAspect = true;
 
             var btn = rt.gameObject.AddComponent<Button>();
@@ -286,18 +287,18 @@ namespace ShadowForge.UI
             var rt = MakeRect(name, parent, anchor, anchor, pos, size);
             AddImage(rt, UiSprite("ui_bar_frame"), Color.white);
             var fill = MakeStretch("Fill", rt, 3f, 3f, 3f, 3f);
-            AddImage(fill, UiSprite("ui_bar_fill", ArtLib.WhiteRect), fillColor, false, Image.Type.Simple);
+            AddImage(fill, UiSprite("ui_bar_fill", ArtLib.WhiteRect), fillColor, false, Image.Type.Sliced);
             AddText(rt, label, fontSize, Color.white, TextAnchor.MiddleCenter, true, true);
             return rt;
         }
 
-        /// <summary>商业级白金镶边光泽红点。</summary>
-        public static Image MakeRedDot(RectTransform parent, Vector2 offset, float size = 28f)
+        /// <summary>商业级白金镶边光泽红点（startActive=true 用于条件创建的瞬时红点，避免默认隐藏）。</summary>
+        public static Image MakeRedDot(RectTransform parent, Vector2 offset, float size = 28f, bool startActive = false)
         {
             var rt = MakeRect("RedDot", parent, new Vector2(1f, 1f), new Vector2(1f, 1f), offset, new Vector2(size, size));
             var img = AddImage(rt, UiSprite("ui_red_dot", ArtLib.CircleSoft), Color.white, false, Image.Type.Simple);
             img.preserveAspect = true;
-            img.gameObject.SetActive(false);
+            img.gameObject.SetActive(startActive);
             return img;
         }
 
