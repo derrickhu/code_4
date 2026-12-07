@@ -1113,5 +1113,39 @@ namespace ShadowForge.Tests
             string appCs = File.ReadAllText(Path.Combine(root, "Assets/Scripts/Game/GameApp.cs"));
             StringAssert.Contains("SoftMergeFromCloud", appCs, "GameApp.OnCloudSaveImported 运行期必须走 SoftMergeFromCloud 防止清怪/清首领/清装备弹窗");
         }
+
+        [Test]
+        public void C10_AllMainQuestsAndGuideTips_FitSingleLineWithoutOverflow()
+        {
+            // 1. 校验前 100 步全部主线及无尽递进任务标题在 270px 宽 @ 26px 粗体下严格单行不折行、不超框（视觉权重 <= 9.6 汉字宽）
+            var tooLong = new List<string>();
+            for (int i = 0; i < 100; i++)
+            {
+                var q = MetaConfig.GetQuestDef(i);
+                Assert.IsNotNull(q, $"第 {i} 步主线任务不能为空");
+                float units = 0f;
+                foreach (char ch in q.Title)
+                {
+                    if (ch >= 0x4E00 && ch <= 0x9FFF) units += 1.0f;
+                    else if (ch == ' ') units += 0.30f;
+                    else if (char.IsDigit(ch) || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) units += 0.56f;
+                    else units += 0.55f;
+                }
+                if (units > 9.6f)
+                    tooLong.Add($"Q{q.Id}: \"{q.Title}\" (units={units:0.00} > 9.6)");
+            }
+            Assert.IsEmpty(tooLong,
+                "主线任务标题过长，在底栏任务卡 270px@26px 下将折行顶出框体：\n  - " + string.Join("\n  - ", tooLong));
+
+            // 2. 校验底栏任务卡 QTitle/QProg 与引导横牌 TipPill 均开启 Truncate 严防破框、内缩安全边距及按宽度动态扩框
+            string root = ResolveRepoRoot();
+            string layoutCs = File.ReadAllText(Path.Combine(root, "Assets/Scripts/Game/BattleHudView.Layout.cs"));
+            string tickCs = File.ReadAllText(Path.Combine(root, "Assets/Scripts/Game/BattleHudView.Tick.cs"));
+            StringAssert.Contains("_txtQuestTitle.verticalOverflow = VerticalWrapMode.Truncate", layoutCs, "QTitle 必须开启 Truncate 杜绝越界");
+            StringAssert.Contains("_txtQuestProg.verticalOverflow = VerticalWrapMode.Truncate", layoutCs, "QProg 必须开启 Truncate 杜绝越界");
+            StringAssert.Contains("_ftueGuideTxt.verticalOverflow = VerticalWrapMode.Truncate", layoutCs, "TipPill 引导横牌必须开启 Truncate 防长指引超框");
+            StringAssert.Contains("MakeStretch(\"Txt\", _ftuePillRt", layoutCs, "TipPill 文字必须内缩安全边距，不得贴边破框");
+            StringAssert.Contains("GetPreferredWidth", tickCs, "TipPill 必须按引导文案实测宽度动态扩框");
+        }
     }
 }

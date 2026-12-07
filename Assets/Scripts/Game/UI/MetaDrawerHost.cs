@@ -817,7 +817,7 @@ namespace ShadowForge.UI
                         if (btn != null && btn.interactable && btn.gameObject.activeInHierarchy)
                         {
                             target = btnTr;
-                            tip = "点击【强化】提升推荐装备槽，换装100%无损继承！";
+                            tip = "点击【强化】提升推荐槽，换装100%继承！";
                             return true;
                         }
                     }
@@ -829,7 +829,7 @@ namespace ShadowForge.UI
                         if (btn != null && btn.interactable && btn.gameObject.activeInHierarchy)
                         {
                             target = btnTr;
-                            tip = "点击【强化】提升装备槽，换装100%无损继承！";
+                            tip = "点击【强化】提升装备槽，换装100%继承！";
                             return true;
                         }
                     }

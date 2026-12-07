@@ -132,7 +132,7 @@ namespace ShadowForge
         SpriteRenderer _srThighFar, _srShortLegFar, _srShinFar, _srThighNear, _srShortLegNear, _srShinNear;
         SpriteRenderer _srUArmFar, _srFArmFar, _srUArmNear, _srFArmNear;
 
-        SpriteRenderer _srWeapon, _srHelmet, _srChest;
+        SpriteRenderer _srWeapon, _srHelmet, _srHelmetBack, _srChest;
         SpriteRenderer _srShoulderMantle, _srShoulderNear, _srShoulderFar;
         SpriteRenderer _srGloveFar, _srGloveNear;
         SpriteRenderer _srBootFar, _srBootNear;
@@ -309,11 +309,12 @@ namespace ShadowForge
             _shldMantleNode = MakeNode("ShoulderMantle", _torso, new Vector3(0.012f, 0.312f, 0f));
             _srShoulderMantle = MakeSprite("ShoulderMantle_Sp", _shldMantleNode, Vector3.zero, null, 9, true, 0.52f);
 
-            // ---- 黄金 2.75 头身英气少侠头（order=18/20 永远压在胸甲/云肩与挥剑剑格之上，整张脸与头盔清晰完整永不遮挡！） ----
+            // ---- 黄金 2.75 头身英气少侠头（三层包头三明治：HelmetBack=18 < HeadBase=19 < Helmet=20，斗笠/战盔立体真包头不浮空！） ----
             _headAnchor = MakeNode("HeadAnchor", _torso, new Vector3(-0.002f, 0.442f, 0f));
             _spHeadNormal = ArtLib.Load("Hero/hero_head");
             _spHeadHelmBase = ArtLib.Load("Hero/hero_head_helm_base") ?? _spHeadNormal;
-            _srHead = MakeSprite("HeadBase", _headAnchor, Vector3.zero, _spHeadNormal, 18, true, 0.68f);
+            _srHelmetBack = MakeSprite("HelmetBack", _headAnchor, new Vector3(-0.01f, 0.175f, 0f), null, 18, true, 0.66f);
+            _srHead = MakeSprite("HeadBase", _headAnchor, Vector3.zero, _spHeadNormal, 19, true, 0.68f);
             _srHelmet = MakeSprite("Helmet", _headAnchor, new Vector3(-0.01f, 0.175f, 0f), null, 20, true, 0.66f);
 
             // ---- 2-Bone IK 近镜头侧自由摆臂 + 近侧活动大护肩（直接绑在 _uArmNear 上 100% 随臂摆动！） ----
@@ -346,7 +347,7 @@ namespace ShadowForge
 
             // 登记 7 大可视部位
             RegisterSlot(EquipSlot.Weapon, _srWeapon);
-            RegisterSlot(EquipSlot.Helmet, _srHelmet);
+            RegisterSlot(EquipSlot.Helmet, _srHelmet, _srHelmetBack);
             RegisterSlot(EquipSlot.Chest, _srChest);
             RegisterSlot(EquipSlot.Shoulder, _srShoulderMantle, _srShoulderNear, _srShoulderFar);
             RegisterSlot(EquipSlot.Gloves, _srGloveFar, _srGloveNear);
@@ -549,13 +550,19 @@ namespace ShadowForge
                 case EquipSlot.Helmet:
                     _srHelmet.sprite = sp;
                     _srHelmet.enabled = sp != null;
+                    Sprite spHelmBack = (sp != null && item != null) ? ArtLib.Load(item.ArtKey + "_back") : null;
+                    if (_srHelmetBack != null)
+                    {
+                        _srHelmetBack.sprite = spHelmBack;
+                        _srHelmetBack.enabled = spHelmBack != null;
+                    }
                     // T3 玄竹黑斗笠与 T4/T5 全包战盔一律自动切换无马尾收发头模（_spHeadHelmBase），杜绝头发/马尾穿出帽檐！
                     bool tuckHairUnderHelm = sp != null && item != null && item.VisualTier >= 3;
                     if (_srHead != null)
                         _srHead.sprite = tuckHairUnderHelm ? (_spHeadHelmBase ?? _spHeadNormal) : _spHeadNormal;
                     if (sp != null && item != null)
                     {
-                        // 经 4× 像素逐一精校的 T1~T5 头饰眉际压实参数（已清理贴图残丝杂点，T3/T4/T5 全切收发头模 0 露发穿模！）：
+                        // 经 4× 像素逐一精校的 T1~T5 头饰眉际压实参数（T3 玄竹黑斗笠采用前/后双层三明治结构深扣眉际，彻底消除悬空感！）：
                         int ht = item.VisualTier;
                         if (ht == 1) // 红抹额：紧贴前额发际线，结扣落于马尾根部，双飘带后扬
                         {
@@ -569,11 +576,11 @@ namespace ShadowForge
                             _srHelmet.transform.localScale = new Vector3(0.71f, 0.71f, 1f);
                             _srHelmet.transform.localRotation = Quaternion.Euler(0f, 0f, -3f);
                         }
-                        else if (ht == 3) // 玄竹黑斗笠：低扣眉际侠客范儿，搭配收发头模 100% 遮住颅顶发际与后脑马尾！
+                        else if (ht == 3) // 玄竹黑斗笠：前檐压实至眉骨上沿 + 后内檐(_back, order=18)包覆耳后颅底，真正“戴死贴头”！
                         {
-                            _srHelmet.transform.localPosition = new Vector3(-0.004f, 0.172f, 0f);
-                            _srHelmet.transform.localScale = new Vector3(1.22f, 1.22f, 1f);
-                            _srHelmet.transform.localRotation = Quaternion.Euler(0f, 0f, -3.5f);
+                            _srHelmet.transform.localPosition = new Vector3(-0.025f, 0.078f, 0f);
+                            _srHelmet.transform.localScale = new Vector3(1.05f, 1.05f, 1f);
+                            _srHelmet.transform.localRotation = Quaternion.Euler(0f, 0f, -2.4f);
                         }
                         else if (ht == 4) // 赤焰炎龙盔：全包战盔配无马尾头模，金纹护颊紧贴脸廓不浮空
                         {
@@ -586,6 +593,12 @@ namespace ShadowForge
                             _srHelmet.transform.localPosition = new Vector3(-0.004f, 0.162f, 0f);
                             _srHelmet.transform.localScale = new Vector3(0.83f, 0.83f, 1f);
                             _srHelmet.transform.localRotation = Quaternion.identity;
+                        }
+                        if (_srHelmetBack != null)
+                        {
+                            _srHelmetBack.transform.localPosition = _srHelmet.transform.localPosition;
+                            _srHelmetBack.transform.localScale = _srHelmet.transform.localScale;
+                            _srHelmetBack.transform.localRotation = _srHelmet.transform.localRotation;
                         }
                     }
                     break;

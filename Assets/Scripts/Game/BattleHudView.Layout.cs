@@ -550,35 +550,37 @@ namespace ShadowForge
             _questStripRt = questStrip;
             UiTokens.AddImage(questStrip, UiTokens.UiSprite("ui_quest_strip_bg", ArtLib.WhiteRect), Color.white, false, Image.Type.Sliced);
 
-            // 左侧 Tier 1：加宽加高主线任务羊皮卷行动卡（x=70..420、高 106px，27px 醒目任务标题！）
-            var questRimRt = UiTokens.MakeRect("MainQuestFocusRim", questStrip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(67f, 1f), new Vector2(356f, 112f));
+            // 左侧 Tier 1：加宽加高主线任务羊皮卷行动卡（x=66..418、高 108px，270px 文本净宽 + 单行自适应防溢，绝不顶框！）
+            var questRimRt = UiTokens.MakeRect("MainQuestFocusRim", questStrip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(63f, 1f), new Vector2(357f, 114f));
             questRimRt.pivot = new Vector2(0f, 0.5f);
             _questFocusRim = UiTokens.AddImage(questRimRt, UiTokens.UiSprite("ui_bar_frame"), new Color(0.58f, 0.44f, 0.24f, 0.72f));
 
-            var questBtnRt = UiTokens.MakeRect("MainQuestBar", questStrip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(70f, 1f), new Vector2(350f, 106f));
+            var questBtnRt = UiTokens.MakeRect("MainQuestBar", questStrip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(66f, 1f), new Vector2(352f, 108f));
             questBtnRt.pivot = new Vector2(0f, 0.5f);
             _questBtnRt = questBtnRt;
             _questBarBg = UiTokens.AddImage(questBtnRt, UiTokens.UiSprite("ui_quest_ribbon"), Color.white, true);
 
             // 任务左侧奖励图标小格
-            var qIcBox = UiTokens.MakeRect("QRewardBox", questBtnRt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(72f, 74f));
+            var qIcBox = UiTokens.MakeRect("QRewardBox", questBtnRt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6f, 0f), new Vector2(66f, 70f));
             qIcBox.pivot = new Vector2(0f, 0.5f);
             UiTokens.AddImage(qIcBox, UiTokens.UiSprite("ui_slot_empty"), Color.white);
-            _questRewardIcon = UiTokens.AddIcon(qIcBox, "QIcon", UiTokens.UiSprite("ic_soul"), new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(40f, 40f));
+            _questRewardIcon = UiTokens.AddIcon(qIcBox, "QIcon", UiTokens.UiSprite("ic_soul"), new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(38f, 38f));
             _txtQuestRewardAmt = UiTokens.AddText(
-                UiTokens.MakeRect("QAmt", qIcBox, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-4f, 1f), new Vector2(66f, 30f)),
+                UiTokens.MakeRect("QAmt", qIcBox, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-3f, 1f), new Vector2(62f, 30f)),
                 "4", 26, Color.white, TextAnchor.LowerRight, true, true, true);
             _txtQuestRewardAmt.rectTransform.pivot = new Vector2(1f, 0f);
 
             _txtQuestTitle = UiTokens.AddText(
-                UiTokens.MakeRect("QTitle", questBtnRt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(84f, -10f), new Vector2(-90f, 42f)),
-                "主线任务加载中...", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeRect("QTitle", questBtnRt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(76f, -8f), new Vector2(-82f, 46f)),
+                "主线任务加载中...", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
             _txtQuestTitle.rectTransform.pivot = new Vector2(0f, 1f);
+            _txtQuestTitle.verticalOverflow = VerticalWrapMode.Truncate;
 
             _txtQuestProg = UiTokens.AddText(
-                UiTokens.MakeRect("QProg", questBtnRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(86f, 10f), new Vector2(-92f, 40f)),
+                UiTokens.MakeRect("QProg", questBtnRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(76f, 8f), new Vector2(-82f, 42f)),
                 "(0/5)", 26, ArtLib.Hex("8B1B15"), TextAnchor.MiddleLeft, false, true);
             _txtQuestProg.rectTransform.pivot = new Vector2(0f, 0f);
+            _txtQuestProg.verticalOverflow = VerticalWrapMode.Truncate;
             _questRedDot = UiTokens.MakeRedDot(questBtnRt, new Vector2(-4f, -4f), 26f);
 
             questBtnRt.gameObject.AddComponent<UiPressScale>();
@@ -622,8 +624,8 @@ namespace ShadowForge
                 }
             });
 
-            // 最左侧紧凑战报气泡章（56×56 达标热区，x=8..64 留 3px 安全缝距主线框）
-            var chatBtn = UiTokens.MakeRect("ChatBubbleBtn", questStrip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 1f), new Vector2(56f, 56f));
+            // 最左侧紧凑战报气泡章（56×56 达标热区，x=5..61 留安全缝距主线框）
+            var chatBtn = UiTokens.MakeRect("ChatBubbleBtn", questStrip, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(5f, 1f), new Vector2(56f, 56f));
             chatBtn.pivot = new Vector2(0f, 0.5f);
             UiTokens.AddImage(chatBtn, UiTokens.UiSprite("ui_chat_btn"), Color.white, true, Image.Type.Simple).preserveAspect = true;
             chatBtn.gameObject.AddComponent<UiPressScale>();
@@ -863,10 +865,12 @@ namespace ShadowForge
             UiTokens.AddText(_ftueArrowRt, "▼", 26, goldEdge, TextAnchor.MiddleCenter, true, true);
             _ftueArrowRt.gameObject.SetActive(false);
 
-            _ftuePillRt = UiTokens.MakeRect("TipPill", _ftueGuideRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 856f), new Vector2(650f, 58f));
+            _ftuePillRt = UiTokens.MakeRect("TipPill", _ftueGuideRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 856f), new Vector2(780f, 64f));
             _ftuePillRt.pivot = new Vector2(0.5f, 0f);
             UiTokens.AddImage(_ftuePillRt, UiTokens.UiSprite("ui_wood_header"), new Color(0.18f, 0.12f, 0.08f, 0.96f));
-            _ftueGuideTxt = UiTokens.AddText(_ftuePillRt, "点击魂晶原地爆神装！", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+            _ftueGuideTxt = UiTokens.AddText(UiTokens.MakeStretch("Txt", _ftuePillRt, 32f, 6f, 32f, 6f),
+                "点击魂晶原地爆神装！", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+            _ftueGuideTxt.verticalOverflow = VerticalWrapMode.Truncate;
             _ftueGuideRoot.gameObject.SetActive(false);
 
             // 2. 新功能解锁 · 能力展示卡（清晰交代“能干什么 + 有什么收益 + 一键前往体验”，自动收起不阻断挂机！）

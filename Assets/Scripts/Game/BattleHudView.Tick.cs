@@ -451,6 +451,12 @@ namespace ShadowForge
             float pillY = inDrawer ? (268f + botSafe) : (856f + botSafe);
             _ftuePillRt.anchoredPosition = new Vector2(0f, pillY);
             if (_ftueGuideTxt.text != tip) _ftueGuideTxt.text = tip;
+            var tipSettings = _ftueGuideTxt.GetGenerationSettings(new Vector2(2000f, 64f));
+            tipSettings.scaleFactor = 1f;
+            float prefW = _ftueGuideTxt.cachedTextGeneratorForLayout.GetPreferredWidth(tip, tipSettings);
+            float pillW = Mathf.Clamp(prefW + 124f, 480f, 996f);
+            if (Mathf.Abs(_ftuePillRt.sizeDelta.x - pillW) > 2f)
+                _ftuePillRt.sizeDelta = new Vector2(pillW, 64f);
         }
 
         void RefreshBossBar(float dt)
@@ -731,7 +737,7 @@ namespace ShadowForge
                     _txtQuestTitle.text = q.Title;
                     if (ready)
                     {
-                        _txtQuestProg.text = "★ 已达成 · 点击领奖";
+                        _txtQuestProg.text = "★ 可领奖 · 点击领取";
                         _txtQuestProg.color = ArtLib.Hex("12682F");
                     }
                     else
@@ -754,7 +760,7 @@ namespace ShadowForge
                 }
                 else
                 {
-                    _txtQuestTitle.text = "主线阶段圆满 · 冲击高阶妖王";
+                    _txtQuestTitle.text = "主线圆满 · 冲击高阶";
                     _txtQuestProg.text = "已全部完成";
                     _txtQuestProg.color = ArtLib.Hex("5B4B39");
                     _txtQuestRewardAmt.text = "✓";
