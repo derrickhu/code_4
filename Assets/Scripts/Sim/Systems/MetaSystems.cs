@@ -99,6 +99,8 @@ namespace ShadowForge.Sim
             p.SetExtInt("daily_act_spirits", 0, monotonicMax: false);
             p.SetExtInt("daily_act_donates", 0, monotonicMax: false);
             p.SetExtInt("daily_act_shop_arena", 0, monotonicMax: false);
+            p.SetExtInt("daily_soul_ad_used", 0, monotonicMax: false);
+            p.SetExtInt("daily_soul_spent", 0, monotonicMax: false);
         }
 
         static void ResetDungeonAndArenaDaily(SaveData p)

@@ -397,6 +397,8 @@ namespace ShadowForge
             }
 
             ShadowForge.Platform.Gm.Changed += RefreshGmQuickButton;
+            if (_stage != null)
+                _stage.OnSoulCatalystTriggered += HandleSoulCatalystPulse;
 
             BuildLootModal(uiRoot);
             BuildLiveOpsEventModal(uiRoot);
@@ -415,7 +417,14 @@ namespace ShadowForge
         void OnDestroy()
         {
             ShadowForge.Platform.Gm.Changed -= RefreshGmQuickButton;
+            if (_stage != null)
+                _stage.OnSoulCatalystTriggered -= HandleSoulCatalystPulse;
             PortraitViewport.SafeAreaChanged -= ApplySafeAreaLayout;
+        }
+
+        void HandleSoulCatalystPulse(int soulUsed, int extraDust)
+        {
+            _soulOrbPunchTimer = 0.34f;
         }
 
         void RefreshGmQuickButton()

@@ -295,7 +295,7 @@ namespace ShadowForge.Sim
             if (ArenaRank <= 0) ArenaRank = 188;
             if (ArenaScore <= 0) ArenaScore = 1000;
             if (AutoSettings == null) AutoSettings = new AutoBattleSettings();
-            if (AutoSettings.SoulCrystalMultiplier < 1 || AutoSettings.SoulCrystalMultiplier > 10)
+            if (AutoSettings.SoulCrystalMultiplier < 0 || AutoSettings.SoulCrystalMultiplier > 10)
                 AutoSettings.SoulCrystalMultiplier = 1;
             if (ClaimedLiveOpsEventIds == null) ClaimedLiveOpsEventIds = new List<string>();
             if (ExtensionInts == null) ExtensionInts = new List<SaveIntEntry>();

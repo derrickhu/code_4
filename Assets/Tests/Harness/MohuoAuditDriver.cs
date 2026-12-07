@@ -268,6 +268,16 @@ namespace Mohuo.TestHarness
                 EnterRoutine = () => EnterAutoSettings(),
                 ExitRoutine = () => CloseAllDrawers(),
             },
+            // 07b. 魂晶聚灵台控制台弹窗（6档倍率快切 + 主动聚魂爆发 + 纯IAA魂晶补给）
+            new AuditScenario
+            {
+                Id = "07b_soul_altar_modal",
+                Label = "魂晶聚灵台控制台",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => EnterSoulAltarModal(),
+                ExitRoutine = () => ExitSoulAltarModal(),
+            },
             // 08. 关卡首领挑战预览弹窗
             new AuditScenario
             {
@@ -1183,6 +1193,18 @@ namespace Mohuo.TestHarness
                     });
                     ClearLootPopups();
                 }
+                if (Hud.AuditRouter == null || Hud.AuditRouter.CurrentDrawer != DrawerKind.SoulAltar)
+                {
+                    issues.Add(new AuditIssue
+                    {
+                        severity = "P0",
+                        code = "SOUL_ORB_CLICK_MUST_OPEN_ALTAR",
+                        category = "experience",
+                        message = "主界面点击中央魂晶球未打开《魂晶聚灵台》控制台（避免死按钮困惑）！",
+                        nodePath = "PhoneRoot/BottomPanel/BottomDock/SoulCrystalAltar",
+                    });
+                }
+                Hud.OpenDrawerForInspect(DrawerKind.None);
                 Sim.AutoEquipBetter = prevAutoEq;
                 Hud.RefreshAll(true);
             }
@@ -1458,8 +1480,36 @@ namespace Mohuo.TestHarness
         private IEnumerator EnterAutoSettings()
         {
             ClearLootPopups();
-            Session.ApplyAutoSettings(s => s.SoulCrystalMultiplier = 2);
+            Session.ApplyAutoSettings(s => s.SoulCrystalMultiplier = 3);
             Hud.OpenDrawerForInspect(DrawerKind.AutoSettings);
+            yield return null;
+        }
+
+        int _savedForgeLvForAltar = -1;
+
+        private IEnumerator EnterSoulAltarModal()
+        {
+            ClearLootPopups();
+            _savedForgeLvForAltar = Session.Profile.ForgeLevel;
+            Session.Profile.ForgeLevel = System.Math.Max(Session.Profile.ForgeLevel, 8);
+            Session.Battle.SetForgeLevel(Session.Profile.ForgeLevel);
+            Session.TrySetSoulCatalystMultiplier(3, out _);
+            if (Session.GetCurrency(CurrencyType.SoulStone) < 42)
+                Session.AddCurrency(CurrencyType.SoulStone, 42 - Session.GetCurrency(CurrencyType.SoulStone));
+            Hud.OpenDrawerForInspect(DrawerKind.SoulAltar);
+            yield return null;
+        }
+
+        private IEnumerator ExitSoulAltarModal()
+        {
+            if (_savedForgeLvForAltar > 0)
+            {
+                Session.Profile.ForgeLevel = _savedForgeLvForAltar;
+                Session.Battle.SetForgeLevel(_savedForgeLvForAltar);
+                _savedForgeLvForAltar = -1;
+            }
+            ClearLootPopups();
+            Hud.OpenDrawerForInspect(DrawerKind.None);
             yield return null;
         }
 

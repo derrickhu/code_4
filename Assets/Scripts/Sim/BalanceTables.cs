@@ -47,6 +47,30 @@ namespace ShadowForge.Sim
             12, 24, 46, 90, 180, 350, 680
         };
 
+        /// <summary>魂晶战斗催化 6 档标准倍率（0=省石囤晶，1/2/3/5/10=消耗对应魂晶触发 (1+M) 选 1 择优爆装 + 高品幸运倾斜 + 余装全化红晶）。</summary>
+        public static readonly int[] SoulCatalystTiers = { 0, 1, 2, 3, 5, 10 };
+
+        /// <summary>按单次消耗的魂晶枚数返回高品幸运倾斜权重（平滑将白/绿低品权重向当前世界之树已开放的高品区间迁移）。</summary>
+        public static float GetSoulCatalystLuckBonus(int soulUsed)
+        {
+            if (soulUsed <= 0) return 0f;
+            if (soulUsed == 1) return 0.12f;
+            if (soulUsed == 2) return 0.18f;
+            if (soulUsed == 3) return 0.25f;
+            if (soulUsed <= 5) return 0.35f;
+            return 0.50f;
+        }
+
+        public static string GetSoulCatalystUnlockHint(int tier) => tier switch
+        {
+            0 => "开局可用",
+            1 => "开局可用",
+            2 => "通1关/树3级",
+            3 => "通3关/树4级",
+            5 => "树8级解锁",
+            _ => "树12级解锁",
+        };
+
         // 战力与属性硬上限（严格区分加区与乘区；暴击/吸血超溢经软转化计入暴伤/生命，杜绝中后期养成归零浪费）
         public const float MaxCritRate = 0.78f;
         public const float MaxCritMult = 5.20f;

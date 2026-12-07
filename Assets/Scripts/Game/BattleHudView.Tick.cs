@@ -187,26 +187,30 @@ namespace ShadowForge
                     _pauseOverlayBanner.SetActive(showPauseBanner);
             }
 
-            // 中央【魂晶】漩涡球慢速旋转 + 呼吸脉动 + 点击召唤弹性震动反馈
+            // 中央【魂晶】漩涡球随催化倍率动态提速旋转 + 仅对内层球体与光晕施加呼吸/催化脉冲（保持外框 1:1 零扩框撞击相邻按钮、铭牌字号恒定 28px！）
             int soulCnt = _session != null ? _session.GetCurrency(CurrencyType.SoulStone) : 0;
-            if (_soulOrbSpinRt != null)
-                _soulOrbSpinRt.Rotate(0f, 0f, -34f * dt);
-            if (_soulOrbRt != null)
+            int activeSoulMult = _session != null ? _session.GetActiveSoulCatalystMultiplier() : 1;
+            bool catalyzing = soulCnt > 0 && activeSoulMult > 0;
+            float punch = 0f;
+            if (_soulOrbPunchTimer > 0f)
             {
-                float punch = 0f;
-                if (_soulOrbPunchTimer > 0f)
-                {
-                    _soulOrbPunchTimer = Mathf.Max(0f, _soulOrbPunchTimer - dt);
-                    punch = Mathf.Sin((_soulOrbPunchTimer / 0.26f) * Mathf.PI) * 0.16f;
-                }
-                float breath = soulCnt > 0 ? (0.025f * Mathf.Sin(Time.time * 4.5f)) : 0f;
-                _soulOrbRt.localScale = Vector3.one * (1f + breath + punch);
+                _soulOrbPunchTimer = Mathf.Max(0f, _soulOrbPunchTimer - dt);
+                punch = Mathf.Sin((_soulOrbPunchTimer / 0.30f) * Mathf.PI) * 0.22f;
             }
+            float breath = catalyzing ? (0.04f * Mathf.Sin(Time.time * 4.8f)) : 0f;
+            if (_soulOrbSpinRt != null)
+            {
+                _soulOrbSpinRt.Rotate(0f, 0f, (catalyzing ? -(36f + activeSoulMult * 11f) : -14f) * dt);
+                _soulOrbSpinRt.localScale = Vector3.one * (1f + breath + punch);
+            }
+            if (_soulOrbRt != null)
+                _soulOrbRt.localScale = Vector3.one;
             if (_soulGlowImg != null)
             {
-                _soulGlowImg.color = soulCnt > 0
-                    ? new Color(0.45f, 0.58f, 1f, 0.46f + 0.26f * Mathf.Sin(Time.time * 4.5f))
-                    : new Color(0.35f, 0.45f, 0.70f, 0.16f);
+                _soulGlowImg.rectTransform.localScale = Vector3.one * (1f + breath * 1.4f + punch * 1.15f);
+                _soulGlowImg.color = catalyzing
+                    ? new Color(0.45f, 0.62f, 1f, 0.50f + 0.28f * Mathf.Sin(Time.time * 4.8f))
+                    : new Color(0.35f, 0.45f, 0.70f, 0.18f);
             }
 
             // 右下角【世界之树】可升级金光呼吸脉冲
@@ -280,7 +284,7 @@ namespace ShadowForge
                 // 剑灵阁/武学殿等养成殿堂内升级保持 100% 置顶可见强感知；仅在秘境大厅/秘境首领双顶栏/秘境开场/结算/抽卡演出期间避让防压盖！
                 var dk = _router != null ? _router.CurrentDrawer : DrawerKind.None;
                 bool isCenterModal = dk == DrawerKind.Furnace || dk == DrawerKind.WorldTree
-                    || dk == DrawerKind.AutoSettings || dk == DrawerKind.Realm || dk == DrawerKind.BossPreview;
+                    || dk == DrawerKind.AutoSettings || dk == DrawerKind.Realm || dk == DrawerKind.BossPreview || dk == DrawerKind.SoulAltar;
                 bool inDungeonOverlay = dk == DrawerKind.Dungeon
                     || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf && _bossBarPanel != null && _bossBarPanel.activeSelf);
                 bool blockedByOverlay = inDungeonOverlay
@@ -864,15 +868,29 @@ namespace ShadowForge
                 }
             }
 
-            // 中央【魂晶】能量核心储量铭牌（纯被动战斗燃料指示器，绝不诱导点击抽装）& 右下角【世界之树】清晰标识「树 Lv.X」
+            // 中央【魂晶】能量核心铭牌（直观显示储量 + 当前催化档位 ×M / 省石 / 补给，点击直达《魂晶聚灵台》！）
             int soul = _session != null ? _session.GetCurrency(CurrencyType.SoulStone) : 0;
+            int activeMult = _session != null ? _session.GetActiveSoulCatalystMultiplier() : 1;
             if (_txtSoulCount != null)
             {
-                _txtSoulCount.text = $"魂晶 {FormatHudNum(soul)}";
-                _txtSoulCount.color = soul > 0 ? ArtLib.Hex("FFE99A") : ArtLib.Hex("D8CEB8");
+                if (soul <= 0)
+                {
+                    _txtSoulCount.text = "魂晶 0·补给";
+                    _txtSoulCount.color = ArtLib.Hex("FFBF7A");
+                }
+                else if (activeMult <= 0)
+                {
+                    _txtSoulCount.text = $"{FormatHudNum(soul)}·省石";
+                    _txtSoulCount.color = ArtLib.Hex("D8CEB8");
+                }
+                else
+                {
+                    _txtSoulCount.text = $"{FormatHudNum(soul)} · ×{activeMult}";
+                    _txtSoulCount.color = ArtLib.Hex("FFE99A");
+                }
             }
             if (_soulPillBg != null)
-                _soulPillBg.color = soul > 0 ? new Color(0.28f, 0.20f, 0.13f, 0.96f) : new Color(0.18f, 0.14f, 0.11f, 0.92f);
+                _soulPillBg.color = (soul > 0 && activeMult > 0) ? new Color(0.28f, 0.20f, 0.13f, 0.96f) : new Color(0.18f, 0.14f, 0.11f, 0.92f);
             if (_soulCountOutline != null)
                 _soulCountOutline.enabled = true;
             if (_txtTreeLvBadge != null) _txtTreeLvBadge.text = $"树 Lv.{_sim.ForgeLevel}";

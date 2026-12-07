@@ -39,6 +39,7 @@ namespace ShadowForge
         int _bossArenaChapter = -1;
         float _bossArenaAlpha;
         public event Action<int, EnemyArchetype> OnBossArenaEntered;
+        public event Action<int, int> OnSoulCatalystTriggered;
         int _lastThemeKey = -1;
         float _farW, _midW, _groundW;
         float _smoothScrollSpeed;
@@ -1371,8 +1372,19 @@ namespace ShadowForge
                     }
 
                     case BattleEventType.LootDropped:
-                        SpawnLootBeam(ev.Item, ev.FloatParam);
+                        SpawnLootBeam(ev.Item, ev.FloatParam, ev.IntParam > 0);
                         ProceduralSfx.I?.PlayLootByRarity(ev.Item.Rarity);
+                        if (ev.IntParam > 0)
+                        {
+                            Vector3 catPos = new Vector3(Mathf.Clamp(ev.FloatParam, -1.6f, 2.6f), GroundY + 0.95f, 0f);
+                            SpawnShockwave(catPos, ArtLib.Hex("6CF5FF"), 1.65f);
+                            SpawnHitSparks(catPos, ArtLib.Hex("FFE26A"), 5);
+                            string catTxt = ev.IntParam2 > 0
+                                ? $"魂晶×{ev.IntParam}催化 · 红晶+{ev.IntParam2}"
+                                : $"魂晶×{ev.IntParam}催化!";
+                            SpawnFloatingText(catTxt, new Vector3(catPos.x, GroundY + 1.52f, 0f), ArtLib.Hex("7CE8FF"), 0.90f, false);
+                            OnSoulCatalystTriggered?.Invoke(ev.IntParam, ev.IntParam2);
+                        }
                         break;
 
                     case BattleEventType.EquipChanged:
@@ -2740,7 +2752,7 @@ namespace ShadowForge
             }
         }
 
-        void SpawnLootBeam(EquipItem item, float dropX)
+        void SpawnLootBeam(EquipItem item, float dropX, bool soulCatalyzed = false)
         {
             Color col = ArtLib.Hex(SimBalance.RarityHex[(int)item.Rarity]);
             var go = new GameObject("LootBeam");
@@ -2754,8 +2766,9 @@ namespace ShadowForge
             bSr.sprite = ArtLib.LootBeam;
             bSr.color = col;
             bSr.sortingOrder = 115;
-            float beamH = 0.75f + (int)item.Rarity * 0.30f;
-            beamGo.transform.localScale = new Vector3(0.55f + (int)item.Rarity * 0.12f, beamH, 1f);
+            float beamH = (0.75f + (int)item.Rarity * 0.30f) * (soulCatalyzed ? 1.24f : 1f);
+            float beamW = (0.55f + (int)item.Rarity * 0.12f) * (soulCatalyzed ? 1.22f : 1f);
+            beamGo.transform.localScale = new Vector3(beamW, beamH, 1f);
 
             var iconGo = new GameObject("Icon");
             iconGo.transform.SetParent(go.transform, false);

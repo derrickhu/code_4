@@ -780,15 +780,15 @@ namespace ShadowForge
             UiTokens.AddImage(UiTokens.MakeStretch("Pedestal", altarRoot), UiTokens.UiSprite("ui_furnace_pedestal"), Color.white, true, Image.Type.Simple).preserveAspect = true;
             _soulNavDot = UiTokens.MakeRedDot(altarRoot, new Vector2(-28f, -24f), 26f);
 
-            // 底座正下方魂晶能量铭牌（216×54、28px 大号读数，真机清晰聚焦！）
+            // 底座正下方魂晶能量铭牌（216×54、28px 清晰显示「N · ×M / 省石 / 补给」，严守与两侧导航零重叠与 >=26px 底线！）
             var cntPill = UiTokens.MakeRect("SoulCountPill", altarRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -2f), new Vector2(216f, 54f));
             cntPill.pivot = new Vector2(0.5f, 0f);
             _soulPillBg = UiTokens.AddImage(cntPill, UiTokens.UiSprite("ui_bar_frame"), new Color(0.24f, 0.17f, 0.12f, 0.96f));
-            UiTokens.AddIcon(cntPill, "PillSoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(36f, 36f));
-            var cntTxtRt = UiTokens.MakeRect("SoulCount", cntPill, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(18f, 0f), new Vector2(-52f, 42f));
+            UiTokens.AddIcon(cntPill, "PillSoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(34f, 34f));
+            var cntTxtRt = UiTokens.MakeRect("SoulCount", cntPill, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(18f, 0f), new Vector2(-48f, 42f));
             _txtSoulCount = UiTokens.AddText(
                 cntTxtRt,
-                "魂晶 8", 28, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true, false);
+                "8 · ×1", 28, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true, false);
             _soulCountOutline = _txtSoulCount.GetComponent<Outline>();
 
             altarRoot.gameObject.AddComponent<Button>().onClick.AddListener(OnClickSoulCrystalOrb);
@@ -827,9 +827,10 @@ namespace ShadowForge
                 _router.CloseDrawer();
                 return;
             }
-            // 对标《无尽宝藏》《英雄没有闪》核心体验法则：
-            // 装备 100% 由战斗打怪实时掉落并呈交选择，底部中央【魂晶】大球为被动战斗爆装能量核，
-            // 主界面点击魂晶无凭空出装、无分解弹窗、不打断当前战斗！
+            // 主界面点击底部中央【魂晶】大球：不误扣魂晶、不乱弹分解窗，直接打开《魂晶聚灵台》控制台（调倍率/主动聚魂爆发/观影补给）！
+            ProceduralSfx.I?.Play("click", 0.58f);
+            _soulOrbPunchTimer = 0.22f;
+            _router?.OpenDrawer(DrawerKind.SoulAltar);
         }
 
         void BuildHeraldicBadge(RectTransform parent, string name, float x, float width, float height, float iconSize, bool highlightGoldRim,

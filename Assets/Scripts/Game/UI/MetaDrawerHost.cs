@@ -496,12 +496,12 @@ namespace ShadowForge.UI
             }
             else
             {
-                name = "魂晶"; iconKey = "ic_soul"; useTag = "斩妖多倍爆装 · 提升掉率";
+                name = "魂晶"; iconKey = "ic_soul"; useTag = "催化多倍爆装 · 聚魂直爆红晶";
                 sources = new (string, string, string, FeatureId?, DrawerKind, int)[]
                 {
-                    ("精英与首领", "击败精英妖魔与关底妖王必掉", "badge_boss", null, DrawerKind.None, 0),
+                    ("魂晶聚灵台", "观影日领+25 · 调倍率/聚魂直爆", "ic_soul", null, DrawerKind.SoulAltar, 0),
+                    ("精英与首领", "击败精英妖魔与关底妖王必掉", "badge_boss", null, DrawerKind.BossPreview, 0),
                     ("江湖坊市", "每日补给包与铜钱坊兑换", "nav_shop", FeatureId.Shop, DrawerKind.Shop, 0),
-                    ("演武场 / 仙盟", "切磋胜奖与讨伐魔尊必得", "badge_arena", FeatureId.Arena, DrawerKind.Arena, 0),
                 };
             }
 
@@ -649,7 +649,7 @@ namespace ShadowForge.UI
 
         static bool IsCenterModal(DrawerKind kind) =>
             kind == DrawerKind.Furnace || kind == DrawerKind.WorldTree || kind == DrawerKind.AutoSettings
-            || kind == DrawerKind.Realm || kind == DrawerKind.BossPreview;
+            || kind == DrawerKind.Realm || kind == DrawerKind.BossPreview || kind == DrawerKind.SoulAltar;
 
         void HandleDrawerChanged(DrawerKind kind)
         {
@@ -670,7 +670,7 @@ namespace ShadowForge.UI
             if (IsCenterModal(kind))
             {
                 _modalDimRoot.SetActive(true);
-                if (_modalHelpBtn != null) _modalHelpBtn.SetActive(kind != DrawerKind.BossPreview);
+                if (_modalHelpBtn != null) _modalHelpBtn.SetActive(kind != DrawerKind.BossPreview && kind != DrawerKind.SoulAltar);
             }
             else
                 _fullPanel.gameObject.SetActive(true);
@@ -881,6 +881,7 @@ namespace ShadowForge.UI
                 if (kind == DrawerKind.Furnace || kind == DrawerKind.WorldTree) BuildWorldTreeModal();
                 else if (kind == DrawerKind.AutoSettings) BuildAutoSettingsModal();
                 else if (kind == DrawerKind.BossPreview) BuildBossPreviewModal();
+                else if (kind == DrawerKind.SoulAltar) BuildSoulAltarModal();
                 else BuildRealmModal();
                 return;
             }
@@ -1070,7 +1071,7 @@ namespace ShadowForge.UI
         void BuildAutoSettingsModal()
         {
             var a = _session.Profile.AutoSettings;
-            int mult = Mathf.Clamp(a.SoulCrystalMultiplier, 1, 3);
+            int mult = _session.GetActiveSoulCatalystMultiplier();
             int unlockedMods = _session.GetUnlockedAutoModuleCount();
             bool isPaused = _session.IsBattlePaused;
             _modalCard.sizeDelta = new Vector2(956f, 1236f);
@@ -1102,64 +1103,51 @@ namespace ShadowForge.UI
                     RebuildContent(DrawerKind.AutoSettings);
                 });
 
-            // 1. 魂晶多倍爆装卡（随世界之树阶数自动解锁 3×/5×/8×/10× 批量连爆泄洪！）
-            bool soulBoostUnlocked = _session.IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out string soulHint);
+            // 1. 魂晶多倍催化卡（修复 3× 硬锁 Bug，与《魂晶聚灵台》共享 0/1/2/3/5/10× 单一真相源！）
             int maxMult = _session.GetMaxSoulCrystalMultiplier();
-            mult = Mathf.Clamp(mult, 1, maxMult);
+            mult = _session.GetActiveSoulCatalystMultiplier();
             var multCard = UiTokens.MakeRect("SoulMultCard", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -108f), new Vector2(876f, 108f));
             UiTokens.AddImage(multCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
             UiTokens.AddIcon(multCard, "SoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(64f, 64f));
+            string multDesc = mult <= 0
+                ? $"上限 {maxMult}倍 · 省石囤晶中"
+                : $"上限 {maxMult}倍 · {1 + mult}选1择优";
             UiTokens.AddText(
                 UiTokens.MakeRect("MInfo", multCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 0f), new Vector2(474f, 90f)),
-                soulBoostUnlocked
-                    ? $"多倍魂晶\n<size=26><color=#6D5B47>上限 {maxMult}倍 · 择优出装</color></size>"
-                    : $"多倍魂晶\n<size=26><color=#8F3A1E>{soulHint}</color></size>",
+                $"魂晶催化\n<size=26><color=#6D5B47>{multDesc}</color></size>",
                 28, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).rectTransform.pivot = new Vector2(0f, 0.5f);
 
-            if (soulBoostUnlocked)
-            {
-                int[] tiers = { 1, 2, 3, 5, 8, 10 };
-                UiTokens.MakeComicButton(multCard, "MMinus", new Vector2(1f, 0.5f), new Vector2(-238f, 0f), new Vector2(76f, 68f),
-                    "−", UiBtnStyle.Stone, 34, () =>
+            int[] tiers = SimBalance.SoulCatalystTiers;
+            UiTokens.MakeComicButton(multCard, "MMinus", new Vector2(1f, 0.5f), new Vector2(-238f, 0f), new Vector2(76f, 68f),
+                "−", mult > 0 ? UiBtnStyle.Stone : UiBtnStyle.Stone, 34, () =>
+                {
+                    if (mult > 0)
                     {
-                        if (mult > 1)
-                        {
-                            int prev = 1;
-                            for (int ti = 0; ti < tiers.Length; ti++) if (tiers[ti] < mult) prev = tiers[ti];
-                            _session.ApplyAutoSettings(s => s.SoulCrystalMultiplier = prev);
-                            ProceduralSfx.I?.Play("click", 0.45f);
-                            _onChanged?.Invoke();
-                            RebuildContent(DrawerKind.AutoSettings);
-                        }
-                    }, mult > 1);
+                        int prev = 0;
+                        for (int ti = 0; ti < tiers.Length; ti++) if (tiers[ti] < mult) prev = tiers[ti];
+                        _session.TrySetSoulCatalystMultiplier(prev, out _);
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        _onChanged?.Invoke();
+                        RebuildContent(DrawerKind.AutoSettings);
+                    }
+                }, mult > 0);
 
-                UiTokens.AddText(UiTokens.MakeRect("MVal", multCard, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-146f, 0f), new Vector2(104f, 52f)),
-                    $"{mult}倍", 30, ArtLib.Hex("15488A"), TextAnchor.MiddleCenter, false, true, false);
+            UiTokens.AddText(UiTokens.MakeRect("MVal", multCard, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-146f, 0f), new Vector2(104f, 52f)),
+                mult <= 0 ? "省石" : $"{mult}倍", 30, ArtLib.Hex("15488A"), TextAnchor.MiddleCenter, false, true, false);
 
-                UiTokens.MakeComicButton(multCard, "MPlus", new Vector2(1f, 0.5f), new Vector2(-50f, 0f), new Vector2(76f, 68f),
-                    "+", mult < maxMult ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () =>
+            UiTokens.MakeComicButton(multCard, "MPlus", new Vector2(1f, 0.5f), new Vector2(-50f, 0f), new Vector2(76f, 68f),
+                "+", mult < maxMult ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () =>
+                {
+                    if (mult < maxMult)
                     {
-                        if (mult < maxMult)
-                        {
-                            int next = maxMult;
-                            for (int ti = 0; ti < tiers.Length; ti++) if (tiers[ti] > mult && tiers[ti] <= maxMult) { next = tiers[ti]; break; }
-                            _session.ApplyAutoSettings(s =>
-                            {
-                                s.SoulCrystalMultiplier = next;
-                                if (s.SoulCrystalMultiplier >= 2) s.AutoCraftFurnace = true;
-                            });
-                            ProceduralSfx.I?.Play("click", 0.5f);
-                            _onChanged?.Invoke();
-                            RebuildContent(DrawerKind.AutoSettings);
-                        }
-                    }, mult < maxMult);
-            }
-            else
-            {
-                var lk = UiTokens.MakeRect("MultLock", multCard, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-148f, 0f), new Vector2(264f, 58f));
-                UiTokens.AddImage(lk, UiTokens.UiSprite("ui_bar_frame"), new Color(0.24f, 0.18f, 0.13f, 0.92f));
-                UiTokens.AddText(lk, soulHint, 26, ArtLib.Hex("FFE7A8"), TextAnchor.MiddleCenter, true, true);
-            }
+                        int next = maxMult;
+                        for (int ti = 0; ti < tiers.Length; ti++) if (tiers[ti] > mult && tiers[ti] <= maxMult) { next = tiers[ti]; break; }
+                        _session.TrySetSoulCatalystMultiplier(next, out _);
+                        ProceduralSfx.I?.Play("click", 0.5f);
+                        _onChanged?.Invoke();
+                        RebuildContent(DrawerKind.AutoSettings);
+                    }
+                }, mult < maxMult);
 
             // 2. 战斗速度倍率卡（与主界面 SpeedChip 共享同一 TryToggleBattleSpeed2x 真源，100% 实时一致！）
             var topCard = UiTokens.MakeRect("RateCard", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -226f), new Vector2(876f, 108f));

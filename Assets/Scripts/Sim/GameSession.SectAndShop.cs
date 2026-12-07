@@ -210,7 +210,7 @@ namespace ShadowForge.Sim
             Battle.AutoEquipBetter = a.AutoEquipBetter;
             Battle.AutoSalvageWorse = a.AutoSalvageWorse;
             Battle.MinKeepRarity = Math.Clamp(a.MinKeepRarity, 0, 6);
-            Battle.SoulDropMultiplier = a.AutoCraftFurnace ? Math.Clamp(a.SoulCrystalMultiplier, 1, GetMaxSoulCrystalMultiplier()) : 1;
+            Battle.SoulDropMultiplier = GetActiveSoulCatalystMultiplier();
         }
 
         // ==================== 首次进入自然迎新气泡与按需详情 ====================

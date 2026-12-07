@@ -13,14 +13,84 @@ namespace ShadowForge.Sim
         public bool SummonFromSoulCrystal(out EquipItem bestItem, out int usedCount)
             => SummonFromSoulCrystal(out bestItem, out usedCount, out _, out _, false);
 
-        /// <summary>随世界之树阶数逐步开放高倍魂晶连爆（树1~7级:3× / 树8~11级:5× / 树12~15级:8× / 树16+级:10×），彻底消化中后期魂晶囤积并拉满出红装爽感！</summary>
+        public const int DailySoulAdSupplyMax = 3;
+        public const int SoulAdSupplyBaseAmount = 25;
+
+        public int DailySoulAdSupplyLeft => Math.Max(0, DailySoulAdSupplyMax - Profile.GetExtInt("daily_soul_ad_used", 0));
+        public int TodaySoulSpent => Profile.GetExtInt("daily_soul_spent", 0);
+
+        /// <summary>
+        /// 魂晶战斗催化倍率阶梯上限（单一真相源，供《魂晶聚灵台》与《自动战斗》共用）：
+        /// - 开局：0× 省石 & 1× 启蒙催化（2选1 + +12%高品）；
+        /// - 通1关或树3级：2×（3选1 + +18%高品）；
+        /// - 通3关或树4级：3×（4选1 + +25%高品）；
+        /// - 树8级：5×（6选1 + +35%高品）；
+        /// - 树12级+：10×（11选1 + +50%高品，彻底消化中后期囤积冲太古6件套！）。
+        /// </summary>
         public int GetMaxSoulCrystalMultiplier()
         {
             int flv = Profile.ForgeLevel;
-            if (flv >= 16) return 10;
-            if (flv >= 12) return 8;
+            if (flv >= 12) return 10;
             if (flv >= 8) return 5;
-            return 3;
+            if (_allSkillsUnlockedForInspect || Profile.HighestStageCleared >= 3 || flv >= 4) return 3;
+            if (Profile.HighestStageCleared >= 1 || flv >= 3) return 2;
+            return 1;
+        }
+
+        public bool IsSoulCatalystTierUnlocked(int tier, out string lockHint)
+        {
+            lockHint = SimBalance.GetSoulCatalystUnlockHint(tier);
+            if (tier <= 1) return true;
+            return tier <= GetMaxSoulCrystalMultiplier();
+        }
+
+        /// <summary>当前实际生效的战斗魂晶催化倍率（0=省石模式不扣魂晶；1/2/3/5/10=消耗对应枚数触发真催化）。</summary>
+        public int GetActiveSoulCatalystMultiplier()
+        {
+            int raw = Profile.AutoSettings.SoulCrystalMultiplier;
+            if (raw <= 0) return 0;
+            int maxM = GetMaxSoulCrystalMultiplier();
+            return Math.Clamp(raw, 1, maxM);
+        }
+
+        /// <summary>统一设置魂晶催化倍率（支持 0 省石与已解锁高倍，自动同步自动战斗多倍开关）。</summary>
+        public bool TrySetSoulCatalystMultiplier(int targetMult, out string failReason)
+        {
+            failReason = "";
+            if (targetMult < 0 || targetMult > 10)
+            {
+                failReason = "无效的催化倍率";
+                return false;
+            }
+            if (targetMult > 0 && !IsSoulCatalystTierUnlocked(targetMult, out string hint))
+            {
+                failReason = $"{targetMult}倍催化需 {hint}";
+                return false;
+            }
+            ApplyAutoSettings(s =>
+            {
+                s.SoulCrystalMultiplier = targetMult;
+                if (targetMult >= 2 && IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out _))
+                    s.AutoCraftFurnace = true;
+                else if (targetMult == 0)
+                    s.AutoCraftFurnace = false;
+            });
+            return true;
+        }
+
+        /// <summary>纯 IAA 魂晶补给包（每日 3 次，每次 +25 魂晶，受活服双倍魂晶活动增幅，跨 UTC+8 零点重置）。</summary>
+        public bool TryClaimSoulAdSupply(out int gained)
+        {
+            gained = 0;
+            if (DailySoulAdSupplyLeft <= 0) return false;
+            int used = Profile.GetExtInt("daily_soul_ad_used", 0);
+            Profile.SetExtInt("daily_soul_ad_used", used + 1, monotonicMax: false);
+            gained = Math.Max(SoulAdSupplyBaseAmount, (int)Math.Round(SoulAdSupplyBaseAmount * LiveOpsSoulGainMult));
+            AddCurrency(CurrencyType.SoulStone, gained);
+            RecordAdWatched("soul_supply");
+            PushLog($"魂晶补给到账！获得 魂晶 +{gained}（今日余 {DailySoulAdSupplyLeft}/{DailySoulAdSupplyMax} 次）");
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
+            return true;
         }
 
         public bool SummonFromSoulCrystal(
@@ -29,22 +99,41 @@ namespace ShadowForge.Sim
             bool directResolveNoModal = false,
             bool bypassAutoSalvage = false)
         {
+            int mult = Math.Clamp(Profile.AutoSettings.SoulCrystalMultiplier, 1, 10);
+            return SummonFromSoulCrystalBurst(mult, out bestItem, out usedCount, out wasEquipped, out dustGained, out _, directResolveNoModal, bypassAutoSalvage);
+        }
+
+        /// <summary>
+        /// 《魂晶聚灵台》主动「聚魂爆发」（单次消耗 1/5/10 魂晶即刻择优炼装）：
+        /// - 享受与战斗催化一致的高品幸运倾向与保底推进；
+        /// - 弱于现装的白绿蓝装自动静默化红晶（不乱弹垃圾分解窗），仅空槽/战力提升/史诗以上才呈交对比卡或自动穿戴！
+        /// </summary>
+        public bool SummonFromSoulCrystalBurst(
+            int burstCount,
+            out EquipItem bestItem, out int usedCount,
+            out bool wasEquipped, out int dustGained, out bool openedModal,
+            bool directResolveNoModal = false,
+            bool bypassAutoSalvage = false)
+        {
             bestItem = null;
             usedCount = 0;
             wasEquipped = false;
             dustGained = 0;
+            openedModal = false;
             int avail = GetCurrency(CurrencyType.SoulStone);
             if (avail <= 0) return false;
 
-            int mult = Math.Clamp(Profile.AutoSettings.SoulCrystalMultiplier, 1, GetMaxSoulCrystalMultiplier());
-            usedCount = Math.Min(avail, mult);
+            int want = Math.Clamp(burstCount, 1, 10);
+            usedCount = Math.Min(avail, want);
             if (!SpendCurrency(CurrencyType.SoulStone, usedCount)) return false;
+            Profile.AddExtInt("daily_soul_spent", usedCount, monotonicMax: false);
 
+            float luckBonus = SimBalance.GetSoulCatalystLuckBonus(usedCount);
             int dustBefore = Battle.ArcaneDust;
             EquipItem top = null;
             for (int i = 0; i < usedCount; i++)
             {
-                var rolled = Battle.RollEquipDrop(0);
+                var rolled = Battle.RollEquipDrop(0, luckBonus);
                 if (top == null)
                 {
                     top = rolled;
@@ -80,15 +169,17 @@ namespace ShadowForge.Sim
                 }
                 else
                 {
+                    var prevModal = Battle.ActiveModalLoot;
                     Battle.DeliverCraftedLoot(top, bypassAutoSalvage, fromSoulCrystal: true);
                     wasEquipped = Battle.Equipped[(int)top.Slot] != null && Battle.Equipped[(int)top.Slot].Id == top.Id;
+                    openedModal = Battle.ActiveModalLoot != null && Battle.ActiveModalLoot == top && prevModal != top;
                 }
 
                 Profile.TotalCrafts += usedCount;
                 RegisterCodexFromEquip(top, true);
                 AdvanceQuestByDelta(QuestGoalType.CraftFromFurnace, usedCount);
                 if (top.Rarity >= Rarity.Epic)
-                    PushLog($"魂晶显灵！炼出 [{SimBalance.RarityNames[(int)top.Rarity]}] {top.Name}（战力 {top.Power}）！");
+                    PushLog($"聚魂爆发显灵！炼出 [{SimBalance.RarityNames[(int)top.Rarity]}] {top.Name}（战力 {top.Power:N0}）！");
             }
             dustGained = Math.Max(0, Battle.ArcaneDust - dustBefore);
             CommitMutation(MutationFlags.Save | MutationFlags.RedDots | MutationFlags.Quests);

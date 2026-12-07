@@ -244,14 +244,14 @@ namespace ShadowForge.Tests
             Assert.Greater(s15.GetScaledShopOfferRewardAmt(3), s1.GetScaledShopOfferRewardAmt(3) * 3,
                 "坊市兑换红晶档（DailyShopOffers[3]）必须随阶段动态缩放");
 
-            // 2. 高阶世界之树解锁 5x/8x/10x 魂晶多倍爆装
+            // 2. 高阶世界之树解锁 5x/10x 魂晶多倍催化爆发（与 0/1/2/3/5/10 档位阶梯 100% 同步）
             s1.Profile.HighestStageCleared = 5;
             s1.Profile.ForgeLevel = 1;  Assert.AreEqual(3, s1.GetMaxSoulCrystalMultiplier());
             s1.Profile.ForgeLevel = 8;  Assert.AreEqual(5, s1.GetMaxSoulCrystalMultiplier());
-            s1.Profile.ForgeLevel = 12; Assert.AreEqual(8, s1.GetMaxSoulCrystalMultiplier());
+            s1.Profile.ForgeLevel = 12; Assert.AreEqual(10, s1.GetMaxSoulCrystalMultiplier());
             s1.Profile.ForgeLevel = 16; Assert.AreEqual(10, s1.GetMaxSoulCrystalMultiplier());
-            s1.ApplyAutoSettings(a => { a.AutoCraftFurnace = true; a.SoulCrystalMultiplier = 10; });
-            Assert.AreEqual(10, s1.Battle.SoulDropMultiplier, "树 Lv.16 必须允许开启 10× 魂晶消耗爆发");
+            Assert.IsTrue(s1.TrySetSoulCatalystMultiplier(10, out _));
+            Assert.AreEqual(10, s1.Battle.SoulDropMultiplier, "树 Lv.12+ 必须允许开启 10× 魂晶催化爆发");
 
             // 3. 首领惜败「宗师护佑（10分 +25% 攻血）」与变强诊断
             var clock = new ManualSimClock(1760000000L);
@@ -396,7 +396,7 @@ namespace ShadowForge.Tests
                                     session.RecordAdWatched("auto_privilege");
                                 }
                                 int maxMult = session.GetMaxSoulCrystalMultiplier();
-                                int chosenMult = session.GetCurrency(CurrencyType.SoulStone) > 120 ? maxMult
+                                int chosenMult = session.GetCurrency(CurrencyType.SoulStone) > 60 ? maxMult
                                     : (session.Profile.ForgeLevel >= 5 ? Math.Min(3, maxMult) : 1);
                                 session.ApplyAutoSettings(a =>
                                 {
@@ -408,6 +408,15 @@ namespace ShadowForge.Tests
                                     a.SpeedScale = (arch.UseSpeed && session.HasSpeed2xPrivilege) ? session.MaxUnlockedBattleSpeed : 1.0f;
                                     a.SoulCrystalMultiplier = chosenMult;
                                 });
+                            }
+
+                            // 魂晶双轨催化泄洪：囤晶 ≥ 80 时通过《魂晶聚灵台》主动聚魂 ×10 爆发冲高品神装与世界之树红晶；缺晶时用纯 IAA 每日补给！
+                            if (session.GetCurrency(CurrencyType.SoulStone) >= 80)
+                                session.SummonFromSoulCrystalBurst(10, out _, out _, out _, out _, out _, directResolveNoModal: true);
+                            else if (session.GetCurrency(CurrencyType.SoulStone) < 25 && adsLeft > 0 && session.DailySoulAdSupplyLeft > 0)
+                            {
+                                adsLeft--;
+                                session.TryClaimSoulAdSupply(out _);
                             }
                         }
 

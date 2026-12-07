@@ -16,7 +16,8 @@ namespace ShadowForge.UI
         AutoSettings = 8, // 自动挂机（含魂晶消耗倍数与倍速）
         Guild = 9,        // 仙盟（公会：捐献 / 科技 / 讨伐魔尊 / 仙盟宝阁）
         Arena = 10,       // 演武场（竞技场：段位排位 / 对手列表 / 荣誉兑换）
-        BossPreview = 11  // 关卡首领挑战预览弹窗（对标《无尽宝藏》顶部 Boss 弹窗！）
+        BossPreview = 11, // 关卡首领挑战预览弹窗（对标《无尽宝藏》顶部 Boss 弹窗！）
+        SoulAltar = 12    // 魂晶聚灵台（战斗催化倍率快切 / 聚魂直爆 / 纯IAA补给闭环）
     }
 
     /// <summary>

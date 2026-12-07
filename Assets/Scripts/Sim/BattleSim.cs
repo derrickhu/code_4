@@ -2637,22 +2637,27 @@ namespace ShadowForge.Sim
             for (int d = 0; d < drops; d++)
             {
                 EquipItem item;
+                int soulUsed = 0;
+                int extraDust = 0;
                 if (forceFirstStarterArmor)
                 {
                     item = CreatePresetItem(EquipSlot.Chest, Rarity.Uncommon, Math.Max(2, HeroLevel + 1), 1);
                 }
                 else
                 {
-                    // 对标《无尽宝藏》《英雄没有闪》核心战斗爆装法则：
-                    // 装备 100% 由打怪现场爆出；若储有魂晶，自动消耗魂晶催化 1~10 重择优爆装（余装静默化红晶喂世界之树）！
-                    int wantRolls = Math.Clamp(SoulDropMultiplier, 1, 10);
-                    int soulUsed = ConsumeSoulForBattleDropHook != null ? ConsumeSoulForBattleDropHook(wantRolls) : 0;
-                    int rolls = Math.Max(1, soulUsed);
+                    // 永动底盘 × 魂晶真催化（彻底消灭 1× 白烧！）：
+                    // - 0 魂晶 / 省石模式(0×)：照常产出 1 件基础装备，绝不卡死平 A；
+                    // - 耗 M 魂晶(1/2/3/5/10×)：独立抽检 (1 + M) 次并叠加高品幸运倾斜与保底加速，保留最强 1 件，其余 M 件全数自动分解为红晶喂养世界之树！
+                    int wantSoul = Math.Clamp(SoulDropMultiplier, 0, 10);
+                    soulUsed = (wantSoul > 0 && ConsumeSoulForBattleDropHook != null) ? ConsumeSoulForBattleDropHook(wantSoul) : 0;
+                    int rolls = 1 + soulUsed;
+                    float catalystLuck = SimBalance.GetSoulCatalystLuckBonus(soulUsed);
                     int boost = e.IsBoss ? 1 : 0;
+                    int dustBefore = ArcaneDust;
                     EquipItem best = null;
                     for (int r = 0; r < rolls; r++)
                     {
-                        var rolled = RollEquipDrop(boost);
+                        var rolled = RollEquipDrop(boost, catalystLuck);
                         if (best == null) best = rolled;
                         else if (rolled.Power > best.Power)
                         {
@@ -2664,6 +2669,7 @@ namespace ShadowForge.Sim
                             SalvageItem(rolled, true);
                         }
                     }
+                    extraDust = Math.Max(0, ArcaneDust - dustBefore);
                     item = best;
                 }
                 float dropX = e.X + (d - (drops - 1) * 0.5f) * 0.55f;
@@ -2680,6 +2686,8 @@ namespace ShadowForge.Sim
                 {
                     Type = BattleEventType.LootDropped,
                     Item = item,
+                    IntParam = soulUsed,
+                    IntParam2 = extraDust,
                     FloatParam = dropX
                 });
             }
@@ -3094,7 +3102,7 @@ namespace ShadowForge.Sim
             Emit(new BattleEvent { Type = BattleEventType.LootDropped, Item = item, FloatParam = HeroX + 1.9f });
         }
 
-        public EquipItem RollEquipDrop(int rarityBoost = 0)
+        public EquipItem RollEquipDrop(int rarityBoost = 0, float catalystLuckBonus = 0f)
         {
             // 开局钩子期（第 1~2 关未凑齐首套 6 件可视主装前）：优先补齐空着的可视部位，让玩家 1 分钟内痛快穿满第一套！
             EquipSlot slot;
@@ -3126,7 +3134,7 @@ namespace ShadowForge.Sim
             else
                 slot = (EquipSlot)_rng.Next(7, 12);
 
-            Rarity rarity = RollRarity(ForgeLevel, rarityBoost);
+            Rarity rarity = RollRarity(ForgeLevel, rarityBoost, catalystLuckBonus);
             if (!pickedEmptyHook && slot == EquipSlot.Wing && rarity < Rarity.Legendary)
                 slot = (EquipSlot)_rng.Next(0, 6);
 
@@ -3141,29 +3149,30 @@ namespace ShadowForge.Sim
             return CreatePresetItem(slot, rarity, level, tier);
         }
 
-        Rarity RollRarity(int forgeLv, int boost)
+        Rarity RollRarity(int forgeLv, int boost, float catalystLuckBonus = 0f)
         {
             int row = Math.Clamp(forgeLv - 1, 0, SimBalance.ForgeDropTable.GetLength(0) - 1);
-            float luck = Math.Clamp(ForgeLuckBoost, 0f, 0.80f);
+            float luck = Math.Clamp(ForgeLuckBoost + Math.Max(0f, catalystLuckBonus), 0f, 0.95f);
             float roll = (float)(_rng.NextDouble() * 100.0);
             float acc = 0f;
             int picked = 0;
 
-            // 仙盟「盟运」平滑向高阶倾斜：降低白/绿占比，按权补入本阶已开放的高品区间
+            // 仙盟「盟运」+ 魂晶催化高品幸运平滑向高阶倾斜：降低白/绿/蓝低品占比，按权补入本阶已开放的高品区间（每行总和严格 = 100%）
             float lowPenalty = 0f;
             float highMass = 0f;
+            int lowCutoff = row >= 6 ? 2 : 1; // 树 Lv.7+ 同步压低蓝装占比，让高倍魂晶对紫/橙/红/太古提升肉眼可见！
             for (int c = 0; c < 7; c++)
             {
                 float w = SimBalance.ForgeDropTable[row, c];
-                if (c <= 1) lowPenalty += w * luck * 0.45f;
+                if (c <= lowCutoff) lowPenalty += w * luck * 0.52f;
                 else if (w > 0f) highMass += w;
             }
 
             for (int c = 0; c < 7; c++)
             {
                 float w = SimBalance.ForgeDropTable[row, c];
-                if (c <= 1 && highMass > 0f) w -= w * luck * 0.45f;
-                else if (c >= 2 && w > 0f && highMass > 0f) w += lowPenalty * (w / highMass);
+                if (c <= lowCutoff && highMass > 0f) w -= w * luck * 0.52f;
+                else if (c > lowCutoff && w > 0f && highMass > 0f) w += lowPenalty * (w / highMass);
                 acc += w;
                 if (roll <= acc || c == 6) { picked = c; break; }
             }

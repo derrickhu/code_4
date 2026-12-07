@@ -225,10 +225,8 @@ namespace ShadowForge.Sim
                 Battle.SpeedScale = 1.0f;
             }
 
-            // 3. 同步战斗魂晶多倍催化参数（随世界之树阶数自动解放 3×/5×/8×/10× 批量爆装）
-            Battle.SoulDropMultiplier = (IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out _) && Profile.AutoSettings.AutoCraftFurnace)
-                ? Math.Clamp(Profile.AutoSettings.SoulCrystalMultiplier, 1, GetMaxSoulCrystalMultiplier())
-                : 1;
+            // 3. 同步战斗魂晶催化倍率（0=省石囤晶；1/2/3/5/10=真催化 (1+M) 选 1 择优 + 高品幸运倾斜！）
+            Battle.SoulDropMultiplier = GetActiveSoulCatalystMultiplier();
 
             // 4. 驱动局内战斗一帧
             Battle.Tick(rawDt);
@@ -351,11 +349,13 @@ namespace ShadowForge.Sim
 
         int ConsumeSoulForBattleDrop(int wantRolls)
         {
+            if (wantRolls <= 0) return 0;
             int avail = GetCurrency(CurrencyType.SoulStone);
             if (avail <= 0) return 0;
-            int use = Math.Min(avail, Math.Clamp(wantRolls, 1, GetMaxSoulCrystalMultiplier()));
+            int use = Math.Min(avail, Math.Clamp(wantRolls, 1, Math.Max(1, GetMaxSoulCrystalMultiplier())));
             if (!SpendCurrency(CurrencyType.SoulStone, use)) return 0;
             Profile.TotalCrafts += use;
+            Profile.AddExtInt("daily_soul_spent", use, monotonicMax: false);
             return use;
         }
 
