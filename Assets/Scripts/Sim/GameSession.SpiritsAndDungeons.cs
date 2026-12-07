@@ -196,7 +196,46 @@ namespace ShadowForge.Sim
             return true;
         }
 
-        // ==================== 妖窟秘境实机进入、分层挑战与首通解锁扫荡（对标《无尽宝藏》秘境体系） ====================
+        // ==================== 妖窟秘境实机进入、分层选层、四态结算与首通解锁扫荡（对标《无尽宝藏》《英雄没有闪》） ====================
+
+        public readonly struct DungeonRewardItem
+        {
+            public readonly string IconKey;
+            public readonly string Label;
+            public readonly int Amount;
+            public readonly int RarityTier; // 2=蓝 3=紫 4=橙 5=红
+
+            public DungeonRewardItem(string iconKey, string label, int amount, int rarityTier)
+            {
+                IconKey = iconKey;
+                Label = label;
+                Amount = amount;
+                RarityTier = rarityTier;
+            }
+        }
+
+        public sealed class DungeonSettlementSnapshot
+        {
+            public BattleMode Mode;
+            public int DungeonIndex; // 0..3 妖窟秘境, 4=仙盟魔尊
+            public string DungeonName;
+            public int Tier;
+            public string TierUnit;
+            public bool Victory;
+            public bool IsSweep;
+            public bool FirstClearSweepUnlocked;
+            public float ElapsedSec;
+            public long DamageDealt;
+            public int MilestonesCleared;
+            public int MilestonesTotal;
+            public string SummaryLine;
+            public string BonusEquipName;
+            public readonly List<DungeonRewardItem> Rewards = new List<DungeonRewardItem>(6);
+        }
+
+        public DungeonSettlementSnapshot LastDungeonSettlement { get; private set; }
+
+        public void ClearLastDungeonSettlement() => LastDungeonSettlement = null;
 
         public readonly struct DungeonMetaInfo
         {
@@ -209,9 +248,10 @@ namespace ShadowForge.Sim
             public readonly bool SupportsSweep;
             public readonly string[] RewardIconKeys;
             public readonly string[] RewardLabels;
+            public readonly string[] AffixTags;
 
             public DungeonMetaInfo(int idx, string name, string outputTag, string shortDesc, string ruleDetail,
-                string tierUnit, bool supportsSweep, string[] iconKeys, string[] rewardLabels)
+                string tierUnit, bool supportsSweep, string[] iconKeys, string[] rewardLabels, string[] affixTags)
             {
                 Index = idx;
                 Name = name;
@@ -222,6 +262,7 @@ namespace ShadowForge.Sim
                 SupportsSweep = supportsSweep;
                 RewardIconKeys = iconKeys;
                 RewardLabels = rewardLabels;
+                AffixTags = affixTags;
             }
         }
 
@@ -231,34 +272,48 @@ namespace ShadowForge.Sim
             {
                 0 => new DungeonMetaInfo(
                     0, "红晶矿洞", "产红晶 · 产铜钱",
-                    "击碎赤晶巨矿 · 赢海量红晶与铜钱",
-                    "限时25秒击碎赤晶巨矿脉，赢大量红晶（升世界之树）与铜钱（强装备）。首次通关后解锁一键扫荡，层数越高收益越丰厚！",
+                    "四阶爆晶矿脉 · 狂赚红晶与铜钱",
+                    "地底赤晶矿渊限时25秒！每击破25%矿脉触发一次红晶喷泉大爆，共4阶宝箱阶梯保底，击碎100%晋级下层并解锁扫荡。",
                     "层", true,
                     new[] { "ic_dust", "ic_gold" },
-                    new[] { "红晶", "铜钱" }),
+                    new[] { "红晶", "铜钱" },
+                    new[] { "限时25秒", "四阶爆晶", "阶梯保底" }),
                 1 => new DungeonMetaInfo(
-                    1, "妖王悬赏", "产精铁 · 产唤灵符 · 掉神装",
-                    "限时斩妖王 · 必掉精铁与高品装备",
-                    "限时40秒斩杀悬赏妖王，必掉强化精铁、红晶、唤灵符并额外爆1件高品装备。首通当前难度后解锁更高难度与一键扫荡！",
+                    1, "妖王悬赏", "产精铁 · 唤灵符 · 必掉神装",
+                    "清妖潮充能 · 斩悬赏大妖爆神装",
+                    "限时45秒！先击溃精锐妖潮将裂隙充能至100%，召唤章节大妖王现身，斩杀必得强化精铁、唤灵符与高品神装。",
                     "难度", true,
-                    new[] { "ic_soul", "ic_jade" },
-                    new[] { "强化精铁", "红晶/神装" }),
+                    new[] { "ic_soul", "ic_dust", "ic_jade" },
+                    new[] { "强化精铁", "红晶", "神装/唤灵符" },
+                    new[] { "妖潮充能", "首领降临", "必掉神装" }),
                 2 => new DungeonMetaInfo(
-                    2, "无尽剑塔", "产武学残卷 · 产灵玉 · 不限次数",
-                    "逐层破塔 · 首通狂送残卷与灵玉",
-                    "不消耗每日次数，逐层挑战校验战力上限！每5层镇守一位章节大妖，每通关一层立即领取灵玉、武学残卷与唤灵符。",
+                    2, "无尽剑塔", "产残卷 · 产灵玉 · 不限次数",
+                    "云端古塔连冲 · 每5层镇守大妖",
+                    "不限挑战次数！每层迎战双波剑塔守卫，每5层降临章节大妖首领。通关立即领取灵玉、武学残卷并可一键连冲下层。",
                     "层", false,
-                    new[] { "ic_scroll", "ic_jade" },
-                    new[] { "武学残卷", "灵玉" }),
+                    new[] { "ic_jade", "ic_scroll" },
+                    new[] { "灵玉", "武学残卷" },
+                    new[] { "不限次数", "双波连冲", "5层大妖" }),
                 _ => new DungeonMetaInfo(
-                    3, "演武试炼", "产灵玉 · 产唤灵符 · 产铜钱",
-                    "单挑侠客镜像 · 赢灵玉与唤灵符",
-                    "限时35秒单挑侠客镜像，磨砺单挑爆发与吸血续航，胜出即领灵玉、铜钱与唤灵符。首通第1阶后解锁一键扫荡！",
+                    3, "演武剑台", "产灵玉 · 产铜钱 · 唤灵符",
+                    "山巅擂台单挑 · 决战玄影剑宗",
+                    "限时35秒1v1单挑【玄影剑宗】镜像！对手半血触发剑意金盾护体，破盾斩胜赢取灵玉、铜钱与唤灵符。",
                     "阶", true,
                     new[] { "ic_jade", "ic_gold" },
-                    new[] { "灵玉", "铜钱/唤灵符" }),
+                    new[] { "灵玉", "铜钱" },
+                    new[] { "1v1宗师", "半血剑盾", "首通解扫" }),
             };
         }
+
+        public static int BattleModeToDungeonIndex(BattleMode mode) => mode switch
+        {
+            BattleMode.DungeonDustMine => 0,
+            BattleMode.DungeonBossBounty => 1,
+            BattleMode.DungeonEndlessTower => 2,
+            BattleMode.DungeonArena => 3,
+            BattleMode.DungeonGuildBoss => 4,
+            _ => -1
+        };
 
         public int GetDungeonClearedTier(int dungeonIdx)
         {
@@ -282,8 +337,9 @@ namespace ShadowForge.Sim
             return (int)Math.Clamp(Math.Round(basePwr), 1000.0, int.MaxValue / 2.0);
         }
 
-        public void GetDungeonPreviewRewards(int dungeonIdx, int tier, out string primaryText, out string secondaryText)
+        public List<DungeonRewardItem> GetDungeonPreviewRewardItems(int dungeonIdx, int tier)
         {
+            var list = new List<DungeonRewardItem>(4);
             int t = Math.Max(1, tier);
             float tierMult = 1f + (t - 1) * 0.24f;
             float stScale = MetaConfig.GetStageEconomyScale(Math.Max(Battle.StageIndex, Profile.HighestStageCleared + 1));
@@ -294,30 +350,73 @@ namespace ShadowForge.Sim
             {
                 int dust = (int)Math.Round(360 * totalScale);
                 int gold = (int)Math.Round(290 * totalScale);
-                primaryText = $"红晶 ×{dust:N0}";
-                secondaryText = $"铜钱 ×{gold:N0}";
+                list.Add(new DungeonRewardItem("ic_dust", "红晶", dust, 4));
+                list.Add(new DungeonRewardItem("ic_gold", "铜钱", gold, 3));
             }
             else if (dungeonIdx == 1)
             {
                 int stones = Math.Max(4, (int)Math.Round((4 + (t - 1)) * (1f + Math.Min(3.0f, (stScale - 1f) * 0.35f)) * honorScale));
                 int dust = (int)Math.Round(160 * totalScale);
-                primaryText = $"强化精铁 ×{stones}";
-                secondaryText = $"红晶 ×{dust:N0} · 唤灵符×1 · 神装×1";
+                list.Add(new DungeonRewardItem("ic_soul", "精铁", stones, 4));
+                list.Add(new DungeonRewardItem("ic_dust", "红晶", dust, 3));
+                list.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                list.Add(new DungeonRewardItem("ic_chest_gold", "高品神装", 1, 5));
             }
             else if (dungeonIdx == 2)
             {
                 int jade = 45 + Math.Min(120, t * 4);
                 int scrolls = 3 + Math.Min(18, t / 2);
-                primaryText = $"灵玉 ×{jade}";
-                secondaryText = $"武学残卷 ×{scrolls} · 唤灵符×1";
+                list.Add(new DungeonRewardItem("ic_jade", "灵玉", jade, 4));
+                list.Add(new DungeonRewardItem("ic_scroll", "残卷", scrolls, 3));
+                list.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
             }
             else
             {
                 int jade = 35 + Math.Min(65, (t - 1) * 5);
                 int gold = (int)Math.Round(260 * totalScale);
-                primaryText = $"灵玉 ×{jade}";
-                secondaryText = $"铜钱 ×{gold:N0} · 唤灵符×1";
+                list.Add(new DungeonRewardItem("ic_jade", "灵玉", jade, 4));
+                list.Add(new DungeonRewardItem("ic_gold", "铜钱", gold, 3));
+                list.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
             }
+            return list;
+        }
+
+        public void GetDungeonPreviewRewards(int dungeonIdx, int tier, out string primaryText, out string secondaryText)
+        {
+            var items = GetDungeonPreviewRewardItems(dungeonIdx, tier);
+            primaryText = items.Count > 0 ? $"{items[0].Label} ×{items[0].Amount:N0}" : "";
+            if (items.Count <= 1) secondaryText = "";
+            else if (items.Count == 2) secondaryText = $"{items[1].Label} ×{items[1].Amount:N0}";
+            else
+            {
+                secondaryText = $"{items[1].Label} ×{items[1].Amount:N0}";
+                for (int i = 2; i < items.Count; i++)
+                    secondaryText += $" · {items[i].Label}×{items[i].Amount}";
+            }
+        }
+
+        public const int MaxDailyAdDungeonTickets = 2;
+
+        /// <summary>纯 IAA 每日观影补秘境令剩余次数（UTC+8 每日重置，零逼氪）。</summary>
+        public int GetDailyDungeonAdTicketLeft()
+        {
+            int today = Profile.LastDailyResetDay;
+            int savedDay = Profile.GetExtInt("dg_ad_ticket_day", 0);
+            int used = savedDay == today ? Profile.GetExtInt("dg_ad_ticket_used", 0) : 0;
+            return Math.Max(0, MaxDailyAdDungeonTickets - used);
+        }
+
+        public bool TryClaimAdDungeonTicket()
+        {
+            if (GetDailyDungeonAdTicketLeft() <= 0) return false;
+            int today = Profile.LastDailyResetDay;
+            int used = Profile.GetExtInt("dg_ad_ticket_day", 0) == today ? Profile.GetExtInt("dg_ad_ticket_used", 0) : 0;
+            Profile.SetExtInt("dg_ad_ticket_day", today, monotonicMax: true);
+            Profile.SetExtInt("dg_ad_ticket_used", used + 1, monotonicMax: false);
+            AddCurrency(CurrencyType.DungeonTicket, 1);
+            RecordAdWatched("dungeon_ticket");
+            CommitMutation(MutationPresets.MetaProgress);
+            return true;
         }
 
         public bool CanEnterOrSweepDungeon(int dungeonIdx, out bool willUseTicket)
@@ -356,7 +455,7 @@ namespace ShadowForge.Sim
             }
             if (!CanEnterOrSweepDungeon(dungeonIdx, out willUseTicket))
             {
-                lockReason = "今日免费次数与秘境令已用尽，明日零点刷新";
+                lockReason = "今日免费次数与秘境令已用尽，可观影补令或明日重置";
                 return false;
             }
             return true;
@@ -381,14 +480,15 @@ namespace ShadowForge.Sim
         {
             failReason = "";
             if (dungeonIdx < 0 || dungeonIdx > 3) { failReason = "无效的秘境副本"; return false; }
-            if (Battle.Mode != BattleMode.MainCampaign)
+            // 允许从主线进入，也允许在【秘境结算态】直接无缝连冲下一层/再战，仅拦截正在激战中的重复入场！
+            if (Battle.Mode != BattleMode.MainCampaign && Battle.Phase != BattlePhase.DungeonResult)
             {
                 failReason = "正在秘境战斗中，请先完成或退出当前战斗！";
                 return false;
             }
             if (!CanEnterOrSweepDungeon(dungeonIdx, out _))
             {
-                failReason = "今日免费次数与秘境令均已用尽，明日零点刷新";
+                failReason = "今日免费次数与秘境令均已用尽，可观影补令或明日重置";
                 return false;
             }
             if (!TryConsumeDungeonEntry(dungeonIdx))
@@ -407,6 +507,7 @@ namespace ShadowForge.Sim
             int tierToRun = overrideTier > 0
                 ? Math.Clamp(overrideTier, 1, GetDungeonNextTier(dungeonIdx))
                 : GetDungeonNextTier(dungeonIdx);
+            LastDungeonSettlement = null;
             bool ok = Battle.EnterDungeon(mode, tierToRun);
             if (ok && dungeonIdx != 3) { Profile.TotalDungeonRuns++; RecordDailyActivityAction("daily_act_dungeons", 1); }
             if (ok && dungeonIdx == 3) { Profile.TotalArenaBattles++; RecordDailyActivityAction("daily_act_shop_arena", 1); }
@@ -414,9 +515,28 @@ namespace ShadowForge.Sim
             return ok;
         }
 
+        /// <summary>在秘境结算界面一键无缝进入下一层（无尽剑塔/红晶矿洞/妖王悬赏/演武剑台均可连冲！）。</summary>
+        public bool TryContinueNextDungeonTier(out string failReason)
+        {
+            failReason = "";
+            int idx = BattleModeToDungeonIndex(Battle.DungeonLastMode);
+            if (idx < 0 || idx > 3) { failReason = "当前无可续战秘境"; return false; }
+            int nextTier = GetDungeonNextTier(idx);
+            return TryEnterDungeon(idx, out failReason, nextTier);
+        }
+
+        /// <summary>在秘境结算界面一键重战当前层级。</summary>
+        public bool TryRetryCurrentDungeon(out string failReason)
+        {
+            failReason = "";
+            int idx = BattleModeToDungeonIndex(Battle.DungeonLastMode);
+            if (idx < 0 || idx > 3) { failReason = "当前无可重战秘境"; return false; }
+            return TryEnterDungeon(idx, out failReason, Math.Max(1, Battle.DungeonFloor));
+        }
+
         public bool TrySweepDungeon(int dungeonIdx) => TrySweepDungeon(dungeonIdx, out _);
 
-        public bool TrySweepDungeon(int dungeonIdx, out string failReason)
+        public bool TrySweepDungeon(int dungeonIdx, out string failReason, int overrideTier = 0)
         {
             if (!CanSweepDungeon(dungeonIdx, out _, out failReason)) return false;
             if (!TryConsumeDungeonEntry(dungeonIdx))
@@ -434,19 +554,36 @@ namespace ShadowForge.Sim
                 1 => BattleMode.DungeonBossBounty,
                 _ => BattleMode.DungeonArena
             };
-            int sweptTier = Math.Max(1, GetDungeonClearedTier(dungeonIdx));
-            GrantDungeonRewards(mode, true, Battle.Stats.Attack * 80, sweptTier, isSweep: true);
+            int maxCleared = Math.Max(1, GetDungeonClearedTier(dungeonIdx));
+            int sweptTier = overrideTier > 0 ? Math.Clamp(overrideTier, 1, maxCleared) : maxCleared;
+            GrantDungeonRewards(mode, true, Battle.Stats.Attack * 80L, sweptTier, isSweep: true);
             CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
 
-        void GrantDungeonRewards(BattleMode mode, bool victory, int damageDealt, int overrideTier = 0, bool isSweep = false)
+        void GrantDungeonRewards(BattleMode mode, bool victory, long damageDealt, int overrideTier = 0, bool isSweep = false)
         {
             int runTier = overrideTier > 0 ? overrideTier : Math.Max(1, Battle.DungeonFloor);
             float tierMult = 1f + (runTier - 1) * 0.24f;
             float stScale = MetaConfig.GetStageEconomyScale(Math.Max(Battle.StageIndex, Profile.HighestStageCleared + 1));
             float honorScale = Profile.TotalAdWatches >= 30 ? 1.20f : 1.0f;
             float totalScale = stScale * honorScale * tierMult;
+
+            int dgIdx = BattleModeToDungeonIndex(mode);
+            var snap = new DungeonSettlementSnapshot
+            {
+                Mode = mode,
+                DungeonIndex = dgIdx,
+                DungeonName = dgIdx >= 0 && dgIdx <= 3 ? GetDungeonDisplayInfo(dgIdx).Name : "仙盟魔尊",
+                Tier = runTier,
+                TierUnit = dgIdx >= 0 && dgIdx <= 3 ? GetDungeonDisplayInfo(dgIdx).TierUnit : "阶",
+                Victory = victory,
+                IsSweep = isSweep,
+                ElapsedSec = isSweep ? 0f : Battle.DungeonElapsedSec,
+                DamageDealt = Math.Max(0L, damageDealt),
+                MilestonesCleared = isSweep ? 4 : Battle.DungeonMilestonesCleared,
+                MilestonesTotal = mode == BattleMode.DungeonDustMine ? 4 : (mode == BattleMode.DungeonBossBounty ? 2 : 1),
+            };
 
             if (mode == BattleMode.DungeonDustMine)
             {
@@ -459,17 +596,28 @@ namespace ShadowForge.Sim
                     int gold = (int)Math.Round(290 * totalScale);
                     AddCurrency(CurrencyType.ArcaneDust, dust);
                     AddCurrency(CurrencyType.Gold, gold);
+                    snap.FirstClearSweepUnlocked = firstClearUnlock;
+                    snap.MilestonesCleared = 4;
+                    snap.Rewards.Add(new DungeonRewardItem("ic_dust", "红晶", dust, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_gold", "铜钱", gold, 3));
                     string suffix = firstClearUnlock ? " · 已解锁一键扫荡!" : "";
+                    snap.SummaryLine = $"{(isSweep ? "红晶矿洞扫荡" : $"红晶矿洞第{runTier}层全破")}：4/4 晶箱满收{suffix}";
                     EmitMeta(MetaEventType.DungeonCleared, 0, dust,
                         $"{(isSweep ? "红晶矿洞扫荡" : $"红晶矿洞第{runTier}层击破")}：红晶+{dust:N0} 铜钱+{gold:N0}{suffix}");
                 }
                 else
                 {
-                    int dust = (int)Math.Round(130 * stScale * honorScale);
-                    int gold = (int)Math.Round(100 * stScale * honorScale);
+                    // 阶梯保底宝箱：击破 0/1/2/3 阶矿脉分别发放 30% / 48% / 68% / 86% 收益，永不空手而归！
+                    int m = Math.Clamp(Battle.DungeonMilestonesCleared, 0, 3);
+                    float ratio = m == 0 ? 0.30f : (m == 1 ? 0.48f : (m == 2 ? 0.68f : 0.86f));
+                    int dust = Math.Max(40, (int)Math.Round(360 * totalScale * ratio));
+                    int gold = Math.Max(30, (int)Math.Round(290 * totalScale * ratio));
                     AddCurrency(CurrencyType.ArcaneDust, dust);
                     AddCurrency(CurrencyType.Gold, gold);
-                    EmitMeta(MetaEventType.DungeonCleared, 0, dust, $"红晶矿洞未击碎 · 保底红晶+{dust:N0} 铜钱+{gold:N0}");
+                    snap.Rewards.Add(new DungeonRewardItem("ic_dust", "红晶", dust, 3));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_gold", "铜钱", gold, 2));
+                    snap.SummaryLine = $"击破 {m}/4 阶矿晶 · 按阶发放保底宝箱奖励";
+                    EmitMeta(MetaEventType.DungeonCleared, 0, dust, $"红晶矿洞破{m}阶 · 保底红晶+{dust:N0} 铜钱+{gold:N0}");
                 }
             }
             else if (mode == BattleMode.DungeonBossBounty)
@@ -491,7 +639,14 @@ namespace ShadowForge.Sim
                         Battle.EquipDirect(loot);
                     else
                         Battle.SalvageItem(loot, true);
-                    string suffix = firstClearUnlock ? " · 已解锁扫荡!" : "";
+                    snap.FirstClearSweepUnlocked = firstClearUnlock;
+                    snap.BonusEquipName = equippedLoot ? $"已直穿 [{loot.Name}]" : $"[{loot.Name}] 已化红晶";
+                    snap.Rewards.Add(new DungeonRewardItem("ic_soul", "强化精铁", stones, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_dust", "红晶", dust, 3));
+                    snap.Rewards.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_chest_gold", loot.Name, 1, Math.Clamp((int)loot.Rarity, 3, 5)));
+                    string suffix = firstClearUnlock ? " · 已解锁一键扫荡!" : "";
+                    snap.SummaryLine = $"悬赏妖王伏诛 · {snap.BonusEquipName}{suffix}";
                     EmitMeta(MetaEventType.DungeonCleared, 1, stones,
                         equippedLoot
                             ? $"妖王悬赏通关：精铁+{stones} 红晶+{dust:N0} 唤灵符+1 换装[{loot.Name}]{suffix}"
@@ -501,6 +656,8 @@ namespace ShadowForge.Sim
                 {
                     int dust = (int)Math.Round(60 * stScale * honorScale);
                     AddCurrency(CurrencyType.ArcaneDust, dust);
+                    snap.Rewards.Add(new DungeonRewardItem("ic_dust", "红晶", dust, 2));
+                    snap.SummaryLine = "悬赏妖王未伏诛 · 已发放保底红晶，强化后可再战";
                     EmitMeta(MetaEventType.DungeonCleared, 1, dust, $"妖王悬赏撤退：获得保底红晶+{dust:N0}");
                 }
             }
@@ -508,18 +665,26 @@ namespace ShadowForge.Sim
             {
                 if (victory)
                 {
-                    Profile.EndlessTowerFloor++;
-                    if (Profile.EndlessTowerFloor > Profile.DungeonClearedTier[2])
-                        Profile.DungeonClearedTier[2] = Profile.EndlessTowerFloor;
-                    int jade = 45 + Math.Min(120, Profile.EndlessTowerFloor * 4);
-                    int scrolls = 3 + Math.Min(18, Profile.EndlessTowerFloor / 2);
+                    bool advancedNewFloor = runTier > Profile.EndlessTowerFloor;
+                    if (advancedNewFloor) Profile.EndlessTowerFloor = runTier;
+                    if (runTier > Profile.DungeonClearedTier[2])
+                        Profile.DungeonClearedTier[2] = runTier;
+                    int jade = 45 + Math.Min(120, runTier * 4);
+                    int scrolls = 3 + Math.Min(18, runTier / 2);
                     AddCurrency(CurrencyType.Jade, jade);
                     AddCurrency(CurrencyType.TalentScroll, scrolls);
                     AddCurrency(CurrencyType.SummonTicket, 1);
-                    EmitMeta(MetaEventType.DungeonCleared, 2, Profile.EndlessTowerFloor, $"无尽剑塔第 {Profile.EndlessTowerFloor} 层首通！灵玉+{jade} 残卷+{scrolls}");
+                    snap.Rewards.Add(new DungeonRewardItem("ic_jade", "灵玉", jade, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_scroll", "武学残卷", scrolls, 3));
+                    snap.Rewards.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                    snap.SummaryLine = runTier % 5 == 0
+                        ? $"剑塔第 {runTier} 层大妖伏诛！解锁第 {runTier + 1} 层"
+                        : $"无尽剑塔第 {runTier} 层突破！可一键连冲第 {runTier + 1} 层";
+                    EmitMeta(MetaEventType.DungeonCleared, 2, runTier, $"无尽剑塔第 {runTier} 层首通！灵玉+{jade} 残卷+{scrolls}");
                 }
                 else
                 {
+                    snap.SummaryLine = $"止步剑塔第 {runTier} 层 · 提升装备或流派后可无限再战";
                     EmitMeta(MetaEventType.DungeonCleared, 2, 0, "无尽剑塔挑战未通过，提升战力后再试");
                 }
             }
@@ -535,28 +700,42 @@ namespace ShadowForge.Sim
                     AddCurrency(CurrencyType.Jade, jade);
                     AddCurrency(CurrencyType.Gold, gold);
                     AddCurrency(CurrencyType.SummonTicket, 1);
-                    string suffix = firstClearUnlock ? " · 已解锁扫荡!" : "";
-                    EmitMeta(MetaEventType.DungeonCleared, 3, jade, $"演武试炼获胜！灵玉+{jade} 铜钱+{gold:N0} 唤灵符+1{suffix}");
+                    snap.FirstClearSweepUnlocked = firstClearUnlock;
+                    snap.Rewards.Add(new DungeonRewardItem("ic_jade", "灵玉", jade, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_gold", "铜钱", gold, 3));
+                    snap.Rewards.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                    string suffix = firstClearUnlock ? " · 已解锁一键扫荡!" : "";
+                    snap.SummaryLine = $"剑台决战胜出 · 击破玄影剑宗第 {runTier} 阶{suffix}";
+                    EmitMeta(MetaEventType.DungeonCleared, 3, jade, $"演武剑台获胜！灵玉+{jade} 铜钱+{gold:N0} 唤灵符+1{suffix}");
                 }
                 else
                 {
                     int gold = (int)Math.Round(80 * stScale * honorScale);
                     AddCurrency(CurrencyType.Gold, gold);
-                    EmitMeta(MetaEventType.DungeonCleared, 3, 0, $"演武试炼惜败，获鼓励铜钱+{gold:N0}");
+                    snap.Rewards.Add(new DungeonRewardItem("ic_gold", "铜钱", gold, 2));
+                    snap.SummaryLine = "玄影剑宗攻势凌厉 · 已发放演武鼓励铜钱";
+                    EmitMeta(MetaEventType.DungeonCleared, 3, 0, $"演武剑台惜败，获鼓励铜钱+{gold:N0}");
                 }
             }
             else if (mode == BattleMode.DungeonGuildBoss)
             {
-                int effDmg = Math.Max(1500, damageDealt);
-                if (effDmg > Profile.GuildBossBestDamage) Profile.GuildBossBestDamage = effDmg;
-                int contribGain = 95 + Profile.GuildLevel * 20 + Math.Min(140, effDmg / 4000);
-                int soulGain = 12 + Profile.GuildLevel * 3 + Math.Min(16, effDmg / 10000);
-                int dustGain = (int)Math.Round((160 + Profile.GuildLevel * 30 + Math.Min(260, effDmg / 2500)) * (1f + Math.Min(4f, (stScale - 1f) * 0.45f)) * honorScale);
+                long effDmg = Math.Max(1500L, damageDealt);
+                int clampedDmg = (int)Math.Min(int.MaxValue / 2, effDmg);
+                if (clampedDmg > Profile.GuildBossBestDamage) Profile.GuildBossBestDamage = clampedDmg;
+                int contribGain = 95 + Profile.GuildLevel * 20 + Math.Min(140, clampedDmg / 4000);
+                int soulGain = 12 + Profile.GuildLevel * 3 + Math.Min(16, clampedDmg / 10000);
+                int dustGain = (int)Math.Round((160 + Profile.GuildLevel * 30 + Math.Min(260, clampedDmg / 2500)) * (1f + Math.Min(4f, (stScale - 1f) * 0.45f)) * honorScale);
                 Profile.GuildContrib += contribGain;
                 AddCurrency(CurrencyType.SoulStone, soulGain);
                 AddCurrency(CurrencyType.ArcaneDust, dustGain);
-                EmitMeta(MetaEventType.DungeonCleared, 4, effDmg, $"仙盟魔尊实机讨伐：伤害 {effDmg:N0}！魂晶+{soulGain} 盟贡+{contribGain} 红晶+{dustGain:N0}");
+                snap.Rewards.Add(new DungeonRewardItem("ic_soul", "魂晶", soulGain, 4));
+                snap.Rewards.Add(new DungeonRewardItem("ic_dust", "红晶", dustGain, 3));
+                snap.Rewards.Add(new DungeonRewardItem("ic_gold", "仙盟贡献", contribGain, 3));
+                snap.SummaryLine = $"仙盟魔尊实机讨伐 · 累计伤害 {effDmg:N0}";
+                EmitMeta(MetaEventType.DungeonCleared, 4, clampedDmg, $"仙盟魔尊实机讨伐：伤害 {effDmg:N0}！魂晶+{soulGain} 盟贡+{contribGain} 红晶+{dustGain:N0}");
             }
+
+            LastDungeonSettlement = snap;
             SaveDirty = true;
         }
     }

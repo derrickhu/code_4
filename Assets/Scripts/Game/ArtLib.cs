@@ -207,7 +207,7 @@ namespace ShadowForge
             return sp;
         }
 
-        public static Sprite LoadUi(string uiName) => Load("UI/" + uiName);
+        public static Sprite LoadUi(string uiName) => Load("UI/" + uiName) ?? Load("Icons/" + uiName);
 
         public static Sprite WhiteRect => GetProc("proc_white", 16, 16, 16f, BuildSolid);
         public static Sprite RoundedBox => GetProc("proc_round", 64, 64, 64f, BuildRoundedBox, new Vector4(18, 18, 18, 18));

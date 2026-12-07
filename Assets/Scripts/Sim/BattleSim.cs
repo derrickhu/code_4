@@ -30,8 +30,21 @@ namespace ShadowForge.Sim
         public float RunProgressTimer { get; private set; }
         public float ScrollSpeed { get; private set; }
         public float DungeonTimerLeft { get; private set; }
-        public int DungeonDamageDealt { get; private set; }
+        public float DungeonTimeLimit { get; private set; } = 25f;
+        public float DungeonElapsedSec { get; private set; }
+        public long DungeonDamageDealt { get; private set; }
         public int DungeonFloor { get; private set; } = 1;
+        public int DungeonSubWave { get; private set; } = 1;
+        public int DungeonSubWaveTotal { get; private set; } = 1;
+        public float DungeonProgress01 { get; private set; }
+        public int DungeonMilestonesCleared { get; private set; }
+        public float DungeonIntroTimer { get; private set; }
+        public float DungeonResultAnimTimer { get; private set; }
+        public bool HoldDungeonResultForUi { get; set; } = false; // 由 BattleHudView 开启：实机 UI 停留秘境场景展示结算大弹窗直至玩家确认；纯 Sim 无头仿真自动退场
+        public bool DungeonLastVictory { get; private set; }
+        public BattleMode DungeonLastMode { get; private set; }
+        public string DungeonActiveAffix { get; private set; } = "";
+        int _dungeonWaveInitialCount = 1;
 
         public int HeroLevel { get; private set; } = 1;
         public int HeroExp { get; private set; } = 0;
@@ -466,6 +479,32 @@ namespace ShadowForge.Sim
                     return;
                 }
 
+                if (Phase == BattlePhase.DungeonIntro)
+                {
+                    DungeonIntroTimer = Math.Max(0f, DungeonIntroTimer - dt);
+                    ScrollSpeed = DungeonIntroTimer > 0.55f ? 1.85f : 0f;
+                    if (DungeonIntroTimer <= 0f)
+                    {
+                        Phase = BattlePhase.Fighting;
+                        ScrollSpeed = 0f;
+                    }
+                    return;
+                }
+
+                if (Phase == BattlePhase.DungeonResult)
+                {
+                    ScrollSpeed = 0f;
+                    _pendingStrikes.Clear();
+                    _pendingEnemyStrikes.Clear();
+                    _whirlwindTicksLeft = 0;
+                    _swordRainWavesLeft = 0;
+                    if (DungeonResultAnimTimer > 0f)
+                        DungeonResultAnimTimer = Math.Max(0f, DungeonResultAnimTimer - dt);
+                    else if (!HoldDungeonResultForUi)
+                        ReturnFromDungeonResult();
+                    return;
+                }
+
                 if (Phase == BattlePhase.BossIntro)
                 {
                     ScrollSpeed = 0f;
@@ -539,14 +578,16 @@ namespace ShadowForge.Sim
                     return;
                 }
 
-                // Fighting 或 BossFight（含秘境倒计时）
+                // Fighting 或 BossFight（含秘境倒计时与实时进度更新）
                 ScrollSpeed = 0f;
                 if (Mode != BattleMode.MainCampaign)
                 {
-                    DungeonTimerLeft -= dt;
+                    DungeonElapsedSec += dt;
+                    DungeonTimerLeft = Math.Max(0f, DungeonTimerLeft - dt);
+                    UpdateDungeonLiveProgress();
                     if (DungeonTimerLeft <= 0f)
                     {
-                        // 仅仙盟魔尊为 30s 累计打伤害分红；红晶矿洞/妖王悬赏/无尽剑塔/演武试炼均须限时击破目标判胜！
+                        // 仅仙盟魔尊为 30s 累计打伤害分红；红晶矿渊/妖王悬赏/无尽剑塔/演武剑台均须限时击破目标判胜！
                         FinishDungeon(Mode == BattleMode.DungeonGuildBoss);
                         return;
                     }
@@ -585,6 +626,8 @@ namespace ShadowForge.Sim
 
                     if (Mode != BattleMode.MainCampaign)
                     {
+                        if (DungeonSubWave < DungeonSubWaveTotal && AdvanceDungeonNextSubWave())
+                            return;
                         FinishDungeon(true);
                         return;
                     }
@@ -726,6 +769,16 @@ namespace ShadowForge.Sim
             IsPaused = false; // 进本立即开打，彻底杜绝暂停态进本卡死不动！
             DungeonFloor = Math.Max(1, towerFloor);
             DungeonDamageDealt = 0;
+            DungeonElapsedSec = 0f;
+            DungeonMilestonesCleared = 0;
+            DungeonSubWave = 1;
+            DungeonSubWaveTotal = 1;
+            DungeonProgress01 = 0f;
+            DungeonLastVictory = false;
+            DungeonLastMode = mode;
+            DungeonResultAnimTimer = 0f;
+            _dungeonWaveInitialCount = 1;
+
             Enemies.Clear();
             GroundLoots.Clear();
             _pendingStrikes.Clear();
@@ -735,16 +788,24 @@ namespace ShadowForge.Sim
             HeroHp = Stats.MaxHp;
             HeroShield = 0;
             HeroRage = Math.Max(HeroRage, 65f);
-            Phase = BattlePhase.Fighting;
-            ScrollSpeed = 0f;
+
+            // 业界顶配 1.15s 秘境入场开场仪式（0 帧满屏切入专属实景 + 霸气标题横幅 + 角色跑入落位，绝不 0.1s 秒杀闪退！）
+            Phase = BattlePhase.DungeonIntro;
+            DungeonIntroTimer = 1.15f;
+            ScrollSpeed = 1.85f;
 
             float scale = SimBalance.StageMobScale(StageIndex);
+            int tier = Math.Max(1, DungeonFloor);
+
             if (mode == BattleMode.DungeonDustMine)
             {
-                // 红晶矿洞（彻底废除旧版 5.36 亿血不死铠甲兵！）：实体可击碎赤晶巨矿脉，血条肉眼清晰递减，击碎爆海量红晶铜钱并解锁扫荡！
+                // ① 赤晶矿渊：地底赤晶矿脉「4 阶护晶裂变 · 每破 25% 爆红晶喷泉」
+                DungeonTimeLimit = 25f;
                 DungeonTimerLeft = 25f;
-                int tier = Math.Max(1, DungeonFloor);
-                long veinHp = (long)Math.Clamp(Math.Round(3200.0 * Math.Pow(1.62, Math.Min(tier - 1, 35))), 2800.0, 5e12);
+                DungeonSubWave = 1;
+                DungeonSubWaveTotal = 4;
+                DungeonActiveAffix = "四阶裂变 · 每破25%爆红晶喷泉";
+                long veinHp = (long)Math.Clamp(Math.Round(6000.0 * Math.Pow(1.62, Math.Min(tier - 1, 35))), 5500.0, 8e12);
                 var vein = new EnemyUnit
                 {
                     Id = _nextId++,
@@ -752,10 +813,11 @@ namespace ShadowForge.Sim
                     Role = EnemyRole.Tank,
                     Name = $"赤晶巨矿脉 · 第{tier}层",
                     ArtKey = "Enemies/dg_crystal_vein",
-                    VisualScale = 1.50f,
+                    VisualScale = 1.56f,
                     IsElite = true,
                     IsBoss = false,
                     IsDummy = false,
+                    CrystalStageGatesLeft = 3, // 75% / 50% / 25% 三道护晶爆发阀 + 0% 终极爆矿 = 4 阶红晶喷泉！
                     MaxHp = veinHp,
                     Hp = veinHp,
                     Attack = 0,
@@ -763,46 +825,58 @@ namespace ShadowForge.Sim
                     AttackRange = 9f,
                     AttackInterval = 99f,
                     AttackTimer = 99f,
-                    X = HeroX + 1.66f
+                    X = HeroX + 1.82f
                 };
                 Enemies.Add(vein);
             }
             else if (mode == BattleMode.DungeonBossBounty)
             {
-                DungeonTimerLeft = 40f;
-                int tier = Math.Max(1, DungeonFloor);
+                // ② 妖王悬赏（暗能裂隙二段战）：先清 4 只精锐妖潮充能 0%→100%，满能瞬间悬赏大妖王雷鸣降临！
+                DungeonTimeLimit = 45f;
+                DungeonTimerLeft = 45f;
+                DungeonSubWave = 1;
+                DungeonSubWaveTotal = 2;
                 int chIdx = (tier - 1) % EnemyCatalog.TotalChapters;
                 var ch = EnemyCatalog.Chapters[chIdx];
-                var boss = CreateEnemy(ch.BossType, scale * 0.85f, HeroX + 3.0f, overrideMech: ch.BossMechanic);
-                boss.Name = $"悬赏·{EnemyCatalog.Get(ch.BossType).Name} (难度{tier})";
-                boss.MaxHp = (long)Math.Clamp(Math.Round(4800.0 * Math.Pow(1.64, Math.Min(tier - 1, 35))), 4200.0, 8e12);
-                boss.Hp = boss.MaxHp;
-                boss.Attack = (int)Math.Clamp(Math.Round(48.0 * Math.Pow(1.38, Math.Min(tier - 1, 35))), 18.0, 10_000_000.0);
-                Enemies.Add(boss);
-                Emit(new BattleEvent
-                {
-                    Type = BattleEventType.BossArenaEnter,
-                    TargetId = boss.Id,
-                    IntParam = chIdx,
-                    IntParam2 = (int)ch.BossType,
-                    BoolParam = true
-                });
+                string bossTitle = EnemyCatalog.Get(ch.BossType).Name;
+                DungeonActiveAffix = $"先清妖潮充能 · {bossTitle}降临";
+
+                float mobHpScale = (float)Math.Clamp(Math.Pow(1.52, Math.Min(tier - 1, 32)), 1.0, 1e8);
+                float mobAtkScale = (float)Math.Clamp(Math.Pow(1.30, Math.Min(tier - 1, 32)), 1.0, 1e6);
+                var f = CreateEnemy(ch.FrontPool[_rng.Next(ch.FrontPool.Length)], mobHpScale * 1.1f, HeroX + 2.15f, mobAtkScale * 0.72f);
+                var m = CreateEnemy(ch.MidPool[_rng.Next(ch.MidPool.Length)], mobHpScale * 1.2f, HeroX + 2.85f, mobAtkScale * 0.75f);
+                var el = CreateEnemy(ch.ElitePool[_rng.Next(ch.ElitePool.Length)], mobHpScale * 1.6f, HeroX + 3.45f, mobAtkScale * 0.85f);
+                el.Name = $"悬赏妖卫 · 难度{tier}";
+                var b = CreateEnemy(ch.BackPool[_rng.Next(ch.BackPool.Length)], mobHpScale * 1.05f, HeroX + 4.35f, mobAtkScale * 0.72f);
+                Enemies.Add(f);
+                Enemies.Add(m);
+                Enemies.Add(el);
+                Enemies.Add(b);
+                _dungeonWaveInitialCount = Enemies.Count;
             }
             else if (mode == BattleMode.DungeonEndlessTower)
             {
-                DungeonTimerLeft = 42f;
-                float tScale = 0.75f * (float)Math.Pow(1.22, Math.Max(0, DungeonFloor - 1));
-                var ch = EnemyCatalog.Chapters[(Math.Max(1, DungeonFloor) - 1) % EnemyCatalog.TotalChapters];
-                if (DungeonFloor % 5 == 0)
+                // ③ 无尽剑塔：常规层双波连战（云端剑塔专属实景）；每 5 层直面章节大妖首领镇守（10 管血条 + 章节妖域）！
+                DungeonTimeLimit = 45f;
+                DungeonTimerLeft = 45f;
+                bool isBossFloor = tier % 5 == 0;
+                DungeonSubWave = 1;
+                DungeonSubWaveTotal = isBossFloor ? 1 : 2;
+                DungeonActiveAffix = isBossFloor ? "五层大妖 · 破招试炼" : "双波连战 · 逐层登顶";
+
+                float tScale = 0.85f * (float)Math.Pow(1.24, Math.Min(Math.Max(0, tier - 1), 40));
+                float aScale = 0.75f * (float)Math.Pow(1.18, Math.Min(Math.Max(0, tier - 1), 40));
+                var ch = EnemyCatalog.Chapters[(tier - 1) % EnemyCatalog.TotalChapters];
+                if (isBossFloor)
                 {
-                    // 每 5 层登台一位独立章节大妖首领 + 1 名后排远程卫兵
-                    var boss = CreateEnemy(ch.BossType, tScale * 0.14f, HeroX + 3.1f, tScale * 0.45f,
-                        EnemyCatalog.RollAffixes(StageIndex + DungeonFloor, true, EnemyCatalog.Get(ch.BossType).Projectile != EnemyProjectileKind.None, _rng),
+                    var boss = CreateEnemy(ch.BossType, tScale * 0.22f, HeroX + 3.05f, aScale * 0.65f,
+                        EnemyCatalog.RollAffixes(StageIndex + tier, true, EnemyCatalog.Get(ch.BossType).Projectile != EnemyProjectileKind.None, _rng),
                         ch.BossMechanic);
                     boss.Name = $"剑塔首领·{EnemyCatalog.Get(ch.BossType).Name}";
-                    boss.MaxHp = Math.Max(1100L, (long)Math.Round(boss.MaxHp * 1.15));
+                    boss.MaxHp = Math.Max(4500L, (long)Math.Round(boss.MaxHp * 1.25));
                     boss.Hp = boss.MaxHp;
                     Enemies.Add(boss);
+                    Enemies.Add(CreateEnemy(ch.BackPool[_rng.Next(ch.BackPool.Length)], tScale * 0.85f, HeroX + 4.35f, aScale * 0.65f));
                     Emit(new BattleEvent
                     {
                         Type = BattleEventType.BossArenaEnter,
@@ -811,40 +885,58 @@ namespace ShadowForge.Sim
                         IntParam2 = (int)ch.BossType,
                         BoolParam = true
                     });
-
-                    var backType = ch.BackPool[_rng.Next(ch.BackPool.Length)];
-                    Enemies.Add(CreateEnemy(backType, tScale * 0.85f, HeroX + 4.35f, tScale * 0.55f));
                 }
                 else
                 {
-                    var fType = ch.FrontPool[_rng.Next(ch.FrontPool.Length)];
-                    var mType = ch.MidPool[_rng.Next(ch.MidPool.Length)];
-                    var bType = ch.BackPool[_rng.Next(ch.BackPool.Length)];
-                    var eType = ch.ElitePool[_rng.Next(ch.ElitePool.Length)];
-                    Enemies.Add(CreateEnemy(fType, tScale, HeroX + 2.0f));
-                    Enemies.Add(CreateEnemy(mType, tScale * 1.05f, HeroX + 2.8f));
-                    var chief = CreateEnemy(eType, tScale * 1.25f, HeroX + 3.4f);
-                    chief.Name = $"剑塔镇守·{DungeonFloor}层";
-                    Enemies.Add(chief);
-                    Enemies.Add(CreateEnemy(bType, tScale * 0.95f, HeroX + 4.45f));
+                    Enemies.Add(CreateEnemy(ch.FrontPool[_rng.Next(ch.FrontPool.Length)], tScale, HeroX + 2.10f, aScale));
+                    Enemies.Add(CreateEnemy(ch.MidPool[_rng.Next(ch.MidPool.Length)], tScale * 1.08f, HeroX + 2.85f, aScale));
+                    Enemies.Add(CreateEnemy(ch.BackPool[_rng.Next(ch.BackPool.Length)], tScale * 0.95f, HeroX + 4.15f, aScale));
                 }
+                _dungeonWaveInitialCount = Enemies.Count;
             }
             else if (mode == BattleMode.DungeonArena)
             {
+                // ④ 演武剑台：山巅朱檐演武擂台 1v1 单挑真侠客镜像【玄影剑宗】（10 管血条 + 半血剑意金盾！）
+                DungeonTimeLimit = 35f;
                 DungeonTimerLeft = 35f;
-                int tier = Math.Max(1, DungeonFloor);
-                var rival = CreateEnemy(EnemyArchetype.Knight, scale, HeroX + 2.4f);
-                rival.Name = $"侠客镜像 · 第{tier}阶";
-                rival.MaxHp = (long)Math.Clamp(Math.Round(3800.0 * Math.Pow(1.58, Math.Min(tier - 1, 35))), 3200.0, 5e12);
+                DungeonSubWave = 1;
+                DungeonSubWaveTotal = 1;
+                DungeonActiveAffix = "1v1 宗师镜像 · 半血剑意护体";
+                var rival = new EnemyUnit
+                {
+                    Id = _nextId++,
+                    Type = EnemyArchetype.BossTreant,
+                    Role = EnemyRole.BossMelee,
+                    Projectile = EnemyProjectileKind.None,
+                    BossMechanic = BossMechanicKind.MoltenShield,
+                    Name = $"玄影剑宗 · 第{tier}阶",
+                    ArtKey = "Enemies/dg_mirror_swordsman",
+                    VisualScale = 1.32f,
+                    IsElite = true,
+                    IsBoss = true,
+                    IsDummy = false,
+                    CrystalStageGatesLeft = 1, // 半血触发「剑意护体」金盾转阶段！
+                    MaxHp = (long)Math.Clamp(Math.Round(7200.0 * Math.Pow(1.58, Math.Min(tier - 1, 35))), 6400.0, 8e12),
+                    Attack = (int)Math.Clamp(Math.Round(46.0 * Math.Pow(1.34, Math.Min(tier - 1, 35))), 18.0, 8_000_000.0),
+                    MoveSpeed = 1.65f,
+                    AttackRange = 1.85f,
+                    AttackInterval = 1.45f,
+                    AttackTimer = 1.05f,
+                    SpecialCooldown = 5.2f,
+                    X = HeroX + 2.65f
+                };
                 rival.Hp = rival.MaxHp;
-                rival.Attack = (int)Math.Clamp(Math.Round(42.0 * Math.Pow(1.35, Math.Min(tier - 1, 35))), 16.0, 8_000_000.0);
                 Enemies.Add(rival);
             }
             else if (mode == BattleMode.DungeonGuildBoss)
             {
+                DungeonTimeLimit = 30f;
                 DungeonTimerLeft = 30f;
+                DungeonSubWave = 1;
+                DungeonSubWaveTotal = 1;
+                DungeonActiveAffix = "限时30秒 · 累计伤害分红";
                 var raidBoss = CreateEnemy(EnemyArchetype.BossInfernoLord, scale, HeroX + 2.95f, overrideMech: BossMechanicKind.InfernoPhase);
-                raidBoss.Name = $"仙盟魔尊·九幽焚天 (Lv.{DungeonFloor * 10})";
+                raidBoss.Name = $"仙盟魔尊·九幽焚天 (Lv.{tier * 10})";
                 raidBoss.MaxHp = int.MaxValue / 4;
                 raidBoss.Hp = raidBoss.MaxHp;
                 raidBoss.Attack = Math.Max(14, (int)Math.Round(Stats.MaxHp * 0.06f));
@@ -859,19 +951,169 @@ namespace ShadowForge.Sim
                     BoolParam = true
                 });
             }
+
+            Emit(new BattleEvent
+            {
+                Type = BattleEventType.DungeonIntroStarted,
+                IntParam = (int)mode,
+                IntParam2 = tier,
+                FloatParam = DungeonIntroTimer
+            });
+            Emit(new BattleEvent
+            {
+                Type = BattleEventType.DungeonWavePhase,
+                IntParam = DungeonSubWave,
+                IntParam2 = DungeonSubWaveTotal,
+                BoolParam = mode == BattleMode.DungeonArena || mode == BattleMode.DungeonGuildBoss
+            });
             return true;
+        }
+
+        bool AdvanceDungeonNextSubWave()
+        {
+            int tier = Math.Max(1, DungeonFloor);
+            if (Mode == BattleMode.DungeonBossBounty && DungeonSubWave == 1)
+            {
+                // 妖潮充能 100% 满！悬赏大妖王雷鸣降临！
+                DungeonSubWave = 2;
+                DungeonMilestonesCleared = 1;
+                Enemies.Clear();
+                int chIdx = (tier - 1) % EnemyCatalog.TotalChapters;
+                var ch = EnemyCatalog.Chapters[chIdx];
+                float scale = SimBalance.StageMobScale(StageIndex);
+                var boss = CreateEnemy(ch.BossType, scale * 0.85f, HeroX + 3.05f, overrideMech: ch.BossMechanic);
+                boss.Name = $"{EnemyCatalog.Get(ch.BossType).Name}·难{tier}";
+                boss.MaxHp = (long)Math.Clamp(Math.Round(9600.0 * Math.Pow(1.64, Math.Min(tier - 1, 35))), 8800.0, 12e12);
+                boss.Hp = boss.MaxHp;
+                boss.Attack = (int)Math.Clamp(Math.Round(52.0 * Math.Pow(1.38, Math.Min(tier - 1, 35))), 20.0, 10_000_000.0);
+                boss.Affixes = EnemyCatalog.RollAffixes(tier + 2, true, boss.Projectile != EnemyProjectileKind.None, _rng);
+                Enemies.Add(boss);
+
+                Emit(new BattleEvent { Type = BattleEventType.DungeonMilestone, IntParam = 100, IntParam2 = chIdx });
+                Emit(new BattleEvent
+                {
+                    Type = BattleEventType.BossArenaEnter,
+                    TargetId = boss.Id,
+                    IntParam = chIdx,
+                    IntParam2 = (int)ch.BossType,
+                    BoolParam = true
+                });
+                Emit(new BattleEvent
+                {
+                    Type = BattleEventType.DungeonWavePhase,
+                    IntParam = 2,
+                    IntParam2 = 2,
+                    BoolParam = true
+                });
+                // 0.65s 妖王威压登场定格，让玩家看清悬赏大妖降临！
+                Phase = BattlePhase.DungeonIntro;
+                DungeonIntroTimer = 0.65f;
+                return true;
+            }
+
+            if (Mode == BattleMode.DungeonEndlessTower && DungeonSubWave == 1)
+            {
+                DungeonSubWave = 2;
+                Enemies.Clear();
+                float tScale = 0.92f * (float)Math.Pow(1.24, Math.Min(Math.Max(0, tier - 1), 40));
+                float aScale = 0.80f * (float)Math.Pow(1.18, Math.Min(Math.Max(0, tier - 1), 40));
+                var ch = EnemyCatalog.Chapters[(tier - 1) % EnemyCatalog.TotalChapters];
+                bool isBossFloor = tier % 5 == 0;
+                if (isBossFloor)
+                {
+                    var boss = CreateEnemy(ch.BossType, tScale * 0.22f, HeroX + 3.05f, aScale * 0.65f,
+                        EnemyCatalog.RollAffixes(StageIndex + tier, true, EnemyCatalog.Get(ch.BossType).Projectile != EnemyProjectileKind.None, _rng),
+                        ch.BossMechanic);
+                    boss.Name = $"剑塔大妖·{EnemyCatalog.Get(ch.BossType).Name}";
+                    boss.MaxHp = Math.Max(4500L, (long)Math.Round(boss.MaxHp * 1.25));
+                    boss.Hp = boss.MaxHp;
+                    Enemies.Add(boss);
+                    Enemies.Add(CreateEnemy(ch.BackPool[_rng.Next(ch.BackPool.Length)], tScale * 0.85f, HeroX + 4.35f, aScale * 0.65f));
+                    Emit(new BattleEvent
+                    {
+                        Type = BattleEventType.BossArenaEnter,
+                        TargetId = boss.Id,
+                        IntParam = ch.Index,
+                        IntParam2 = (int)ch.BossType,
+                        BoolParam = true
+                    });
+                }
+                else
+                {
+                    var chief = CreateEnemy(ch.ElitePool[_rng.Next(ch.ElitePool.Length)], tScale * 1.45f, HeroX + 2.75f, aScale * 0.90f);
+                    chief.Name = $"剑塔镇守 · 第{tier}层";
+                    chief.IsElite = true;
+                    Enemies.Add(chief);
+                    Enemies.Add(CreateEnemy(ch.FrontPool[_rng.Next(ch.FrontPool.Length)], tScale * 1.05f, HeroX + 2.05f, aScale * 0.80f));
+                    Enemies.Add(CreateEnemy(ch.BackPool[_rng.Next(ch.BackPool.Length)], tScale * 0.95f, HeroX + 4.10f, aScale * 0.78f));
+                }
+                _dungeonWaveInitialCount = Enemies.Count;
+                Emit(new BattleEvent
+                {
+                    Type = BattleEventType.DungeonWavePhase,
+                    IntParam = 2,
+                    IntParam2 = 2,
+                    BoolParam = isBossFloor
+                });
+                return true;
+            }
+            return false;
+        }
+
+        void UpdateDungeonLiveProgress()
+        {
+            if (Mode == BattleMode.DungeonDustMine)
+            {
+                if (Enemies.Count > 0 && Enemies[0].MaxHp > 0)
+                    DungeonProgress01 = Math.Clamp(1f - (float)((double)Enemies[0].Hp / Enemies[0].MaxHp), 0f, 1f);
+                else
+                    DungeonProgress01 = 1f;
+            }
+            else if (Mode == BattleMode.DungeonBossBounty)
+            {
+                if (DungeonSubWave == 1)
+                {
+                    int alive = 0;
+                    for (int i = 0; i < Enemies.Count; i++) if (!Enemies[i].Dead) alive++;
+                    int total = Math.Max(1, _dungeonWaveInitialCount);
+                    DungeonProgress01 = Math.Clamp((total - alive) / (float)total, 0f, 1f);
+                }
+                else if (Enemies.Count > 0 && Enemies[0].MaxHp > 0)
+                {
+                    DungeonProgress01 = Math.Clamp(1f - (float)((double)Enemies[0].Hp / Enemies[0].MaxHp), 0f, 1f);
+                }
+            }
+            else if (Mode == BattleMode.DungeonEndlessTower)
+            {
+                int alive = 0;
+                for (int i = 0; i < Enemies.Count; i++) if (!Enemies[i].Dead) alive++;
+                int total = Math.Max(1, _dungeonWaveInitialCount);
+                float wavePct = Math.Clamp((total - alive) / (float)total, 0f, 1f);
+                DungeonProgress01 = Math.Clamp(((DungeonSubWave - 1) + wavePct) / Math.Max(1, DungeonSubWaveTotal), 0f, 1f);
+            }
+            else if (Mode == BattleMode.DungeonArena)
+            {
+                if (Enemies.Count > 0 && Enemies[0].MaxHp > 0)
+                    DungeonProgress01 = Math.Clamp(1f - (float)((double)Enemies[0].Hp / Enemies[0].MaxHp), 0f, 1f);
+            }
+            else
+            {
+                DungeonProgress01 = Math.Clamp(1f - DungeonTimerLeft / Math.Max(1f, DungeonTimeLimit), 0f, 1f);
+            }
         }
 
         public void ExitDungeonToCampaign()
         {
             if (Mode == BattleMode.MainCampaign) return;
-            FinishDungeon(false);
+            if (Phase != BattlePhase.DungeonResult)
+                FinishDungeon(false);
+            ReturnFromDungeonResult();
         }
 
-        void FinishDungeon(bool victory)
+        /// <summary>玩家在【秘境结算大弹窗】点击返回主线/返回秘境后，正式退回主线挂机战场。</summary>
+        public void ReturnFromDungeonResult()
         {
-            var finishedMode = Mode;
-            int dmg = DungeonDamageDealt;
+            if (Mode == BattleMode.MainCampaign) return;
             Mode = BattleMode.MainCampaign;
             StageIndex = Math.Max(1, _savedCampaignStage);
             WaveInStage = Math.Clamp(_savedCampaignWave, 0, WavesPerStage);
@@ -882,6 +1124,25 @@ namespace ShadowForge.Sim
             _pendingEnemyStrikes.Clear();
             _whirlwindTicksLeft = 0;
             _swordRainWavesLeft = 0;
+            StartNextWave();
+        }
+
+        void FinishDungeon(bool victory)
+        {
+            var finishedMode = Mode;
+            if (victory && finishedMode == BattleMode.DungeonDustMine)
+                DungeonMilestonesCleared = 4;
+            DungeonProgress01 = victory ? 1f : DungeonProgress01;
+            DungeonLastVictory = victory;
+            DungeonLastMode = finishedMode;
+            Phase = BattlePhase.DungeonResult;
+            DungeonResultAnimTimer = 0.65f;
+            ScrollSpeed = 0f;
+            _pendingStrikes.Clear();
+            _pendingEnemyStrikes.Clear();
+            _whirlwindTicksLeft = 0;
+            _swordRainWavesLeft = 0;
+            if (victory) Enemies.Clear();
 
             Emit(new BattleEvent
             {
@@ -889,9 +1150,8 @@ namespace ShadowForge.Sim
                 IntParam = (int)finishedMode,
                 IntParam2 = Math.Max(1, DungeonFloor),
                 BoolParam = victory,
-                FloatParam = dmg
+                FloatParam = Math.Min(float.MaxValue, DungeonDamageDealt)
             });
-            StartNextWave();
         }
 
         void StartNextWave()
@@ -1604,7 +1864,90 @@ namespace ShadowForge.Sim
                 }
             }
 
-            e.Hp = Math.Max(0L, e.Hp - dmg);
+            // 秘境阶段阀（红晶矿渊 4 阶护晶爆喷 & 玄影剑宗半血剑意护体）：确保高战玩家也能体验完整 4 次爆晶喷泉与转阶段爽感，绝不 0.1s 蒸发！
+            if (e.CrystalGateLockTimer > 0f)
+            {
+                // 破阶爆晶演出顿帧窗口内仅飘伤害数字不提前击穿下一阶
+                if (Mode != BattleMode.MainCampaign && dmg > 0)
+                    DungeonDamageDealt += dmg;
+                if (emitDamageEvent)
+                {
+                    Emit(new BattleEvent
+                    {
+                        Type = BattleEventType.DamageDealt,
+                        TargetId = e.Id,
+                        IntParam = dmg,
+                        BoolParam = isCrit,
+                        BoolParam2 = false
+                    });
+                }
+                return dmg;
+            }
+
+            long nextHp = Math.Max(0L, e.Hp - dmg);
+            if (e.CrystalStageGatesLeft > 0 && e.MaxHp > 0)
+            {
+                if (e.ArtKey == "Enemies/dg_crystal_vein")
+                {
+                    long gateHp = Math.Max(1L, e.MaxHp * e.CrystalStageGatesLeft / 4L);
+                    if (nextHp <= gateHp)
+                    {
+                        nextHp = gateHp;
+                        int stageCleared = 4 - e.CrystalStageGatesLeft; // 1, 2, 3
+                        e.CrystalStageGatesLeft--;
+                        e.CrystalGateLockTimer = 0.30f;
+                        DungeonMilestonesCleared = Math.Max(DungeonMilestonesCleared, stageCleared);
+                        DungeonSubWave = Math.Min(4, stageCleared + 1);
+                        Emit(new BattleEvent
+                        {
+                            Type = BattleEventType.DungeonMilestone,
+                            TargetId = e.Id,
+                            IntParam = stageCleared,
+                            IntParam2 = Math.Max(1, DungeonFloor)
+                        });
+                    }
+                }
+                else if (e.ArtKey == "Enemies/dg_mirror_swordsman")
+                {
+                    long halfHp = Math.Max(1L, e.MaxHp / 2L);
+                    if (nextHp <= halfHp)
+                    {
+                        nextHp = halfHp;
+                        e.CrystalStageGatesLeft = 0;
+                        e.CrystalGateLockTimer = 0.28f;
+                        e.ShieldMax = Math.Max(100L, (long)Math.Round(e.MaxHp * 0.22));
+                        e.Shield = e.ShieldMax;
+                        DungeonMilestonesCleared = 1;
+                        Emit(new BattleEvent
+                        {
+                            Type = BattleEventType.BossMechanicState,
+                            TargetId = e.Id,
+                            IntParam = 0,
+                            FloatParam = e.Shield
+                        });
+                        Emit(new BattleEvent
+                        {
+                            Type = BattleEventType.DungeonMilestone,
+                            TargetId = e.Id,
+                            IntParam = 50,
+                            IntParam2 = Math.Max(1, DungeonFloor)
+                        });
+                    }
+                }
+            }
+
+            e.Hp = nextHp;
+            if (e.Hp <= 0 && e.ArtKey == "Enemies/dg_crystal_vein")
+            {
+                DungeonMilestonesCleared = 4;
+                Emit(new BattleEvent
+                {
+                    Type = BattleEventType.DungeonMilestone,
+                    TargetId = e.Id,
+                    IntParam = 4,
+                    IntParam2 = Math.Max(1, DungeonFloor)
+                });
+            }
             if (Mode != BattleMode.MainCampaign && dmg > 0)
                 DungeonDamageDealt += dmg;
 
@@ -1695,6 +2038,7 @@ namespace ShadowForge.Sim
                 if (e.Dead) continue;
 
                 if (e.VulnerableTimer > 0f) e.VulnerableTimer = Math.Max(0f, e.VulnerableTimer - dt);
+                if (e.CrystalGateLockTimer > 0f) e.CrystalGateLockTimer = Math.Max(0f, e.CrystalGateLockTimer - dt);
                 if (e.ShieldBreakWeakTimer > 0f) e.ShieldBreakWeakTimer = Math.Max(0f, e.ShieldBreakWeakTimer - dt);
                 if (e.IronArmorTimer > 0f) e.IronArmorTimer = Math.Max(0f, e.IronArmorTimer - dt);
                 if (e.StoneSkinTimer > 0f) e.StoneSkinTimer = Math.Max(0f, e.StoneSkinTimer - dt);

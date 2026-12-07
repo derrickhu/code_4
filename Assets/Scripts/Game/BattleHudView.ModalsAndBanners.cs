@@ -774,5 +774,220 @@ namespace ShadowForge
             _bossRescueModal.transform.SetAsLastSibling();
             _bossRescueModal.SetActive(true);
         }
+
+        // ==================== 秘境入场开场横幅 & 业界顶配【秘境战后结算大弹窗】 ====================
+
+        void BuildDungeonOverlays(RectTransform root)
+        {
+            // 1. 秘境入场居中水墨金边大横幅（DungeonIntro 1.15s 期间居中亮相，绝不挡主角、一眼宣告秘境场景与规则！）
+            _dungeonIntroBannerRt = UiTokens.MakeRect("DungeonIntroBanner", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 238f), new Vector2(944f, 172f));
+            _dungeonIntroCg = _dungeonIntroBannerRt.gameObject.AddComponent<CanvasGroup>();
+            _dungeonIntroCg.blocksRaycasts = false;
+            UiTokens.AddImage(_dungeonIntroBannerRt, UiTokens.UiSprite("ui_wood_header"), new Color(0.98f, 0.94f, 0.88f, 0.98f), false);
+
+            var goldTop = UiTokens.MakeRect("GoldTop", _dungeonIntroBannerRt, new Vector2(0.06f, 1f), new Vector2(0.94f, 1f), new Vector2(0f, -8f), new Vector2(0f, 4f));
+            UiTokens.AddImage(goldTop, ArtLib.WhiteRect, ArtLib.Hex("F2C249"), false);
+            var goldBot = UiTokens.MakeRect("GoldBot", _dungeonIntroBannerRt, new Vector2(0.06f, 0f), new Vector2(0.94f, 0f), new Vector2(0f, 8f), new Vector2(0f, 4f));
+            UiTokens.AddImage(goldBot, ArtLib.WhiteRect, ArtLib.Hex("F2C249"), false);
+
+            _txtDungeonIntroTitle = UiTokens.AddText(
+                UiTokens.MakeRect("Title", _dungeonIntroBannerRt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -18f), new Vector2(-48f, 66f)),
+                "红晶矿洞 · 第 1 层", 42, ArtLib.Hex("FFE98A"), TextAnchor.MiddleCenter, true, true, false);
+            _txtDungeonIntroTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
+
+            _txtDungeonIntroSub = UiTokens.AddText(
+                UiTokens.MakeRect("Sub", _dungeonIntroBannerRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 20f), new Vector2(-48f, 54f)),
+                "四阶裂变 · 每破25%爆红晶喷泉", 28, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true, false);
+            _txtDungeonIntroSub.rectTransform.pivot = new Vector2(0.5f, 0f);
+            _dungeonIntroBannerRt.gameObject.SetActive(false);
+
+            // 2. 秘境战后结算大弹窗（停留在秘境专属场景上方弹出，适度柔和暗幕让真实秘境实景清晰透出且防顶部死黑！）
+            var dim = UiTokens.MakeStretch("DungeonResultModal", root);
+            UiTokens.AddImage(dim, ArtLib.WhiteRect, new Color(0.08f, 0.05f, 0.06f, 0.48f), true);
+            _dungeonResultDim = dim.gameObject;
+
+            var card = UiTokens.MakeRect("ResultCard", dim, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 34f), new Vector2(944f, 892f));
+            _dungeonResultCard = card;
+            UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_panel"), Color.white, true);
+
+            var hdr = UiTokens.MakeRect("WoodHeader", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -6f), new Vector2(-16f, 92f));
+            hdr.pivot = new Vector2(0.5f, 1f);
+            UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_wood_header"), Color.white);
+            _txtDungeonResultTitle = UiTokens.AddText(hdr, "★ 秘境大捷 ★", 42, ArtLib.Hex("FFE98A"), TextAnchor.MiddleCenter, true, true);
+
+            UiTokens.MakeCloseSeal(card, new Vector2(1f, 1f), new Vector2(-20f, -20f), 76f, () =>
+            {
+                ProceduralSfx.I?.Play("click", 0.45f);
+                HideDungeonResultModal();
+                _sim.ReturnFromDungeonResult();
+                RefreshAll(true);
+            });
+
+            _dungeonResultBody = UiTokens.MakeStretch("Body", card, 30f, 26f, 30f, 108f);
+            _dungeonResultDim.SetActive(false);
+        }
+
+        public void HideDungeonResultModal()
+        {
+            if (_dungeonResultDim != null) _dungeonResultDim.SetActive(false);
+        }
+
+        public void ShowDungeonResultModal(GameSession.DungeonSettlementSnapshot snap)
+        {
+            if (_dungeonResultDim == null || _dungeonResultBody == null || snap == null) return;
+            for (int i = _dungeonResultBody.childCount - 1; i >= 0; i--)
+                Destroy(_dungeonResultBody.GetChild(i).gameObject);
+
+            _txtDungeonResultTitle.text = snap.Victory ? "★ 秘境大捷 ★" : "秘境挑战结束";
+            _txtDungeonResultTitle.color = snap.Victory ? ArtLib.Hex("FFE98A") : ArtLib.Hex("FFD2C4");
+
+            string tierStr = snap.DungeonIndex == 1 ? $"难度 {snap.Tier}" : $"第 {snap.Tier} {snap.TierUnit}";
+
+            // 1. 战报概况横带（秘境名·层数 + 耗时 + 总伤害）
+            var statBar = UiTokens.MakeRect("StatBar", _dungeonResultBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(876f, 76f));
+            UiTokens.AddImage(statBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.10f, 0.08f, 0.94f), false);
+            string statTxt = $"{snap.DungeonName} · {tierStr}   |   耗时 {snap.ElapsedSec:0.1}s   |   伤害 {FormatHudNum((int)Math.Min(int.MaxValue, snap.DamageDealt))}";
+            UiTokens.AddText(statBar, statTxt, 26, ArtLib.Hex("FFF4D2"), TextAnchor.MiddleCenter, true, true, false);
+
+            // 2. 战果亮点说明卡（首通解锁扫荡鎏金徽章 / 阶梯保底提示）
+            var sumBar = UiTokens.MakeRect("SumBar", _dungeonResultBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -94f), new Vector2(876f, 76f));
+            UiTokens.AddImage(sumBar, UiTokens.UiSprite("ui_parchment_card"),
+                snap.Victory ? ArtLib.Hex("FFF4CF") : ArtLib.Hex("F7E8DF"), false);
+            UiTokens.AddText(sumBar, snap.SummaryLine, 28,
+                snap.Victory ? ArtLib.Hex("8A3B08") : ArtLib.Hex("7A2A22"), TextAnchor.MiddleCenter, false, true, false);
+
+            // 3. 战利品纯图标+数量展示区（大号品阶框 + 图标 + 右下数量 + 名称，零文字奖励墙！）
+            var lootBox = UiTokens.MakeRect("LootCard", _dungeonResultBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -184f), new Vector2(876f, 326f));
+            UiTokens.AddImage(lootBox, UiTokens.UiSprite("ui_parchment_card"), Color.white, false);
+
+            var lHead = UiTokens.MakeRect("LHead", lootBox, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -16f), new Vector2(-48f, 44f));
+            lHead.pivot = new Vector2(0.5f, 1f);
+            UiTokens.AddText(lHead, snap.Rewards.Count > 0 ? "— 本局战利品收获 —" : "— 暂未获得战利品 —",
+                30, ArtLib.Hex("7A4212"), TextAnchor.MiddleCenter, false, true, false);
+
+            if (snap.Rewards.Count > 0)
+            {
+                int rc = Math.Min(4, snap.Rewards.Count);
+                float cellW = 166f;
+                float gap = 36f;
+                float startX = -((rc * cellW + (rc - 1) * gap) * 0.5f) + cellW * 0.5f;
+                for (int r = 0; r < rc; r++)
+                {
+                    var it = snap.Rewards[r];
+                    var cell = UiTokens.MakeRect($"ResCell_{r}", lootBox, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(startX + r * (cellW + gap), 32f), new Vector2(cellW, 204f));
+                    cell.pivot = new Vector2(0.5f, 0f);
+
+                    var box = UiTokens.MakeRect("Box", cell, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(142f, 142f));
+                    box.pivot = new Vector2(0.5f, 1f);
+                    UiTokens.AddImage(UiTokens.MakeStretch("Bg", box), UiTokens.UiSprite("ui_slot_equipped"), UiTokens.RaritySlotColors[Mathf.Clamp(it.RarityTier, 2, 5)], false);
+                    UiTokens.AddIcon(box, "Ic", UiTokens.UiSprite(it.IconKey), new Vector2(0.5f, 0.56f), Vector2.zero, new Vector2(88f, 88f));
+                    UiTokens.AddImage(UiTokens.MakeStretch("Fr", box), UiTokens.UiSprite("ui_slot_frame"), Color.white, false);
+
+                    var amtRt = UiTokens.MakeRect("Amt", box, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 6f), new Vector2(-12f, 36f));
+                    amtRt.pivot = new Vector2(0.5f, 0f);
+                    UiTokens.AddText(amtRt, $"×{FormatHudNum(it.Amount)}", 28, ArtLib.Hex("FFF8D6"), TextAnchor.LowerRight, true, true, false);
+
+                    var lblRt = UiTokens.MakeRect("Lbl", cell, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(166f, 44f));
+                    lblRt.pivot = new Vector2(0.5f, 0f);
+                    string shortLbl = it.Label.Length > 6 ? it.Label.Substring(0, 6) : it.Label;
+                    UiTokens.AddText(lblRt, shortLbl, 26, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true, false);
+                }
+            }
+            else
+            {
+                var emptyRt = UiTokens.MakeRect("EmptyNote", lootBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -18f), new Vector2(760f, 120f));
+                UiTokens.AddText(emptyRt, "提升装备强化、武学心法或切换克制流派后再来破塔！", 28, UiTokens.TextSub, TextAnchor.MiddleCenter, false, true, false);
+            }
+
+            // 4. 底部闭环状态提示与智能双大钮（一键连冲下一层 / 再次挑战 / 前往变强 / 返回秘境 / 返回主线）
+            int idx = snap.DungeonIndex;
+            bool canNext = snap.Victory && idx >= 0 && idx <= 3 && _session != null && _session.CanEnterOrSweepDungeon(idx, out _);
+            int nextTier = (idx >= 0 && idx <= 3 && _session != null) ? _session.GetDungeonNextTier(idx) : snap.Tier + 1;
+            string nextStr = idx == 1 ? $"难度{nextTier}" : $"第{nextTier}{snap.TierUnit}";
+
+            var footHint = UiTokens.MakeRect("FootHint", _dungeonResultBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 126f), new Vector2(860f, 44f));
+            footHint.pivot = new Vector2(0.5f, 0f);
+            UiTokens.AddText(footHint, canNext
+                ? $"可直接连冲【{snap.DungeonName} · {nextStr}】，或点右上关闭返回主线"
+                : "点下方按钮返回秘境大厅或继续主线挂机刷宝", 26, ArtLib.Hex("5B4938"), TextAnchor.MiddleCenter, false, true, false);
+
+            if (canNext)
+            {
+                UiTokens.MakeComicButton(_dungeonResultBody, "BackHallBtn", new Vector2(0.5f, 0f), new Vector2(-216f, 16f), new Vector2(404f, 96f),
+                    "返回秘境大厅", UiBtnStyle.Jade, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.5f);
+                        HideDungeonResultModal();
+                        _sim.ReturnFromDungeonResult();
+                        _router?.OpenDrawer(DrawerKind.Dungeon);
+                        RefreshAll(true);
+                    });
+
+                UiTokens.MakeComicButton(_dungeonResultBody, "NextTierBtn", new Vector2(0.5f, 0f), new Vector2(216f, 16f), new Vector2(416f, 96f),
+                    $"挑战下一层 ({nextStr})", UiBtnStyle.Gold, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("slash", 0.72f);
+                        HideDungeonResultModal();
+                        if (_session != null && _session.TryContinueNextDungeonTier(out _))
+                        {
+                            _dungeonResultShownForCurrentRun = false;
+                            RefreshAll(true);
+                        }
+                        else
+                        {
+                            _sim.ReturnFromDungeonResult();
+                            _router?.OpenDrawer(DrawerKind.Dungeon);
+                            RefreshAll(true);
+                        }
+                    });
+            }
+            else if (!snap.Victory && idx >= 0 && idx <= 3)
+            {
+                UiTokens.MakeComicButton(_dungeonResultBody, "BackMainBtn", new Vector2(0.5f, 0f), new Vector2(-216f, 16f), new Vector2(404f, 96f),
+                    "返回主线挂机", UiBtnStyle.Stone, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.5f);
+                        HideDungeonResultModal();
+                        _sim.ReturnFromDungeonResult();
+                        RefreshAll(true);
+                    });
+
+                UiTokens.MakeComicButton(_dungeonResultBody, "PowerUpBtn", new Vector2(0.5f, 0f), new Vector2(216f, 16f), new Vector2(416f, 96f),
+                    "前往武学变强", UiBtnStyle.Gold, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.55f);
+                        HideDungeonResultModal();
+                        _sim.ReturnFromDungeonResult();
+                        _drawerHost?.PrepareExactTabForDrawer(DrawerKind.Martial, 4);
+                        _router?.OpenDrawer(DrawerKind.Martial);
+                        RefreshAll(true);
+                    });
+            }
+            else
+            {
+                UiTokens.MakeComicButton(_dungeonResultBody, "BackMainBtn", new Vector2(0.5f, 0f), new Vector2(-216f, 16f), new Vector2(404f, 96f),
+                    "返回主线挂机", UiBtnStyle.Stone, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.5f);
+                        HideDungeonResultModal();
+                        _sim.ReturnFromDungeonResult();
+                        RefreshAll(true);
+                    });
+
+                UiTokens.MakeComicButton(_dungeonResultBody, "BackHallBtn", new Vector2(0.5f, 0f), new Vector2(216f, 16f), new Vector2(416f, 96f),
+                    "返回秘境大厅", UiBtnStyle.Gold, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.5f);
+                        HideDungeonResultModal();
+                        _sim.ReturnFromDungeonResult();
+                        _router?.OpenDrawer(DrawerKind.Dungeon);
+                        RefreshAll(true);
+                    });
+            }
+
+            _dungeonResultDim.transform.SetAsLastSibling();
+            _dungeonResultDim.SetActive(true);
+        }
     }
 }

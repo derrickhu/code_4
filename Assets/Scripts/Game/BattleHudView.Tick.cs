@@ -277,20 +277,25 @@ namespace ShadowForge
                 _powerBannerTimer -= dt;
                 _powerBannerRollElapsed += dt;
 
-                // 仅在全屏胜利结算或五幕抽卡演出期间避让；任意殿堂/弹窗内升级均 100% 置顶可见强感知！
-                bool blockedByOverlay = (_victoryOverlayRt != null && _victoryOverlayRt.gameObject.activeSelf)
+                // 剑灵阁/武学殿等养成殿堂内升级保持 100% 置顶可见强感知；仅在秘境大厅/秘境首领双顶栏/秘境开场/结算/抽卡演出期间避让防压盖！
+                var dk = _router != null ? _router.CurrentDrawer : DrawerKind.None;
+                bool isCenterModal = dk == DrawerKind.Furnace || dk == DrawerKind.WorldTree
+                    || dk == DrawerKind.AutoSettings || dk == DrawerKind.Realm || dk == DrawerKind.BossPreview;
+                bool inDungeonOverlay = dk == DrawerKind.Dungeon
+                    || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf && _bossBarPanel != null && _bossBarPanel.activeSelf);
+                bool blockedByOverlay = inDungeonOverlay
+                    || (_victoryOverlayRt != null && _victoryOverlayRt.gameObject.activeSelf)
+                    || (_dungeonIntroBannerRt != null && _dungeonIntroBannerRt.gameObject.activeSelf)
+                    || (_dungeonResultDim != null && _dungeonResultDim.activeSelf)
                     || (_drawerHost != null && _drawerHost.IsCeremonyActive);
-                bool inDrawer = _router != null && _router.CurrentDrawer != DrawerKind.None;
+                bool inDrawer = dk != DrawerKind.None;
                 bool hasTopBar = !inDrawer && ((_bossBarPanel != null && _bossBarPanel.activeSelf)
                     || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf));
 
                 float topBarY = -Mathf.Max(84f, PortraitViewport.TopSafeDesignPx + 12f);
-                var dk = _router != null ? _router.CurrentDrawer : DrawerKind.None;
-                bool isCenterModal = dk == DrawerKind.Furnace || dk == DrawerKind.WorldTree
-                    || dk == DrawerKind.AutoSettings || dk == DrawerKind.Realm || dk == DrawerKind.BossPreview;
                 float targetY = inDrawer
                     ? (isCenterModal ? (topBarY - 102f) : (topBarY - 122f))
-                    : (hasTopBar ? (_powerBannerBaseY - 94f) : _powerBannerBaseY);
+                    : (hasTopBar ? (_powerBannerBaseY - 148f) : _powerBannerBaseY);
 
                 // 丝滑里程表滚字（EaseOutCubic 0.42s 滚到最新总战力）
                 float rollT = Mathf.Clamp01(_powerBannerRollElapsed / 0.42f);
@@ -465,59 +470,168 @@ namespace ShadowForge
         void RefreshBossBar(float dt)
         {
             bool inDungeon = _sim.Mode != BattleMode.MainCampaign;
-            if (_dungeonBarPanel != null)
+            bool inDungeonIntro = inDungeon && _sim.Phase == BattlePhase.DungeonIntro;
+            bool inDungeonResult = inDungeon && _sim.Phase == BattlePhase.DungeonResult;
+
+            // 1. 进秘境后 100% 隐藏主线关卡波次条，绝不让「[墨韵竹林] 第 1 关」和秘境同时同屏打架！
+            if (_stagePanelRt != null)
             {
-                _dungeonBarPanel.SetActive(inDungeon);
-                if (inDungeon && _txtDungeonInfo != null)
+                bool showCampaignStage = !inDungeon;
+                if (_stagePanelRt.gameObject.activeSelf != showCampaignStage)
+                    _stagePanelRt.gameObject.SetActive(showCampaignStage);
+            }
+
+            // 2. 秘境入场居中水墨金边大横幅（DungeonIntro 1.15s 期间霸气亮相）
+            if (_dungeonIntroBannerRt != null)
+            {
+                bool showIntro = inDungeonIntro && (_router == null || _router.CurrentDrawer == DrawerKind.None);
+                if (_dungeonIntroBannerRt.gameObject.activeSelf != showIntro)
+                    _dungeonIntroBannerRt.gameObject.SetActive(showIntro);
+                if (showIntro)
                 {
-                    int secLeft = Mathf.CeilToInt(_sim.DungeonTimerLeft);
+                    int dIdx = GameSession.BattleModeToDungeonIndex(_sim.Mode);
                     int tier = Math.Max(1, _sim.DungeonFloor);
-                    if (_sim.Mode == BattleMode.DungeonDustMine)
+                    string title;
+                    if (dIdx >= 0 && dIdx <= 3)
                     {
-                        int pct = 0;
-                        for (int k = 0; k < _sim.Enemies.Count; k++)
-                        {
-                            var u = _sim.Enemies[k];
-                            if (u != null && !u.Dead && u.MaxHp > 0)
-                            {
-                                pct = Mathf.Clamp(Mathf.CeilToInt(100f * (float)u.Hp / u.MaxHp), 1, 100);
-                                break;
-                            }
-                        }
-                        _txtDungeonInfo.text = $"红晶矿洞·第{tier}层 | 击碎赤晶巨矿 ({pct}%) | 余 {secLeft}s";
-                    }
-                    else if (_sim.Mode == BattleMode.DungeonBossBounty)
-                    {
-                        _txtDungeonInfo.text = $"妖王悬赏·难度{tier} | 限时斩妖王 | 余 {secLeft}s";
-                    }
-                    else if (_sim.Mode == BattleMode.DungeonEndlessTower)
-                    {
-                        _txtDungeonInfo.text = $"无尽剑塔·第{tier}层 | 清场过关 | 余 {secLeft}s";
-                    }
-                    else if (_sim.Mode == BattleMode.DungeonGuildBoss)
-                    {
-                        _txtDungeonInfo.text = $"仙盟魔尊·九幽焚天 | 余 {secLeft}s | 伤害 {_sim.DungeonDamageDealt:N0}";
+                        var info = GameSession.GetDungeonDisplayInfo(dIdx);
+                        string tStr = dIdx == 1 ? $"难度 {tier}" : $"第 {tier} {info.TierUnit}";
+                        title = (_sim.Mode == BattleMode.DungeonBossBounty && _sim.DungeonSubWave >= 2)
+                            ? $"★ 悬赏大妖降临 · {tStr} ★"
+                            : $"{info.Name} · {tStr}";
                     }
                     else
                     {
-                        _txtDungeonInfo.text = $"演武试炼·第{tier}阶 | 单挑镜像 | 余 {secLeft}s";
+                        title = $"仙盟魔尊 · 九幽焚天 (Lv.{tier * 10})";
+                    }
+                    _txtDungeonIntroTitle.text = title;
+                    _txtDungeonIntroSub.text = string.IsNullOrEmpty(_sim.DungeonActiveAffix) ? "限时破关 · 赢取海量珍宝" : _sim.DungeonActiveAffix;
+                    float fade = _sim.DungeonIntroTimer < 0.24f ? Mathf.Clamp01(_sim.DungeonIntroTimer / 0.24f) : 1f;
+                    _dungeonIntroCg.alpha = fade;
+                    _dungeonIntroBannerRt.SetAsLastSibling();
+                }
+            }
+
+            // 3. 秘境战后定格结算弹窗（0.65s 爆晶/凯旋慢镜结束后自动弹出，绝不私自秒退回草地！）
+            if (!inDungeonResult)
+            {
+                _dungeonResultShownForCurrentRun = false;
+                if (_dungeonResultDim != null && _dungeonResultDim.activeSelf)
+                    _dungeonResultDim.SetActive(false);
+            }
+            else if (!_dungeonResultShownForCurrentRun && _sim.DungeonResultAnimTimer <= 0.01f && _session?.LastDungeonSettlement != null)
+            {
+                _dungeonResultShownForCurrentRun = true;
+                ShowDungeonResultModal(_session.LastDungeonSettlement);
+            }
+
+            // 4. 专属秘境双行顶栏（秘境名+阶段+动态进度/4 阶宝箱轨+大号倒计时+退出钮）
+            if (_dungeonBarPanel != null)
+            {
+                _dungeonBarPanel.SetActive(inDungeon);
+                if (inDungeon)
+                {
+                    int secLeft = Mathf.CeilToInt(_sim.DungeonTimerLeft);
+                    int tier = Math.Max(1, _sim.DungeonFloor);
+                    if (_txtDungeonTimer != null)
+                    {
+                        _txtDungeonTimer.text = $"{secLeft}s";
+                        _txtDungeonTimer.color = secLeft <= 6 ? ArtLib.Hex("FF7668") : ArtLib.Hex("FFF9E6");
+                    }
+
+                    bool isMine = _sim.Mode == BattleMode.DungeonDustMine;
+                    if (_dungeonMilestoneRoot != null && _dungeonMilestoneRoot.activeSelf != isMine)
+                        _dungeonMilestoneRoot.SetActive(isMine);
+
+                    float prog = Mathf.Clamp01(_sim.DungeonProgress01);
+                    if (_dungeonProgFill != null) _dungeonProgFill.fillAmount = prog;
+
+                    if (isMine)
+                    {
+                        int pct = Mathf.RoundToInt(prog * 100f);
+                        _txtDungeonInfo.text = $"红晶矿洞·第{tier}层 · 破晶 {pct}% ({_sim.DungeonMilestonesCleared}/4箱)";
+                        if (_dungeonProgFill != null) _dungeonProgFill.color = ArtLib.Hex("FF4B76");
+                        // 矿渊进度轨由 4 枚里程碑晶箱节点清晰指示，关闭中置文字彻底杜绝与 2 号晶箱重叠！
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.gameObject.SetActive(false);
+                        for (int m = 0; m < 4; m++)
+                        {
+                            bool lit = _sim.DungeonMilestonesCleared > m;
+                            if (_dungeonMilestoneDots[m] != null)
+                                _dungeonMilestoneDots[m].color = lit ? ArtLib.Hex("FFD84A") : new Color(0.28f, 0.22f, 0.20f, 0.96f);
+                            if (_dungeonMilestoneLbls[m] != null)
+                                _dungeonMilestoneLbls[m].color = lit ? ArtLib.Hex("3B1E04") : ArtLib.Hex("CFC2B0");
+                        }
+                    }
+                    else if (_sim.Mode == BattleMode.DungeonBossBounty)
+                    {
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.gameObject.SetActive(true);
+                        bool bossWave = _sim.DungeonSubWave >= 2;
+                        _txtDungeonInfo.text = bossWave
+                            ? $"妖王悬赏 · 难度{tier}（首领降临 · 斩杀掉神装）"
+                            : $"妖王悬赏 · 难度{tier}（第 1/2 阶段 · 妖潮充能）";
+                        if (_dungeonProgFill != null) _dungeonProgFill.color = bossWave ? ArtLib.Hex("FF6A2B") : ArtLib.Hex("E89A2C");
+                        if (_txtDungeonProgLabel != null)
+                            _txtDungeonProgLabel.text = bossWave
+                                ? $"悬赏妖王击杀进度 {Mathf.RoundToInt(prog * 100f)}%"
+                                : $"裂隙充能 {Mathf.RoundToInt(prog * 100f)}%（满100%召唤大妖王）";
+                    }
+                    else if (_sim.Mode == BattleMode.DungeonEndlessTower)
+                    {
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.gameObject.SetActive(true);
+                        bool isBossFloor = tier % 5 == 0;
+                        _txtDungeonInfo.text = isBossFloor
+                            ? $"无尽剑塔 · 第{tier}层（五层大妖 · 第{_sim.DungeonSubWave}/{_sim.DungeonSubWaveTotal}波）"
+                            : $"无尽剑塔 · 第{tier}层（第{_sim.DungeonSubWave}/{_sim.DungeonSubWaveTotal}波）";
+                        if (_dungeonProgFill != null) _dungeonProgFill.color = ArtLib.Hex("50C4FF");
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.text = $"清塔进度 {Mathf.RoundToInt(prog * 100f)}%";
+                    }
+                    else if (_sim.Mode == BattleMode.DungeonGuildBoss)
+                    {
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.gameObject.SetActive(true);
+                        _txtDungeonInfo.text = $"仙盟魔尊 · 九幽焚天 | 累计伤害 {FormatHudNum((int)Math.Min(int.MaxValue, _sim.DungeonDamageDealt))}";
+                        if (_dungeonProgFill != null) _dungeonProgFill.color = ArtLib.Hex("FF5238");
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.text = $"限时讨伐输出中 · 伤害越高分红越丰厚";
+                    }
+                    else
+                    {
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.gameObject.SetActive(true);
+                        _txtDungeonInfo.text = $"演武剑台 · 第{tier}阶（1v1 决战玄影剑宗）";
+                        if (_dungeonProgFill != null) _dungeonProgFill.color = ArtLib.Hex("B86BFF");
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.text = $"宗师镜像压制进度 {Mathf.RoundToInt(prog * 100f)}%";
                     }
                 }
             }
 
-            bool inBoss = !inDungeon && (_sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.BossIntro);
+            // 5. 10 管 Boss 血条与独立金盾轨（主线首领 + 秘境所有大妖/悬赏妖王/剑塔5层大妖/玄影剑宗/仙盟魔尊 100% 启用！）
+            EnemyUnit activeBoss = null;
+            for (int k = 0; k < _sim.Enemies.Count; k++)
+            {
+                if (!_sim.Enemies[k].Dead && _sim.Enemies[k].IsBoss) { activeBoss = _sim.Enemies[k]; break; }
+            }
+            bool inMainBoss = !inDungeon && (_sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.BossIntro);
+            bool inDungeonBoss = inDungeon && !inDungeonIntro && !inDungeonResult && activeBoss != null;
+            bool inBoss = inMainBoss || inDungeonBoss;
             ProceduralSfx.I?.SetBossIntensity(inBoss);
             _bossBarPanel.SetActive(inBoss);
-            if (!inBoss || _sim.Enemies.Count == 0)
+            if (!inBoss || activeBoss == null)
             {
                 _bossVisualBossId = -1;
                 if (_bossShieldTrackGo != null) _bossShieldTrackGo.SetActive(false);
                 return;
             }
 
-            var boss = _sim.Enemies[0];
+            // 秘境首领战时自动顺滑停泊于秘境顶栏正下方 12px，与 134px 秘境顶栏 0 重叠！
+            if (_bossBarRt != null)
+            {
+                float topBaseY = -Mathf.Max(86f, PortraitViewport.TopSafeDesignPx + 12f);
+                float wantY = inDungeonBoss ? (topBaseY - 342f) : (topBaseY - 198f);
+                if (Mathf.Abs(_bossBarRt.anchoredPosition.y - wantY) > 1f)
+                    _bossBarRt.anchoredPosition = new Vector2(0f, wantY);
+            }
+
+            var boss = activeBoss;
             _txtBossName.text = boss.Name;
-            _txtBossTimer.text = $"{Mathf.CeilToInt(_sim.BossTimerLeft)}";
+            _txtBossTimer.text = $"{Mathf.CeilToInt(inDungeon ? _sim.DungeonTimerLeft : _sim.BossTimerLeft)}";
 
             // 10 管清晰逐管退血（一条一条从右往左顺滑扣完再切换下一管色，配同管暖白尾迹 + 独立下方金盾条，零叠色串色！）
             const int totalBars = 10;
@@ -594,9 +708,10 @@ namespace ShadowForge
                 else if (boss.Shield > 0 && boss.ShieldMax > 0)
                 {
                     int spct = Mathf.CeilToInt((float)(100.0 * boss.Shield / boss.ShieldMax));
-                    _bossMechBg.color = new Color(0.58f, 0.22f, 0.08f, 0.95f);
+                    bool isMirror = boss.ArtKey == "Enemies/dg_mirror_swordsman";
+                    _bossMechBg.color = isMirror ? new Color(0.32f, 0.14f, 0.44f, 0.95f) : new Color(0.58f, 0.22f, 0.08f, 0.95f);
                     _txtBossMech.color = ArtLib.Hex("FFE696");
-                    _txtBossMech.text = $"炎魔护盾 {spct}% · 减伤50%{burnSuffix}";
+                    _txtBossMech.text = isMirror ? $"剑意金盾 {spct}% · 减伤50%{burnSuffix}" : $"炎魔护盾 {spct}% · 减伤50%{burnSuffix}";
                 }
                 else if (boss.IronArmorTimer > 0f)
                 {
@@ -624,10 +739,19 @@ namespace ShadowForge
                 }
                 else
                 {
-                    BattleSim.GetBossArchetypeInfo(_sim.StageIndex, out _, out _, out string mTag, out _, out int cSpec);
-                    _bossMechBg.color = new Color(0.18f, 0.13f, 0.10f, 0.90f);
-                    _txtBossMech.color = ArtLib.Hex("FFE7B5");
-                    _txtBossMech.text = $"{mTag} · 推荐{SkillAndTalentConfig.SpecNames[cSpec]}{burnSuffix}";
+                    if (inDungeon && boss.ArtKey == "Enemies/dg_mirror_swordsman")
+                    {
+                        _bossMechBg.color = new Color(0.24f, 0.14f, 0.34f, 0.92f);
+                        _txtBossMech.color = ArtLib.Hex("F2D8FF");
+                        _txtBossMech.text = $"玄影剑宗 · 半血剑意护体{burnSuffix}";
+                    }
+                    else
+                    {
+                        BattleSim.GetBossArchetypeInfo(_sim.StageIndex, out _, out _, out string mTag, out _, out int cSpec);
+                        _bossMechBg.color = new Color(0.18f, 0.13f, 0.10f, 0.90f);
+                        _txtBossMech.color = ArtLib.Hex("FFE7B5");
+                        _txtBossMech.text = $"{mTag} · 推荐{SkillAndTalentConfig.SpecNames[cSpec]}{burnSuffix}";
+                    }
                 }
             }
         }

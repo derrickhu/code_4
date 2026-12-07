@@ -518,6 +518,8 @@ namespace ShadowForge
         }
 
         const int ArenaChapterCrystalMine = 100;
+        const int ArenaChapterSwordTower = 101;
+        const int ArenaChapterMartialArena = 102;
 
         bool IsBossArenaActive(out int chapterIdx)
         {
@@ -528,14 +530,37 @@ namespace ShadowForge
                 chapterIdx = ArenaChapterCrystalMine;
                 return true;
             }
-            bool isBossScene = (_sim.Mode == BattleMode.MainCampaign
-                                && (_sim.Phase == BattlePhase.BossIntro || _sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.StageClear))
-                            || _sim.Mode == BattleMode.DungeonBossBounty
-                            || _sim.Mode == BattleMode.DungeonGuildBoss
-                            || (_sim.Mode == BattleMode.DungeonEndlessTower && _sim.DungeonFloor % 5 == 0);
+            if (_sim.Mode == BattleMode.DungeonArena)
+            {
+                chapterIdx = ArenaChapterMartialArena;
+                return true;
+            }
+            if (_sim.Mode == BattleMode.DungeonEndlessTower)
+            {
+                // 每 5 层直面大妖首领切入对应章节妖域；常规层全员落位云端【无尽剑塔】专属实景，绝不退回主线绿草地！
+                if (_sim.DungeonFloor % 5 == 0)
+                {
+                    chapterIdx = Mathf.Clamp((Math.Max(1, _sim.DungeonFloor) - 1) % EnemyCatalog.TotalChapters, 0, EnemyCatalog.TotalChapters - 1);
+                    return true;
+                }
+                chapterIdx = ArenaChapterSwordTower;
+                return true;
+            }
+            if (_sim.Mode == BattleMode.DungeonBossBounty)
+            {
+                chapterIdx = Mathf.Clamp((Math.Max(1, _sim.DungeonFloor) - 1) % EnemyCatalog.TotalChapters, 0, EnemyCatalog.TotalChapters - 1);
+                return true;
+            }
+            if (_sim.Mode == BattleMode.DungeonGuildBoss)
+            {
+                chapterIdx = 5;
+                return true;
+            }
+            bool isBossScene = _sim.Mode == BattleMode.MainCampaign
+                               && (_sim.Phase == BattlePhase.BossIntro || _sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.StageClear);
             if (!isBossScene) return false;
 
-            // 优先取场上真实首领所属章节，确保主线/悬赏/剑塔/仙盟魔尊 100% 匹配专属妖域场景！
+            // 优先取场上真实首领所属章节，确保主线首领 100% 匹配专属妖域场景！
             for (int i = 0; i < _sim.Enemies.Count; i++)
             {
                 var u = _sim.Enemies[i];
@@ -545,11 +570,6 @@ namespace ShadowForge
                     return true;
                 }
             }
-            if (_sim.Mode == BattleMode.DungeonGuildBoss)
-            {
-                chapterIdx = 5;
-                return true;
-            }
             EnemyCatalog.ResolveStageChapter(_sim.StageIndex, out chapterIdx, out _, out _, out _);
             return true;
         }
@@ -557,7 +577,8 @@ namespace ShadowForge
         void ApplyBossArenaTheme(int chIdx)
         {
             if (_bossArenaSr == null) return;
-            if (chIdx != ArenaChapterCrystalMine)
+            bool isCustomDungeonBg = chIdx == ArenaChapterCrystalMine || chIdx == ArenaChapterSwordTower || chIdx == ArenaChapterMartialArena;
+            if (!isCustomDungeonBg)
                 chIdx = Mathf.Clamp(chIdx, 0, EnemyCatalog.TotalChapters - 1);
             if (_bossArenaChapter == chIdx) return;
             _bossArenaChapter = chIdx;
@@ -565,6 +586,10 @@ namespace ShadowForge
             string bgKey;
             if (chIdx == ArenaChapterCrystalMine)
                 bgKey = "Bg/dungeon_mine_bg";
+            else if (chIdx == ArenaChapterSwordTower)
+                bgKey = "Bg/dungeon_tower_bg";
+            else if (chIdx == ArenaChapterMartialArena)
+                bgKey = "Bg/dungeon_arena_bg";
             else
                 EnemyCatalog.GetBossArenaInfo(chIdx, out _, out bgKey);
 
@@ -574,7 +599,9 @@ namespace ShadowForge
 
         static Color GetBossArenaSkyColor(int chIdx) => chIdx switch
         {
-            ArenaChapterCrystalMine => ArtLib.Hex("1A0C12"), // 幽暗地下红晶矿洞穹顶
+            ArenaChapterCrystalMine => ArtLib.Hex("341C28"),  // 幽暗地下红晶矿洞穹顶（留出柔和紫红岩壁反光，防全面屏顶部死黑）
+            ArenaChapterSwordTower => ArtLib.Hex("15172A"),   // 云端无尽剑塔暮紫苍穹
+            ArenaChapterMartialArena => ArtLib.Hex("24150E"), // 山巅演武剑台暖金晚霞
             0 => ArtLib.Hex("241413"), // 赤炎焚林夜空
             1 => ArtLib.Hex("1D222D"), // 玄铁古峰雷云
             2 => ArtLib.Hex("24111A"), // 血月荒殿绯夜
@@ -585,7 +612,9 @@ namespace ShadowForge
 
         static Color GetBossClimateParticleColor(int chIdx) => chIdx switch
         {
-            ArenaChapterCrystalMine => ArtLib.Hex("FF6B8A"), // 赤晶浮尘星芒
+            ArenaChapterCrystalMine => ArtLib.Hex("FF6B8A"),  // 赤晶浮尘星芒
+            ArenaChapterSwordTower => ArtLib.Hex("9EE6FF"),   // 剑塔青紫剑气星尘
+            ArenaChapterMartialArena => ArtLib.Hex("FFCE70"), // 演武金霞银杏火星
             0 => ArtLib.Hex("FF7E38"), // 炽炎余烬
             1 => ArtLib.Hex("FFD878"), // 金雷浮尘
             2 => ArtLib.Hex("FF3D5E"), // 血月绯瓣
@@ -601,8 +630,11 @@ namespace ShadowForge
             if (wantArena) ApplyBossArenaTheme(chIdx);
 
             float targetAlpha = wantArena ? 1f : 0f;
-            float speed = wantArena ? 2.8f : 2.2f;
-            _bossArenaAlpha = Mathf.MoveTowards(_bossArenaAlpha, targetAlpha, dt * speed);
+            // 秘境模式 0 帧立刻满屏呈现专属场景（杜绝任何 0.36s 半透明主线草地穿帮！）
+            if (wantArena && _sim != null && _sim.Mode != BattleMode.MainCampaign)
+                _bossArenaAlpha = 1f;
+            else
+                _bossArenaAlpha = Mathf.MoveTowards(_bossArenaAlpha, targetAlpha, dt * (wantArena ? 2.8f : 2.2f));
 
             float a = _bossArenaAlpha;
             _bossArenaSr.color = new Color(1.00f, 0.98f, 0.97f, a);
@@ -918,6 +950,78 @@ namespace ShadowForge
                             AddSlamPunch(0.24f);
                             AddShake(0.76f);
                             ProceduralSfx.I?.Play("cleave", 0.96f);
+                        }
+                        break;
+
+                    case BattleEventType.DungeonIntroStarted:
+                        // 清理上一段主线残留飘字与光柱，杜绝主线「+4铜钱」飞过秘境开场大横幅！
+                        for (int fi = _floatTexts.Count - 1; fi >= 0; fi--)
+                        {
+                            if (_floatTexts[fi].Rt != null) Destroy(_floatTexts[fi].Rt.gameObject);
+                            _floatTexts.RemoveAt(fi);
+                        }
+                        for (int li = _lootBeams.Count - 1; li >= 0; li--)
+                        {
+                            if (_lootBeams[li].Go != null) Destroy(_lootBeams[li].Go);
+                            _lootBeams.RemoveAt(li);
+                        }
+                        if (IsBossArenaActive(out int introCh))
+                        {
+                            ApplyBossArenaTheme(introCh);
+                            _bossArenaAlpha = 1f;
+                        }
+                        TriggerScreenFlash(ArtLib.Hex("FFE699"), 0.30f, 0.28f);
+                        SpawnShockwave(new Vector3(BattleSim.HeroX + 0.5f, GroundY + 0.85f, 0f), ArtLib.Hex("FFD84A"), 2.4f);
+                        ProceduralSfx.I?.Play("unlock", 0.76f);
+                        break;
+
+                    case BattleEventType.DungeonMilestone:
+                    {
+                        Vector3 mPos = new Vector3(BattleSim.HeroX + 1.85f, GroundY + 1.05f, 0f);
+                        if (_enemies.TryGetValue(ev.TargetId, out var mTarget))
+                            mPos = mTarget.transform.localPosition + Vector3.up * 1.15f;
+                        if (ev.IntParam >= 1 && ev.IntParam <= 4)
+                        {
+                            // 红晶矿洞 4 阶护晶爆裂：满屏赤金晶花喷泉 + 震屏 + 清脆掉宝音！
+                            SpawnShockwave(mPos, ArtLib.Hex("FF4E7A"), ev.IntParam == 4 ? 3.4f : 2.2f);
+                            SpawnHitSparks(mPos, ArtLib.Hex("FF5C8A"), ev.IntParam == 4 ? 14 : 8);
+                            SpawnHitSparks(mPos + Vector3.up * 0.25f, ArtLib.Hex("FFD84A"), ev.IntParam == 4 ? 10 : 6);
+                            TriggerScreenFlash(ArtLib.Hex("FF6E94"), ev.IntParam == 4 ? 0.26f : 0.14f, 0.16f);
+                            AddShake(ev.IntParam == 4 ? 0.42f : 0.22f);
+                            SpawnFloatingText(ev.IntParam == 4 ? "★ 巨矿碎裂 · 满晶大爆！" : $"★ 破晶爆泉 ({ev.IntParam}/4)",
+                                mPos + Vector3.up * 0.85f, ArtLib.Hex("FFE98A"), ev.IntParam == 4 ? 1.24f : 1.06f, true);
+                            ProceduralSfx.I?.Play(ev.IntParam == 4 ? "levelup" : "loot", 0.86f);
+                        }
+                        else if (ev.IntParam == 50)
+                        {
+                            // 演武剑台 · 玄影剑宗半血剑意护体！
+                            SpawnShockwave(mPos, ArtLib.Hex("C86BFF"), 2.6f);
+                            TriggerScreenFlash(ArtLib.Hex("C86BFF"), 0.20f, 0.18f);
+                            AddShake(0.28f);
+                            SpawnFloatingText("玄影剑宗 · 剑意金盾！", mPos + Vector3.up * 0.95f, ArtLib.Hex("FFD86A"), 1.12f, true);
+                            ProceduralSfx.I?.Play("cleave", 0.82f);
+                        }
+                        else if (ev.IntParam == 100)
+                        {
+                            // 妖王悬赏 · 妖潮充能 100% 悬赏妖王雷鸣降临！
+                            TriggerScreenFlash(ArtLib.Hex("FF4422"), 0.30f, 0.26f);
+                            AddShake(0.45f);
+                            SpawnShockwave(new Vector3(BattleSim.HeroX + 2.4f, GroundY + 1.1f, 0f), ArtLib.Hex("FF6A24"), 3.6f);
+                            SpawnFloatingText("★ 妖潮满能 · 悬赏妖王降临！", new Vector3(BattleSim.HeroX + 1.5f, GroundY + 2.25f, 0f), ArtLib.Hex("FFE27A"), 1.20f, true);
+                            ProceduralSfx.I?.Play("boss_roar", 0.88f);
+                        }
+                        break;
+                    }
+
+                    case BattleEventType.DungeonFinished:
+                        if (ev.BoolParam)
+                        {
+                            Vector3 vPos = new Vector3(BattleSim.HeroX + 1.4f, GroundY + 1.1f, 0f);
+                            SpawnShockwave(vPos, ArtLib.Hex("FFD84A"), 3.5f);
+                            SpawnHitSparks(vPos, ArtLib.Hex("FFE680"), 14);
+                            TriggerScreenFlash(ArtLib.Hex("FFE99A"), 0.28f, 0.24f);
+                            AddShake(0.32f);
+                            ProceduralSfx.I?.Play("levelup", 0.90f);
                         }
                         break;
 
@@ -1379,8 +1483,12 @@ namespace ShadowForge
                 }
                 else if (ev.Type == MetaEventType.DungeonCleared && !string.IsNullOrEmpty(ev.Text))
                 {
-                    string shortMsg = ev.Text.Length > 14 ? ev.Text.Substring(0, 14) : ev.Text;
-                    SpawnFloatingText(shortMsg, new Vector3(BattleSim.HeroX + 0.6f, GroundY + 2.55f, 0f), ArtLib.Hex("6CF5FF"), 0.92f, true);
+                    // 实机秘境已由专属【秘境结算大弹窗】完整呈现图标战利品，仅在局外扫荡时播轻飘字反馈
+                    if (_sim.Mode == BattleMode.MainCampaign)
+                    {
+                        string shortMsg = ev.Text.Length > 18 ? ev.Text.Substring(0, 18) : ev.Text;
+                        SpawnFloatingText(shortMsg, new Vector3(BattleSim.HeroX + 0.6f, GroundY + 2.55f, 0f), ArtLib.Hex("6CF5FF"), 0.92f, true);
+                    }
                 }
             }
         }

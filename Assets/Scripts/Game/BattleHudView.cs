@@ -61,6 +61,22 @@ namespace ShadowForge
         float _bossTrailRatio = 1f;
         GameObject _dungeonBarPanel;
         Text _txtDungeonInfo;
+        Text _txtDungeonTimer;
+        Text _txtDungeonProgLabel;
+        Image _dungeonProgFill;
+        GameObject _dungeonMilestoneRoot;
+        Image[] _dungeonMilestoneDots = new Image[4];
+        Text[] _dungeonMilestoneLbls = new Text[4];
+
+        // 秘境入场开场横幅 & 秘境战后结算大弹窗（杜绝闪屏无感秒退！）
+        RectTransform _dungeonIntroBannerRt;
+        CanvasGroup _dungeonIntroCg;
+        Text _txtDungeonIntroTitle, _txtDungeonIntroSub;
+        GameObject _dungeonResultDim;
+        RectTransform _dungeonResultCard;
+        RectTransform _dungeonResultBody;
+        Text _txtDungeonResultTitle;
+        bool _dungeonResultShownForCurrentRun;
 
         // 商业级独立动效横幅（全界面置顶战力飙升滚字条 / 战斗胜利 / 恭喜获得）
         RectTransform _powerBannerRt;
@@ -354,6 +370,7 @@ namespace ShadowForge
         public void Init(BattleSim sim, BattleStageView stage, RectTransform uiRoot)
         {
             _sim = sim;
+            _sim.HoldDungeonResultForUi = true;
             _stage = stage;
             _router = new PageRouter();
             _displayedPower = sim.Stats.TotalPower;
@@ -384,6 +401,7 @@ namespace ShadowForge
             BuildLootModal(uiRoot);
             BuildLiveOpsEventModal(uiRoot);
             BuildBossRescueModal(uiRoot);
+            BuildDungeonOverlays(uiRoot);
             BuildAnimatedBanners(uiRoot);
             BuildFtueGuideOverlay(uiRoot);
             _lastSeenUnlockMask = _session != null ? _session.Profile.UnlockedFeatureMask : 0;
@@ -419,7 +437,7 @@ namespace ShadowForge
             if (_stagePanelRt != null) _stagePanelRt.anchoredPosition = new Vector2(444f, topBaseY - 82f);
             if (_gmQuickBtnRt != null) _gmQuickBtnRt.anchoredPosition = new Vector2(-16f, topBaseY - 88f);
             if (_bossBarRt != null) _bossBarRt.anchoredPosition = new Vector2(0f, topBaseY - 198f);
-            if (_dungeonBarRt != null) _dungeonBarRt.anchoredPosition = new Vector2(0f, topBaseY - 198f);
+            if (_dungeonBarRt != null) _dungeonBarRt.anchoredPosition = new Vector2(0f, topBaseY - 196f);
             _powerBannerBaseY = topBaseY - 246f;
             if (_powerBannerRt != null) _powerBannerRt.anchoredPosition = new Vector2(0f, _powerBannerBaseY);
 

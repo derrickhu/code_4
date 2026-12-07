@@ -260,9 +260,10 @@ namespace ShadowForge
             if (bullSp != null)
                 UiTokens.AddIcon(bullBadge, "Img", bullSp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(88f, 88f));
 
-            var namePlaque = UiTokens.MakeRect("NamePlaque", bullBadge, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -18f), new Vector2(226f, 42f));
+            var namePlaque = UiTokens.MakeRect("NamePlaque", bullBadge, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -18f), new Vector2(252f, 44f));
             UiTokens.AddImage(namePlaque, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.12f, 0.09f, 0.07f, 0.94f));
             _txtBossName = UiTokens.AddText(namePlaque, "炎魔牛王", 26, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
+            _txtBossName.verticalOverflow = VerticalWrapMode.Truncate;
 
             // 左下 Boss 实时机制与异常状态徽章（留足与上方护盾金条的 14px 呼吸净空！）
             var mechPill = UiTokens.MakeRect("BossMechPill", panel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-132f, 10f), new Vector2(420f, 46f));
@@ -278,23 +279,59 @@ namespace ShadowForge
 
             _bossBarPanel.SetActive(false);
 
-            // 妖窟秘境顶部横幅（古木横匾 + 漫画朱砂退出钮）
-            var dPanel = UiTokens.MakeRect("DungeonBarPanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -242f), new Vector2(920f, 80f));
+            // 妖窟秘境专属战中顶栏（古木双行横匾：秘境名+阶段进度/四阶宝箱轨+大号沙漏倒计时+58px人体工学退出钮，完全替代主线波次条！）
+            var dPanel = UiTokens.MakeRect("DungeonBarPanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -196f), new Vector2(1004f, 134f));
             dPanel.pivot = new Vector2(0.5f, 1f);
             _dungeonBarRt = dPanel;
             UiTokens.AddImage(dPanel, UiTokens.UiSprite("ui_wood_header"), Color.white);
-            _txtDungeonInfo = UiTokens.AddText(
-                UiTokens.MakeRect("DInfo", dPanel, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(26f, 0f), new Vector2(656f, 54f)),
-                "妖窟秘境挑战中", 28, ArtLib.Hex("9CF2FF"), TextAnchor.MiddleLeft, true, true);
-            _txtDungeonInfo.rectTransform.pivot = new Vector2(0f, 0.5f);
 
-            UiTokens.MakeComicButton(dPanel, "ExitDungeon", new Vector2(1f, 0.5f), new Vector2(-114f, 0f), new Vector2(194f, 58f),
-                "退出秘境", UiBtnStyle.Crimson, 26, () =>
+            // 顶行：秘境名与当前阶段 + 沙漏大号倒计时 + 58px 退出秘境钮
+            _txtDungeonInfo = UiTokens.AddText(
+                UiTokens.MakeRect("DInfo", dPanel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -12f), new Vector2(616f, 52f)),
+                "红晶矿洞 · 第1层", 28, ArtLib.Hex("FFE99A"), TextAnchor.MiddleLeft, true, true);
+            _txtDungeonInfo.rectTransform.pivot = new Vector2(0f, 1f);
+
+            var dTimerBox = UiTokens.MakeRect("DTimerBox", dPanel, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-194f, -12f), new Vector2(166f, 52f));
+            dTimerBox.pivot = new Vector2(1f, 1f);
+            UiTokens.AddIcon(dTimerBox, "Hg", UiTokens.UiSprite("ic_hourglass"), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(32f, 32f));
+            _txtDungeonTimer = UiTokens.AddText(
+                UiTokens.MakeRect("Sec", dTimerBox, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(48f, 0f), new Vector2(-50f, 44f)),
+                "25s", 28, ArtLib.Hex("FFF9E6"), TextAnchor.MiddleLeft, true, true, true);
+            _txtDungeonTimer.rectTransform.pivot = new Vector2(0f, 0.5f);
+
+            UiTokens.MakeComicButton(dPanel, "ExitDungeon", new Vector2(1f, 1f), new Vector2(-18f, -10f), new Vector2(166f, 58f),
+                "退 出", UiBtnStyle.Crimson, 26, () =>
                 {
                     ProceduralSfx.I?.Play("click", 0.5f);
+                    HideDungeonResultModal();
                     _sim.ExitDungeonToCampaign();
                     RefreshAll(false);
                 });
+
+            // 底行：专属动态进度条（红晶矿渊 4 阶宝箱里程碑 / 妖王悬赏妖潮充能 / 无尽剑塔波次进度 / 演武决斗进度）
+            var progTrack = UiTokens.MakeRect("DProgTrack", dPanel, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(952f, 44f));
+            progTrack.pivot = new Vector2(0.5f, 0f);
+            UiTokens.AddImage(progTrack, UiTokens.UiSprite("ui_bar_frame"), Color.white);
+            var progIn = UiTokens.MakeStretch("In", progTrack, 5f, 5f, 5f, 5f);
+            UiTokens.AddImage(progIn, ArtLib.WhiteRect, new Color(0.14f, 0.09f, 0.08f, 0.94f));
+            _dungeonProgFill = UiTokens.AddImage(UiTokens.MakeStretch("Fill", progIn), UiTokens.UiSprite("ui_bar_fill"), ArtLib.Hex("FF5478"), false, Image.Type.Filled);
+            _dungeonProgFill.fillMethod = Image.FillMethod.Horizontal;
+            _dungeonProgFill.fillAmount = 0f;
+            _txtDungeonProgLabel = UiTokens.AddText(progTrack, "矿脉破晶进度 0%", 26, Color.white, TextAnchor.MiddleCenter, true, true, false);
+
+            // 红晶矿洞专属 4 阶晶箱节点徽标（25% / 50% / 75% / 100%，每击破一阶亮金！）
+            var mRoot = UiTokens.MakeRect("DMilestones", progTrack, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(0f, 44f));
+            _dungeonMilestoneRoot = mRoot.gameObject;
+            float[] mAnchors = { 0.25f, 0.50f, 0.75f, 0.985f };
+            for (int m = 0; m < 4; m++)
+            {
+                var dot = UiTokens.MakeRect($"M_{m}", mRoot, new Vector2(mAnchors[m], 0.5f), new Vector2(mAnchors[m], 0.5f), Vector2.zero, new Vector2(40f, 40f));
+                _dungeonMilestoneDots[m] = UiTokens.AddImage(dot, UiTokens.UiSprite("ui_slot_equipped"), new Color(0.28f, 0.22f, 0.20f, 0.96f), false);
+                UiTokens.AddImage(UiTokens.MakeStretch("Fr", dot), UiTokens.UiSprite("ui_slot_frame"), Color.white, false);
+                _dungeonMilestoneLbls[m] = UiTokens.AddText(dot, $"{m + 1}", 26, ArtLib.Hex("CFC2B0"), TextAnchor.MiddleCenter, true, true, false);
+            }
+            _dungeonMilestoneRoot.SetActive(false);
+
             _dungeonBarPanel = dPanel.gameObject;
             _dungeonBarPanel.SetActive(false);
         }

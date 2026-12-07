@@ -112,12 +112,14 @@ namespace ShadowForge.Sim
 
     public enum BattlePhase
     {
-        Running = 0,      // 赶路卷轴推进
-        Fighting = 1,     // 遭遇小怪群激战
-        BossIntro = 2,    // Boss 登场特写
-        BossFight = 3,    // 关底限时 Boss 死斗
-        StageClear = 4,   // 击败 Boss 庆祝大爆装
-        Defeated = 5,     // 倒地等待短暂自动复活
+        Running = 0,       // 赶路卷轴推进
+        Fighting = 1,      // 遭遇小怪群激战
+        BossIntro = 2,     // Boss 登场特写
+        BossFight = 3,     // 关底限时 Boss 死斗
+        StageClear = 4,    // 击败 Boss 庆祝大爆装
+        Defeated = 5,      // 倒地等待短暂自动复活
+        DungeonIntro = 6,  // 秘境专属入场仪式（1.15s：满屏切场 + 开场横幅 + 角色跑入落位，杜绝闪退秒杀）
+        DungeonResult = 7, // 秘境战后定格结算态（停留秘境实景内播 0.65s 爆奖演出再弹结算大卡，玩家确认后再离开）
     }
 
     public sealed class EnemyUnit
@@ -177,7 +179,9 @@ namespace ShadowForge.Sim
         public float RegenTimer;
         public float StunTimer;
         public float VulnerableTimer;      // 破甲易伤(+25%受伤害)
-        public bool IsDummy;               // 灵尘矿脉木桩怪（不反击，专注测DPS）
+        public bool IsDummy;               // 木桩怪（不反击，专注测DPS）
+        public int CrystalStageGatesLeft;  // 秘境阶段阀（红晶矿渊 4 阶护晶爆喷 / 玄影剑宗半血护体，杜绝高战 0.1s 蒸发！）
+        public float CrystalGateLockTimer; // 破阶爆晶顿帧缓冲窗口（0.32s）
 
         public bool Dead => Hp <= 0;
         public bool IsRanged => Role == EnemyRole.Ranged || Role == EnemyRole.Caster
@@ -225,8 +229,11 @@ namespace ShadowForge.Sim
         HeroShieldHit,    // 主角护盾吸收伤害（IntParam: absorbed, BoolParam: brokenAfterHit）
         EnemySupportCast, // 怪物辅助技能（TargetId: casterId, IntParam: allyId, IntParam2: 0治疗/1护盾/2自爆, FloatParam: amount）
         BossArenaEnter,   // 切入专属首领妖域场景（IntParam: chapterIdx 0..5, IntParam2: EnemyArchetype, BoolParam: isDungeonRaid）
-        BossSkillCast,    // 首领主动技能施放或被打断（TargetId: bossId, IntParam: BossSkillKind, FloatParam: dmgOrVal, BoolParam: interrupted）
-        BossHazardTick,   // 首领地表毒潭/危域持续跳伤（TargetId: bossId, IntParam: dmg, IntParam2: BossSkillKind）
+        BossSkillCast,      // 首领主动技能施放或被打断（TargetId: bossId, IntParam: BossSkillKind, FloatParam: dmgOrVal, BoolParam: interrupted）
+        BossHazardTick,     // 首领地表毒潭/危域持续跳伤（TargetId: bossId, IntParam: dmg, IntParam2: BossSkillKind）
+        DungeonIntroStarted,// 秘境入场开场仪式开始（IntParam: BattleMode, IntParam2: tier, FloatParam: introDur）
+        DungeonMilestone,   // 秘境阶段里程碑爆发（红晶矿渊 1..4 阶爆晶喷泉 / 悬赏妖潮充能 100% / 剑宗半血剑盾）
+        DungeonWavePhase,   // 秘境多段推进（IntParam: curPhase, IntParam2: totalPhases, BoolParam: isBossWave）
     }
 
     public struct BattleEvent

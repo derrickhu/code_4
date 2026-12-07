@@ -625,6 +625,18 @@ namespace ShadowForge.UI
                 return;
             }
 
+            // 妖窟秘境大厅原地更新顶栏货币，严禁每 0.75s 销毁重建卡片按钮吞掉玩家【开始挑战】点击！
+            if (_router.CurrentDrawer == DrawerKind.Dungeon)
+            {
+                _refreshTimer += dt;
+                if (_refreshTimer >= 0.45f)
+                {
+                    _refreshTimer = 0f;
+                    UpdateDungeonLiveHeader();
+                }
+                return;
+            }
+
             _refreshTimer += dt;
             if (_refreshTimer >= 0.75f)
             {
