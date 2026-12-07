@@ -47,25 +47,34 @@ namespace ShadowForge
             lvRt.pivot = new Vector2(1f, 0.5f);
             _txtHeroLv = UiTokens.AddText(lvRt, "Lv.1", 26, ArtLib.Hex("FFE27A"), TextAnchor.MiddleRight, true, true);
 
-            // 粗墨血条（带白金延迟扣血条 + 冰蓝护盾叠层 + 顶部漫画高光）
-            var hpFrame = UiTokens.MakeRect("HpFrame", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -44f), new Vector2(286f, 26f));
+            // 粗墨血条（100% 纯正赤红血条 + 白金延迟扣血条，严禁任何蓝条叠压遮挡血量！）
+            var hpFrame = UiTokens.MakeRect("HpFrame", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -44f), new Vector2(286f, 24f));
             hpFrame.pivot = new Vector2(0f, 1f);
             UiTokens.AddImage(hpFrame, UiTokens.UiSprite("ui_bar_frame"), Color.white);
             var hpInner = UiTokens.MakeStretch("HpIn", hpFrame, 4f, 4f, 4f, 4f);
             _heroHpDelayFill = MakeGlossFillBar(hpInner, "HpDelay", ArtLib.Hex("FFE8A0"));
             _heroHpFill = MakeGlossFillBar(hpInner, "HpFill", ArtLib.Hex("E5353B"));
-            _heroShieldFill = MakeGlossFillBar(hpInner, "ShieldFill", new Color(0.36f, 0.88f, 1f, 0.82f));
+
+            // 独立下置 8px 鎏金护盾槽（与主角身上鎏金护体罡气及首领金盾条 100% 视觉统一；无盾自动隐藏，永不遮盖红血条！）
+            var heroShieldTrack = UiTokens.MakeRect("HeroShieldTrack", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -70f), new Vector2(286f, 8f));
+            heroShieldTrack.pivot = new Vector2(0f, 1f);
+            UiTokens.AddImage(heroShieldTrack, ArtLib.WhiteRect, new Color(0.14f, 0.09f, 0.04f, 0.92f));
+            var heroShieldInner = UiTokens.MakeStretch("ShIn", heroShieldTrack, 2f, 1f, 2f, 1f);
+            _heroShieldFill = UiTokens.AddImage(heroShieldInner, UiTokens.UiSprite("ui_bar_fill"), ArtLib.Hex("FFE26A"), false, Image.Type.Filled);
+            _heroShieldFill.fillMethod = Image.FillMethod.Horizontal;
             _heroShieldFill.fillAmount = 0f;
+            _heroShieldTrackGo = heroShieldTrack.gameObject;
+            _heroShieldTrackGo.SetActive(false);
 
             // 粗墨怒气条
-            var rageFrame = UiTokens.MakeRect("RageFrame", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -72f), new Vector2(286f, 16f));
+            var rageFrame = UiTokens.MakeRect("RageFrame", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -80f), new Vector2(286f, 14f));
             rageFrame.pivot = new Vector2(0f, 1f);
             UiTokens.AddImage(rageFrame, UiTokens.UiSprite("ui_bar_frame"), Color.white);
             var rageInner = UiTokens.MakeStretch("RageIn", rageFrame, 3f, 3f, 3f, 3f);
             _heroRageFill = MakeGlossFillBar(rageInner, "RageFill", ArtLib.Hex("F7B924"));
 
             // 战力行：朱红刷墨底 + 交叉烈焰双剑图标 + 38px 粗黑描边金橙大数字（顶部第一视觉焦点！）
-            var pwRow = UiTokens.MakeRect("PowerRow", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -92f), new Vector2(292f, 54f));
+            var pwRow = UiTokens.MakeRect("PowerRow", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(122f, -96f), new Vector2(292f, 52f));
             pwRow.pivot = new Vector2(0f, 1f);
             var pwStreak = UiTokens.MakeRect("Streak", pwRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(262f, 44f));
             pwStreak.pivot = new Vector2(0f, 0.5f);

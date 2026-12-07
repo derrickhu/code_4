@@ -137,7 +137,8 @@ namespace ShadowForge
             var shSr = sh.AddComponent<SpriteRenderer>();
             shSr.sprite = ArtLib.ShadowOval;
             shSr.sortingOrder = -5;
-            _shadow.localScale = new Vector3(unit.IsBoss ? 2.65f : 1.30f, unit.IsBoss ? 0.95f : 0.56f, 1f);
+            bool isCrystalVein = unit.ArtKey == "Enemies/dg_crystal_vein";
+            _shadow.localScale = new Vector3(unit.IsBoss ? 2.65f : (isCrystalVein ? 1.95f : 1.30f), unit.IsBoss ? 0.95f : (isCrystalVein ? 0.72f : 0.56f), 1f);
 
             // 骨骼容器
             var rootGo = new GameObject("RigRoot");
@@ -167,7 +168,10 @@ namespace ShadowForge
 
             if (!unit.IsBoss)
             {
-                BuildMiniHpBar(unit.IsElite ? 2.15f : 1.66f, unit.IsElite ? 1.25f : 0.96f);
+                if (isCrystalVein)
+                    BuildMiniHpBar(2.58f, 1.62f);
+                else
+                    BuildMiniHpBar(unit.IsElite ? 2.15f : 1.66f, unit.IsElite ? 1.25f : 0.96f);
             }
             else
             {

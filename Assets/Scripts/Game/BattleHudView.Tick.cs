@@ -16,8 +16,11 @@ namespace ShadowForge
             _hpDelayRatio = Mathf.MoveTowards(_hpDelayRatio, hpRatio, dt * (hpRatio < _hpDelayRatio ? 0.55f : 2.5f));
             _heroHpFill.fillAmount = hpRatio;
             _heroHpDelayFill.fillAmount = _hpDelayRatio;
+            bool hasHeroShield = _sim.HeroShield > 0 && _sim.Stats.MaxHp > 0;
+            if (_heroShieldTrackGo != null && _heroShieldTrackGo.activeSelf != hasHeroShield)
+                _heroShieldTrackGo.SetActive(hasHeroShield);
             if (_heroShieldFill != null)
-                _heroShieldFill.fillAmount = _sim.Stats.MaxHp > 0 ? Mathf.Clamp01((float)_sim.HeroShield / _sim.Stats.MaxHp) : 0f;
+                _heroShieldFill.fillAmount = hasHeroShield ? Mathf.Clamp01((float)_sim.HeroShield / _sim.Stats.MaxHp) : 0f;
             _heroRageFill.fillAmount = Mathf.Clamp01(_sim.HeroRage / 100f);
 
             // 更新左上限时活服活动徽牌（非 Boss/秘境且非 0s 新手首屏时展示，零遮挡！）
@@ -37,34 +40,34 @@ namespace ShadowForge
                 }
             }
 
-            // 更新左上流派实时触发链微章（新手前 2 任务隐藏保首屏极简）
+            // 更新左上流派实时触发链与护盾微章（26px 清晰可读：主角持有护盾时同步直白标注【金盾 XX%】，彻底消除玩家困惑！）
             if (_specStatusPill != null)
             {
-                bool showSpec = _session == null || _session.IsFeatureUnlocked(FeatureId.MartialHall) || _sim.Phase == BattlePhase.BossFight;
+                bool showSpec = hasHeroShield || _session == null || _session.IsFeatureUnlocked(FeatureId.MartialHall) || _sim.Phase == BattlePhase.BossFight;
                 _specStatusPill.SetActive(showSpec);
                 if (showSpec)
                 {
                     int si = _sim.ActiveSpecIndex;
+                    int shPct = hasHeroShield ? Mathf.Max(1, Mathf.RoundToInt(100f * _sim.HeroShield / _sim.Stats.MaxHp)) : 0;
                     if (si == 0)
                     {
-                        _specStatusBg.color = new Color(0.42f, 0.16f, 0.08f, 0.90f);
-                        _txtSpecStatus.text = $"狂刃 · 炽印 {_sim.BlazingMarkStacks}/4";
-                        _txtSpecStatus.color = _sim.BlazingMarkStacks >= 3 ? ArtLib.Hex("FFD84A") : ArtLib.Hex("FFE7B8");
+                        _specStatusBg.color = hasHeroShield ? new Color(0.38f, 0.24f, 0.08f, 0.92f) : new Color(0.42f, 0.16f, 0.08f, 0.90f);
+                        _txtSpecStatus.text = hasHeroShield ? $"金盾 {shPct}% · 炽印 {_sim.BlazingMarkStacks}/4" : $"狂刃 · 炽印 {_sim.BlazingMarkStacks}/4";
+                        _txtSpecStatus.color = hasHeroShield ? ArtLib.Hex("FFF099") : (_sim.BlazingMarkStacks >= 3 ? ArtLib.Hex("FFD84A") : ArtLib.Hex("FFE7B8"));
                     }
                     else if (si == 1)
                     {
                         int maxBurn = 0;
                         for (int k = 0; k < _sim.Enemies.Count; k++)
                             if (!_sim.Enemies[k].Dead && _sim.Enemies[k].BurnStacks > maxBurn) maxBurn = _sim.Enemies[k].BurnStacks;
-                        _specStatusBg.color = new Color(0.08f, 0.28f, 0.34f, 0.90f);
-                        _txtSpecStatus.text = maxBurn > 0 ? $"墨风 · 墨焰 ×{maxBurn}/8" : "墨风 · 墨焰蚀骨";
-                        _txtSpecStatus.color = ArtLib.Hex("88F8FF");
+                        _specStatusBg.color = hasHeroShield ? new Color(0.24f, 0.28f, 0.14f, 0.92f) : new Color(0.08f, 0.28f, 0.34f, 0.90f);
+                        _txtSpecStatus.text = hasHeroShield ? $"金盾 {shPct}% · 墨焰 ×{maxBurn}" : (maxBurn > 0 ? $"墨风 · 墨焰 ×{maxBurn}/8" : "墨风 · 墨焰蚀骨");
+                        _txtSpecStatus.color = hasHeroShield ? ArtLib.Hex("FFF099") : ArtLib.Hex("88F8FF");
                     }
                     else
                     {
-                        int shPct = _sim.Stats.MaxHp > 0 ? Mathf.RoundToInt(100f * _sim.HeroShield / _sim.Stats.MaxHp) : 0;
-                        _specStatusBg.color = new Color(0.32f, 0.25f, 0.09f, 0.90f);
-                        _txtSpecStatus.text = shPct > 0 ? $"霸体 · 玄甲盾 {shPct}%" : "霸体 · 反震就绪";
+                        _specStatusBg.color = new Color(0.32f, 0.25f, 0.09f, 0.92f);
+                        _txtSpecStatus.text = shPct > 0 ? $"霸体 · 金盾 {shPct}%" : "霸体 · 反震就绪";
                         _txtSpecStatus.color = ArtLib.Hex("FFE688");
                     }
                 }
@@ -467,15 +470,38 @@ namespace ShadowForge
                 _dungeonBarPanel.SetActive(inDungeon);
                 if (inDungeon && _txtDungeonInfo != null)
                 {
-                    string dName = _sim.Mode switch
+                    int secLeft = Mathf.CeilToInt(_sim.DungeonTimerLeft);
+                    int tier = Math.Max(1, _sim.DungeonFloor);
+                    if (_sim.Mode == BattleMode.DungeonDustMine)
                     {
-                        BattleMode.DungeonDustMine => "灵尘矿脉",
-                        BattleMode.DungeonBossBounty => "妖王悬赏",
-                        BattleMode.DungeonEndlessTower => $"无尽剑塔·{_sim.DungeonFloor}层",
-                        BattleMode.DungeonGuildBoss => "仙盟魔尊·九幽焚天",
-                        _ => "侠客演武场"
-                    };
-                    _txtDungeonInfo.text = $"{dName}  |  余 {Mathf.CeilToInt(_sim.DungeonTimerLeft)}s  |  伤害 {_sim.DungeonDamageDealt}";
+                        int pct = 0;
+                        for (int k = 0; k < _sim.Enemies.Count; k++)
+                        {
+                            var u = _sim.Enemies[k];
+                            if (u != null && !u.Dead && u.MaxHp > 0)
+                            {
+                                pct = Mathf.Clamp(Mathf.CeilToInt(100f * (float)u.Hp / u.MaxHp), 1, 100);
+                                break;
+                            }
+                        }
+                        _txtDungeonInfo.text = $"红晶矿洞·第{tier}层 | 击碎赤晶巨矿 ({pct}%) | 余 {secLeft}s";
+                    }
+                    else if (_sim.Mode == BattleMode.DungeonBossBounty)
+                    {
+                        _txtDungeonInfo.text = $"妖王悬赏·难度{tier} | 限时斩妖王 | 余 {secLeft}s";
+                    }
+                    else if (_sim.Mode == BattleMode.DungeonEndlessTower)
+                    {
+                        _txtDungeonInfo.text = $"无尽剑塔·第{tier}层 | 清场过关 | 余 {secLeft}s";
+                    }
+                    else if (_sim.Mode == BattleMode.DungeonGuildBoss)
+                    {
+                        _txtDungeonInfo.text = $"仙盟魔尊·九幽焚天 | 余 {secLeft}s | 伤害 {_sim.DungeonDamageDealt:N0}";
+                    }
+                    else
+                    {
+                        _txtDungeonInfo.text = $"演武试炼·第{tier}阶 | 单挑镜像 | 余 {secLeft}s";
+                    }
                 }
             }
 

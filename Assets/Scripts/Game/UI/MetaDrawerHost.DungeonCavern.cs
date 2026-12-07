@@ -39,94 +39,266 @@ namespace ShadowForge.UI
             }
         }
 
-        // ==================== 页签 0：4 张宽幅手绘秘境横幅大卡（对标视频 2 1:22~1:26！） ====================
+        // ==================== 页签 0：4 张宽幅手绘秘境横幅大卡（对标《无尽宝藏》：点卡看详情与掉落 · 首通第1层解扫 · 零生硬简称） ====================
 
         void BuildIllustratedDungeonBanners()
         {
             var left = _session.Profile.DailyDungeonLeft;
-            string[] titles = { "灵尘矿脉", "妖王悬赏", $"无尽剑塔 · 第 {_session.Profile.EndlessTowerFloor + 1} 层", "侠客演武场" };
-            string[] descs =
-            {
-                "狂殴灵柱 · 赢海量红晶与铜钱",
-                "限时斩妖王 · 必掉强化精铁",
-                "逐层破剑塔 · 首通狂送残卷灵玉",
-                "单挑剑客镜像 · 赢灵玉与唤灵符"
-            };
-            string[][] rewardIcons =
-            {
-                new[] { "ic_dust", "ic_gold" },
-                new[] { "ic_soul", "ic_jade" },
-                new[] { "ic_scroll", "ic_jade" },
-                new[] { "ic_jade", "ic_gold" }
-            };
-            bool[] allowSweep = { true, true, false, true };
+            bool inDungeonNow = _session.Battle.Mode != BattleMode.MainCampaign;
+            int tickets = _session.GetCurrency(CurrencyType.DungeonTicket);
+
+            // 顶部清晰引导与实时反馈条（永远不再静默失败！）
+            bool hasFeedback = !string.IsNullOrEmpty(_dungeonFeedbackMsg);
+            var guideBar = UiTokens.MakeRect("DungGuideBar", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(1004f, 54f));
+            UiTokens.AddImage(guideBar, UiTokens.UiSprite("ui_res_ribbon"),
+                hasFeedback ? new Color(0.32f, 0.14f, 0.06f, 0.94f) : new Color(0.11f, 0.08f, 0.06f, 0.90f));
+            string guideTxt = hasFeedback
+                ? $"★ {_dungeonFeedbackMsg}"
+                : (inDungeonNow
+                    ? "★ 正在秘境激战中 · 点【返回战斗】继续，点卡片可查玩法"
+                    : "★ 点击任意秘境查看玩法与掉落 · 首通第 1 层后解锁一键扫荡");
+            UiTokens.AddText(guideBar, guideTxt, 26,
+                hasFeedback ? ArtLib.Hex("FFE680") : ArtLib.Hex("EFE6D5"), TextAnchor.MiddleCenter, true, true);
 
             for (int i = 0; i < 4; i++)
             {
                 int idx = i;
-                int leftCnt = i == 2 ? -1 : left[i];
+                var info = GameSession.GetDungeonDisplayInfo(idx);
+                int clearedTier = _session.GetDungeonClearedTier(idx);
+                int nextTier = _session.GetDungeonNextTier(idx);
+                int leftCnt = idx == 2 ? -1 : left[idx];
                 bool canRun = _session.CanEnterOrSweepDungeon(idx, out bool useTicket);
-                float y = -18f - i * 286f;
+                bool sweepUnlocked = info.SupportsSweep && clearedTier > 0;
+                float y = -74f - i * 274f;
 
-                // 宽幅场景横幅卡（1004×264，内含完整手绘 dg_banner_0..3 插画！）
-                var card = UiTokens.MakeRect($"DungBanner_{i}", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(1004f, 264f));
+                // 宽幅场景横幅卡（1004×258，整张卡片可点击打开《无尽宝藏》式秘境详情与掉落预览！）
+                var card = UiTokens.MakeRect($"DungBanner_{i}", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(1004f, 258f));
                 UiTokens.AddImage(card, UiTokens.UiSprite($"dg_banner_{i}"), Color.white, true, Image.Type.Simple);
-
-                // 右侧柔和暗墨半透渐变遮罩，保证按钮与奖励区读数 100% 锐利！
-                var shade = UiTokens.MakeRect("RightShade", card, new Vector2(0.46f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
-                UiTokens.AddImage(shade, ArtLib.WhiteRect, new Color(0.08f, 0.06f, 0.05f, 0.62f));
-
-                // 左上次数/门票墨玉徽牌（免费次数用尽且持有秘境令时清晰显示可消耗秘境令！）
-                var ticketTag = UiTokens.MakeRect("TickTag", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -16f), new Vector2(316f, 48f));
-                UiTokens.AddImage(ticketTag, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.07f, 0.05f, 0.90f));
-                string tagText = leftCnt < 0 ? "★ 不限次数"
-                    : (leftCnt > 0 ? $"今日余 {leftCnt} 次"
-                    : (useTicket ? $"秘境令入场 (余{_session.GetCurrency(CurrencyType.DungeonTicket)})" : "今日余 0 次"));
-                UiTokens.AddText(ticketTag, tagText, 26,
-                    canRun ? (useTicket ? ArtLib.Hex("FFE98A") : ArtLib.Hex("8AFFA6")) : ArtLib.Hex("FF968A"), TextAnchor.MiddleCenter, true, true);
-
-                // 右上标题与副标题（30px 大题 + 26px 精简一句通收益！）
-                var tRt = UiTokens.MakeRect("Title", card, new Vector2(0.46f, 1f), new Vector2(1f, 1f), new Vector2(14f, -14f), new Vector2(-24f, 112f));
-                tRt.pivot = new Vector2(0f, 1f);
-                UiTokens.AddText(tRt, $"{titles[i]}\n<size=26><color=#EFE6D5>{descs[i]}</color></size>",
-                    30, ArtLib.Hex("FFE99A"), TextAnchor.UpperLeft, true, true);
-
-                // 中下奖励预览方框图标
-                for (int r = 0; r < rewardIcons[i].Length; r++)
+                card.gameObject.AddComponent<UiPressScale>();
+                card.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                 {
-                    var rBox = UiTokens.MakeRect($"Rew_{r}", card, new Vector2(0.46f, 0f), new Vector2(0.46f, 0f), new Vector2(14f + r * 70f, 22f), new Vector2(62f, 62f));
+                    ProceduralSfx.I?.Play("click", 0.55f);
+                    _dungeonFeedbackMsg = "";
+                    OpenDungeonDetailModal(idx);
+                });
+
+                // 右侧柔和暗墨遮罩，保证标题/说明/按钮读数 100% 锐利（raycastTarget=false 避免阻挡卡片点击！）
+                var shade = UiTokens.MakeRect("RightShade", card, new Vector2(0.45f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
+                UiTokens.AddImage(shade, ArtLib.WhiteRect, new Color(0.08f, 0.06f, 0.05f, 0.72f), false);
+
+                // 左上次数/门票墨玉徽牌
+                var ticketTag = UiTokens.MakeRect("TickTag", card, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -14f), new Vector2(304f, 44f));
+                UiTokens.AddImage(ticketTag, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.07f, 0.05f, 0.90f), false);
+                string tagText = leftCnt < 0 ? "★ 不限次数"
+                    : (leftCnt > 0 ? $"今日免费余 {leftCnt} 次"
+                    : (useTicket ? $"可用秘境令 (余{tickets})" : "今日余 0 次"));
+                UiTokens.AddText(ticketTag, tagText, 26,
+                    canRun ? (useTicket ? ArtLib.Hex("FFE98A") : ArtLib.Hex("8AFFA6")) : ArtLib.Hex("FF968A"), TextAnchor.MiddleCenter, true, true, false);
+
+                // 左下「查看详情 >」醒目微章，一眼告知整卡可点击查规则与掉落！
+                var detailHint = UiTokens.MakeRect("DetailHint", card, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 14f), new Vector2(182f, 40f));
+                UiTokens.AddImage(detailHint, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.08f, 0.06f, 0.05f, 0.80f), false);
+                UiTokens.AddText(detailHint, "玩法详情 >", 26, ArtLib.Hex("FFF2CC"), TextAnchor.MiddleCenter, true, true, false);
+
+                // 右上标题（含清晰分层进度）+ 一句话直白产出说明
+                string tierStr = info.Index == 1 ? $"难度{nextTier}" : $"第{nextTier}{info.TierUnit}";
+                var tRt = UiTokens.MakeRect("Title", card, new Vector2(0.45f, 1f), new Vector2(1f, 1f), new Vector2(14f, -12f), new Vector2(-24f, 118f));
+                tRt.pivot = new Vector2(0f, 1f);
+                UiTokens.AddText(tRt, $"{info.Name} · {tierStr}\n<size=26><color=#EFE6D5>{info.ShortDesc}</color></size>",
+                    30, ArtLib.Hex("FFE99A"), TextAnchor.UpperLeft, true, true, false);
+
+                // 中下奖励预览方框图标（紧凑 56×56 留足右侧按钮呼吸净空）
+                for (int r = 0; r < info.RewardIconKeys.Length; r++)
+                {
+                    var rBox = UiTokens.MakeRect($"Rew_{r}", card, new Vector2(0.45f, 0f), new Vector2(0.45f, 0f), new Vector2(14f + r * 64f, 22f), new Vector2(56f, 56f));
                     rBox.pivot = new Vector2(0f, 0f);
-                    UiTokens.AddImage(UiTokens.MakeStretch("Bg", rBox), UiTokens.UiSprite("ui_slot_equipped"), UiTokens.RaritySlotColors[r == 0 ? 3 : 4]);
-                    UiTokens.AddIcon(rBox, "Ic", UiTokens.UiSprite(rewardIcons[i][r]), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46f, 46f));
-                    UiTokens.AddImage(UiTokens.MakeStretch("Fr", rBox), UiTokens.UiSprite("ui_slot_frame"), Color.white);
+                    UiTokens.AddImage(UiTokens.MakeStretch("Bg", rBox), UiTokens.UiSprite("ui_slot_equipped"), UiTokens.RaritySlotColors[r == 0 ? 3 : 4], false);
+                    UiTokens.AddIcon(rBox, "Ic", UiTokens.UiSprite(info.RewardIconKeys[r]), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(42f, 42f));
+                    UiTokens.AddImage(UiTokens.MakeStretch("Fr", rBox), UiTokens.UiSprite("ui_slot_frame"), Color.white, false);
                 }
 
-                // 右下双漫画大钮：挑战 + 扫荡（32px 精简两字动词大钮！）
-                UiTokens.MakeComicButton(card, "EnterBtn", new Vector2(1f, 0f), new Vector2(allowSweep[i] ? -200f : -18f, 16f), new Vector2(180f, 84f),
-                    useTicket ? "令进" : "挑 战", canRun ? UiBtnStyle.Gold : UiBtnStyle.Stone, 32, () =>
-                    {
-                        if (_session.TryEnterDungeon(idx))
-                        {
-                            ProceduralSfx.I?.Play("slash", 0.72f);
-                            _router.CloseDrawer();
-                            _onChanged?.Invoke();
-                        }
-                    }, canRun);
-
-                if (allowSweep[i])
+                // 右下动作区：严格贯彻「首通第1层解锁扫荡」与自然中文大字（彻底删除令人困惑的“令进/令扫”！）
+                if (!sweepUnlocked)
                 {
-                    UiTokens.MakeComicButton(card, "SweepBtn", new Vector2(1f, 0f), new Vector2(-14f, 16f), new Vector2(174f, 84f),
-                        useTicket ? "令扫" : "扫 荡", canRun ? UiBtnStyle.Jade : UiBtnStyle.Stone, 32, () =>
-                        {
-                            if (_session.TrySweepDungeon(idx))
-                            {
-                                ProceduralSfx.I?.Play("loot", 0.78f);
-                                _onChanged?.Invoke();
-                                RebuildContent(DrawerKind.Dungeon);
-                            }
-                        }, canRun);
+                    if (info.SupportsSweep)
+                    {
+                        var lockTag = UiTokens.MakeRect("LockSweepTag", card, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-242f, 34f), new Vector2(150f, 44f));
+                        UiTokens.AddImage(lockTag, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.22f, 0.18f, 0.88f), false);
+                        UiTokens.AddText(lockTag, "首通解扫", 26, ArtLib.Hex("B5F0D2"), TextAnchor.MiddleCenter, true, true, false);
+                    }
+
+                    string enterLbl = inDungeonNow ? "返回战斗" : (useTicket ? "用令挑战" : (canRun ? "开始挑战" : "次数耗尽"));
+                    UiBtnStyle enterStyle = (inDungeonNow || canRun) ? UiBtnStyle.Gold : UiBtnStyle.Stone;
+                    UiTokens.MakeComicButton(card, "EnterBtn", new Vector2(1f, 0f), new Vector2(-14f, 16f), new Vector2(216f, 82f),
+                        enterLbl, enterStyle, 30, () => ExecuteDungeonEnterFromUi(idx), true);
+                }
+                else
+                {
+                    string enterLbl = inDungeonNow ? "返回战斗" : (useTicket ? "用令挑战" : "挑 战");
+                    string sweepLbl = useTicket ? "用令扫荡" : "扫 荡";
+                    UiBtnStyle enterStyle = (inDungeonNow || canRun) ? UiBtnStyle.Gold : UiBtnStyle.Stone;
+                    UiBtnStyle sweepStyle = canRun ? UiBtnStyle.Jade : UiBtnStyle.Stone;
+
+                    UiTokens.MakeComicButton(card, "EnterBtn", new Vector2(1f, 0f), new Vector2(-202f, 16f), new Vector2(178f, 82f),
+                        enterLbl, enterStyle, 28, () => ExecuteDungeonEnterFromUi(idx), true);
+
+                    UiTokens.MakeComicButton(card, "SweepBtn", new Vector2(1f, 0f), new Vector2(-14f, 16f), new Vector2(178f, 82f),
+                        sweepLbl, sweepStyle, 28, () => ExecuteDungeonSweepFromUi(idx), true);
                 }
             }
+        }
+
+        void ExecuteDungeonEnterFromUi(int idx)
+        {
+            if (_session.Battle.Mode != BattleMode.MainCampaign)
+            {
+                ProceduralSfx.I?.Play("click", 0.6f);
+                _dungeonFeedbackMsg = "";
+                HideSubModal();
+                _router.CloseDrawer();
+                return;
+            }
+            if (_session.TryEnterDungeon(idx, out string failReason))
+            {
+                _dungeonFeedbackMsg = "";
+                ProceduralSfx.I?.Play("slash", 0.72f);
+                HideSubModal();
+                _router.CloseDrawer();
+                _onChanged?.Invoke();
+            }
+            else
+            {
+                ProceduralSfx.I?.Play("click", 0.45f);
+                _dungeonFeedbackMsg = string.IsNullOrEmpty(failReason) ? "当前暂不可挑战该秘境" : failReason;
+                HideSubModal();
+                RebuildContent(DrawerKind.Dungeon);
+            }
+        }
+
+        void ExecuteDungeonSweepFromUi(int idx)
+        {
+            if (_session.TrySweepDungeon(idx, out string failReason))
+            {
+                var info = GameSession.GetDungeonDisplayInfo(idx);
+                int tier = Math.Max(1, _session.GetDungeonClearedTier(idx));
+                _dungeonFeedbackMsg = $"扫荡【{info.Name}·第{tier}{info.TierUnit}】大获全胜，奖励已入囊中！";
+                ProceduralSfx.I?.Play("loot", 0.78f);
+                HideSubModal();
+                _onChanged?.Invoke();
+                RebuildContent(DrawerKind.Dungeon);
+            }
+            else
+            {
+                ProceduralSfx.I?.Play("click", 0.45f);
+                _dungeonFeedbackMsg = string.IsNullOrEmpty(failReason) ? "暂不满足扫荡条件" : failReason;
+                HideSubModal();
+                RebuildContent(DrawerKind.Dungeon);
+            }
+        }
+
+        /// <summary>《无尽宝藏》同款秘境详情与掉落预览弹窗（点任意秘境卡片直接打开，100% 透明交代玩法、战力评估与分层奖励）。</summary>
+        public void OpenDungeonDetailModal(int idx)
+        {
+            if (_session == null || idx < 0 || idx > 3) return;
+            var info = GameSession.GetDungeonDisplayInfo(idx);
+            int clearedTier = _session.GetDungeonClearedTier(idx);
+            int nextTier = _session.GetDungeonNextTier(idx);
+            int recPower = _session.GetDungeonRecommendedPower(idx, nextTier);
+            int myPower = _session.Battle.Stats.TotalPower;
+            bool inDungeonNow = _session.Battle.Mode != BattleMode.MainCampaign;
+            bool canRun = _session.CanEnterOrSweepDungeon(idx, out bool useTicket);
+            bool sweepUnlocked = info.SupportsSweep && clearedTier > 0;
+            int leftFree = idx == 2 ? -1 : _session.Profile.DailyDungeonLeft[idx];
+            int tickets = _session.GetCurrency(CurrencyType.DungeonTicket);
+            string tierStr = info.Index == 1 ? $"难度 {nextTier}" : $"第 {nextTier} {info.TierUnit}";
+            string clearedStr = clearedTier > 0
+                ? (info.Index == 1 ? $"难度 {clearedTier}" : $"第 {clearedTier} {info.TierUnit}")
+                : "尚未首通";
+            _session.GetDungeonPreviewRewards(idx, nextTier, out string primaryRew, out string secondaryRew);
+
+            ShowSubModal($"{info.Name} · 玩法详情", 940f, 1060f, body =>
+            {
+                // 1. 顶部秘境实景横幅 + 进度条
+                var heroBanner = UiTokens.MakeRect("DetailBanner", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(868f, 204f));
+                UiTokens.AddImage(heroBanner, UiTokens.UiSprite($"dg_banner_{idx}"), Color.white, false, Image.Type.Simple);
+                var botScrim = UiTokens.MakeRect("BotScrim", heroBanner, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(0f, 54f));
+                botScrim.pivot = new Vector2(0.5f, 0f);
+                UiTokens.AddImage(botScrim, ArtLib.WhiteRect, new Color(0.06f, 0.04f, 0.03f, 0.80f), false);
+                UiTokens.AddText(botScrim, $"当前目标：{tierStr}   |   已通最高：{clearedStr}", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true, false);
+
+                // 2. 玩法规则与产出说明卡
+                var ruleCard = UiTokens.MakeRect("RuleCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -224f), new Vector2(868f, 206f));
+                UiTokens.AddImage(ruleCard, UiTokens.UiSprite("ui_parchment_card"), ArtLib.Hex("FFF6DC"), false);
+                var ruleHead = UiTokens.MakeRect("RuleHead", ruleCard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -14f), new Vector2(-48f, 40f));
+                ruleHead.pivot = new Vector2(0f, 1f);
+                UiTokens.AddText(ruleHead, $"【核心产出】{info.OutputTag}", 28, ArtLib.Hex("9E4808"), TextAnchor.MiddleLeft, false, true, false);
+                var ruleBody = UiTokens.MakeStretch("RuleBody", ruleCard, 24f, 16f, 24f, 56f);
+                UiTokens.AddText(ruleBody, info.RuleDetail, 26, UiTokens.TextDark, TextAnchor.UpperLeft, false, true, false).lineSpacing = 1.28f;
+
+                // 3. 推荐战力 vs 我方战力评估条
+                var pwrBar = UiTokens.MakeRect("PwrBar", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -444f), new Vector2(868f, 84f));
+                UiTokens.AddImage(pwrBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.10f, 0.08f, 0.92f), false);
+                var pwrTxtRt = UiTokens.MakeRect("PwrTxt", pwrBar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(620f, 64f));
+                pwrTxtRt.pivot = new Vector2(0f, 0.5f);
+                UiTokens.AddText(pwrTxtRt, $"推荐战力：{recPower:N0}   ·   我方战力：{myPower:N0}", 26, ArtLib.Hex("FFF2CC"), TextAnchor.MiddleLeft, true, true, false);
+                bool easy = myPower >= recPower;
+                bool fair = myPower >= recPower * 0.72f;
+                var judgeTag = UiTokens.MakeRect("JudgeTag", pwrBar, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(180f, 48f));
+                judgeTag.pivot = new Vector2(1f, 0.5f);
+                UiTokens.AddImage(judgeTag, UiTokens.UiSprite(easy ? "ui_btn_jade" : (fair ? "ui_btn_gold" : "ui_btn_crimson")), Color.white, false);
+                UiTokens.AddText(judgeTag, easy ? "战力充足" : (fair ? "势均力敌" : "颇具挑战"), 26,
+                    fair && !easy ? UiTokens.TextDark : Color.white, TextAnchor.MiddleCenter, !(fair && !easy), true, false);
+
+                // 4. 动态分层通关奖励预览卡
+                var rewCard = UiTokens.MakeRect("RewCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -542f), new Vector2(868f, 164f));
+                UiTokens.AddImage(rewCard, UiTokens.UiSprite("ui_parchment_card"), Color.white, false);
+                var rewHead = UiTokens.MakeRect("RewHead", rewCard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -12f), new Vector2(-48f, 38f));
+                rewHead.pivot = new Vector2(0f, 1f);
+                UiTokens.AddText(rewHead, $"{tierStr} 通关必得奖励（层数越高收益越丰厚）", 26, ArtLib.Hex("7A4212"), TextAnchor.MiddleLeft, false, true, false);
+
+                for (int r = 0; r < info.RewardIconKeys.Length; r++)
+                {
+                    var rBox = UiTokens.MakeRect($"DRew_{r}", rewCard, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f + r * 86f, 22f), new Vector2(74f, 74f));
+                    rBox.pivot = new Vector2(0f, 0f);
+                    UiTokens.AddImage(UiTokens.MakeStretch("Bg", rBox), UiTokens.UiSprite("ui_slot_equipped"), UiTokens.RaritySlotColors[r == 0 ? 3 : 4], false);
+                    UiTokens.AddIcon(rBox, "Ic", UiTokens.UiSprite(info.RewardIconKeys[r]), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(54f, 54f));
+                    UiTokens.AddImage(UiTokens.MakeStretch("Fr", rBox), UiTokens.UiSprite("ui_slot_frame"), Color.white, false);
+                }
+                var rewDescRt = UiTokens.MakeRect("RewDesc", rewCard, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(212f, 20f), new Vector2(-232f, 84f));
+                rewDescRt.pivot = new Vector2(0f, 0f);
+                UiTokens.AddText(rewDescRt, $"<color=#9E4808>{primaryRew}</color>\n{secondaryRew}", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true, false).lineSpacing = 1.25f;
+
+                // 5. 次数与扫荡规则状态提示条
+                var statusRt = UiTokens.MakeRect("StatusLine", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -720f), new Vector2(868f, 52f));
+                string entryInfo = leftFree < 0
+                    ? "不限挑战次数 · 随时检验战力极限"
+                    : $"今日免费剩余 {leftFree} 次  ·  秘境令持有 {tickets} 枚"
+                      + (info.SupportsSweep && clearedTier <= 0 ? "  ·  首通后解锁扫荡" : "");
+                UiTokens.AddText(statusRt, entryInfo, 26, ArtLib.Hex("5B4938"), TextAnchor.MiddleCenter, false, true, false);
+
+                // 6. 底部大按钮区
+                if (info.SupportsSweep)
+                {
+                    string enterBtnTxt = inDungeonNow ? "返回当前战斗" : (useTicket ? "用秘境令挑战" : $"开始挑战 ({tierStr})");
+                    UiTokens.MakeComicButton(body, "DetailEnterBtn", new Vector2(0.5f, 0f), new Vector2(-216f, 22f), new Vector2(412f, 92f),
+                        enterBtnTxt, (inDungeonNow || canRun) ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28,
+                        () => ExecuteDungeonEnterFromUi(idx), true);
+
+                    string sweepBtnTxt = !sweepUnlocked
+                        ? "首通第1层解扫"
+                        : (useTicket ? "用秘境令扫荡" : $"一键扫荡 ({clearedStr})");
+                    UiTokens.MakeComicButton(body, "DetailSweepBtn", new Vector2(0.5f, 0f), new Vector2(216f, 22f), new Vector2(412f, 92f),
+                        sweepBtnTxt, (sweepUnlocked && canRun) ? UiBtnStyle.Jade : UiBtnStyle.Stone, 28,
+                        () => ExecuteDungeonSweepFromUi(idx), true);
+                }
+                else
+                {
+                    string enterBtnTxt = inDungeonNow ? "返回当前战斗" : $"挑战无尽剑塔 ({tierStr})";
+                    UiTokens.MakeComicButton(body, "DetailEnterBtn", new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(520f, 92f),
+                        enterBtnTxt, UiBtnStyle.Gold, 30,
+                        () => ExecuteDungeonEnterFromUi(idx), true);
+                }
+            });
         }
 
         // ==================== 页签 1：灵脉探矿（对标视频 2 0:00~0:15！） ====================

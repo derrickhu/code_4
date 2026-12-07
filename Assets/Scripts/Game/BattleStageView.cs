@@ -517,10 +517,17 @@ namespace ShadowForge
             _bossArenaUnderSr.color = new Color(0.08f, 0.07f, 0.07f, 0f);
         }
 
+        const int ArenaChapterCrystalMine = 100;
+
         bool IsBossArenaActive(out int chapterIdx)
         {
             chapterIdx = 0;
             if (_sim == null) return false;
+            if (_sim.Mode == BattleMode.DungeonDustMine)
+            {
+                chapterIdx = ArenaChapterCrystalMine;
+                return true;
+            }
             bool isBossScene = (_sim.Mode == BattleMode.MainCampaign
                                 && (_sim.Phase == BattlePhase.BossIntro || _sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.StageClear))
                             || _sim.Mode == BattleMode.DungeonBossBounty
@@ -550,17 +557,24 @@ namespace ShadowForge
         void ApplyBossArenaTheme(int chIdx)
         {
             if (_bossArenaSr == null) return;
-            chIdx = Mathf.Clamp(chIdx, 0, EnemyCatalog.TotalChapters - 1);
+            if (chIdx != ArenaChapterCrystalMine)
+                chIdx = Mathf.Clamp(chIdx, 0, EnemyCatalog.TotalChapters - 1);
             if (_bossArenaChapter == chIdx) return;
             _bossArenaChapter = chIdx;
 
-            EnemyCatalog.GetBossArenaInfo(chIdx, out _, out string bgKey);
+            string bgKey;
+            if (chIdx == ArenaChapterCrystalMine)
+                bgKey = "Bg/dungeon_mine_bg";
+            else
+                EnemyCatalog.GetBossArenaInfo(chIdx, out _, out bgKey);
+
             var sp = ArtLib.Load(bgKey) ?? ArtLib.Load("Bg/boss_arena_0");
             if (sp != null) _bossArenaSr.sprite = sp;
         }
 
         static Color GetBossArenaSkyColor(int chIdx) => chIdx switch
         {
+            ArenaChapterCrystalMine => ArtLib.Hex("1A0C12"), // 幽暗地下红晶矿洞穹顶
             0 => ArtLib.Hex("241413"), // 赤炎焚林夜空
             1 => ArtLib.Hex("1D222D"), // 玄铁古峰雷云
             2 => ArtLib.Hex("24111A"), // 血月荒殿绯夜
@@ -571,6 +585,7 @@ namespace ShadowForge
 
         static Color GetBossClimateParticleColor(int chIdx) => chIdx switch
         {
+            ArenaChapterCrystalMine => ArtLib.Hex("FF6B8A"), // 赤晶浮尘星芒
             0 => ArtLib.Hex("FF7E38"), // 炽炎余烬
             1 => ArtLib.Hex("FFD878"), // 金雷浮尘
             2 => ArtLib.Hex("FF3D5E"), // 血月绯瓣
@@ -1046,8 +1061,21 @@ namespace ShadowForge
                             }
                             else if (ev.BoolParam2)
                             {
-                                SpawnHitSparks(diePos + Vector3.up * 0.8f, ArtLib.Hex("FFD84A"), 4);
-                                SpawnHitSparks(diePos + Vector3.up * 1.0f, ArtLib.Hex("6CF5FF"), 3);
+                                if (_sim.Mode == BattleMode.DungeonDustMine)
+                                {
+                                    TriggerHitStop(0.075f);
+                                    AddShake(0.55f);
+                                    SpawnHandHitBurst(diePos + Vector3.up * 1.15f, 1.35f, true);
+                                    SpawnHitSparks(diePos + Vector3.up * 0.9f, ArtLib.Hex("FF5270"), 8);
+                                    SpawnHitSparks(diePos + Vector3.up * 1.05f, ArtLib.Hex("FFD84A"), 6);
+                                    SpawnFloatingText("★ 赤晶巨矿击碎!", new Vector3(diePos.x, GroundY + 2.55f, 0f), ArtLib.Hex("FFE678"), 1.24f, true);
+                                    ProceduralSfx.I?.Play("upgrade", 0.85f);
+                                }
+                                else
+                                {
+                                    SpawnHitSparks(diePos + Vector3.up * 0.8f, ArtLib.Hex("FFD84A"), 4);
+                                    SpawnHitSparks(diePos + Vector3.up * 1.0f, ArtLib.Hex("6CF5FF"), 3);
+                                }
                                 int eliteSoul = Mathf.Max(1, Mathf.RoundToInt(1f * soulMult));
                                 SpawnFloatingText($"+{goldDrop}铜钱  +{eliteSoul}魂晶", new Vector3(diePos.x, GroundY + 1.48f, 0f), ArtLib.Hex("9CF5FF"), 0.88f, false);
                             }
@@ -1166,7 +1194,7 @@ namespace ShadowForge
                         if (ev.IntParam == 0) // 炎魔护盾开启
                         {
                             SpawnShockwave(bPos, ArtLib.Hex("FF8C24"), 2.9f);
-                            SpawnFloatingText("炎魔护盾!", new Vector3(bPos.x + 0.35f, GroundY + 2.42f, 0f), ArtLib.Hex("FFA834"), 1.30f, true);
+                            SpawnFloatingText("炎魔护盾!", new Vector3(bPos.x + 0.35f, GroundY + 1.72f, 0f), ArtLib.Hex("FFA834"), 1.20f, true);
                         }
                         else if (ev.IntParam == 1) // 破盾虚弱高光爆发！
                         {
@@ -1279,7 +1307,7 @@ namespace ShadowForge
                         _heroShieldSpawnTimer = 0.24f;
                         SpawnShockwave(new Vector3(BattleSim.HeroX, GroundY + 0.7f, 0f), col, 2.3f);
                         string label = ev.IntParam == 1 ? "血怒狂暴!" : (ev.IntParam == 2 ? "回春护体!" : $"玄甲护盾 +{(int)ev.FloatParam}");
-                        SpawnFloatingText(label, new Vector3(BattleSim.HeroX - 0.55f, GroundY + 2.25f, 0f), col, 1.02f, true);
+                        SpawnFloatingText(label, new Vector3(BattleSim.HeroX - 0.35f, GroundY + 1.48f, 0f), col, 0.96f, false);
                         break;
                     }
 
@@ -2641,6 +2669,9 @@ namespace ShadowForge
             });
         }
 
+        const float FloatLaneMinY = -120f;
+        const float FloatLaneMaxY = 250f;
+
         public void SpawnFloatingText(string text, Vector3 worldPos, Color col, float scale, bool isCrit)
         {
             if (_floatCanvas == null || _cam == null) return;
@@ -2649,8 +2680,11 @@ namespace ShadowForge
             float baseFont = isCrit ? 48f : 34f;
             float peakScale = isCrit ? scale * 1.38f : scale;
             Vector2 myHalf = EstimateFloatHalfSize(text, baseFont, peakScale);
-            // 防止左侧主角头上较长中文飘字贴边被裁切 + 精准包围盒防重叠错位（绝不堆叠成一团看不清！）
+            // 防止左侧主角头上较长中文飘字贴边被裁切 + 精准包围盒防重叠错位（严格限制在战斗中景安全带，永不侵入顶部 Boss/秘境/战力横幅！）
+            float maxY = FloatLaneMaxY - myHalf.y;
+            float minY = FloatLaneMinY + myHalf.y * 0.4f;
             lp.x = Mathf.Clamp(lp.x, -340f + myHalf.x * 0.5f, 340f - myHalf.x * 0.5f);
+            lp.y = Mathf.Clamp(lp.y, minY, maxY);
             for (int iter = 0; iter < 8; iter++)
             {
                 bool hit = false;
@@ -2664,15 +2698,19 @@ namespace ShadowForge
                     float minDy = myHalf.y + otherHalf.y + 14f;
                     if (Mathf.Abs(lp.x - other.x) < minDx && Mathf.Abs(lp.y - other.y) < minDy)
                     {
-                        lp.y = other.y + minDy + 6f;
-                        lp.x = Mathf.Clamp(lp.x + ((iter % 2 == 0) ? 36f : -36f), -310f, 310f);
+                        float tryUp = other.y + minDy + 6f;
+                        if (tryUp <= maxY)
+                            lp.y = tryUp;
+                        else
+                            lp.y = Mathf.Max(minY, other.y - minDy - 6f);
+                        lp.x = Mathf.Clamp(lp.x + ((iter % 2 == 0) ? 46f : -46f), -330f + myHalf.x * 0.5f, 330f - myHalf.x * 0.5f);
                         hit = true;
                         break;
                     }
                 }
                 if (!hit) break;
             }
-            lp.y = Mathf.Clamp(lp.y, -180f, 440f);
+            lp.y = Mathf.Clamp(lp.y, minY, maxY);
 
             var go = new GameObject("DmgText");
             go.transform.SetParent(_floatCanvas, false);
@@ -2842,7 +2880,11 @@ namespace ShadowForge
                     continue;
                 }
                 float u = ft.Age / ft.Life;
-                ft.Rt.anchoredPosition += ft.Vel * dt;
+                Vector2 nextPos = ft.Rt.anchoredPosition + ft.Vel * dt;
+                Vector2 halfSz = EstimateFloatHalfSize(ft.Txt.text, ft.Txt.fontSize, ft.Rt.localScale.x);
+                nextPos.x = Mathf.Clamp(nextPos.x, -360f + halfSz.x * 0.5f, 360f - halfSz.x * 0.5f);
+                nextPos.y = Mathf.Clamp(nextPos.y, FloatLaneMinY, FloatLaneMaxY - halfSz.y);
+                ft.Rt.anchoredPosition = nextPos;
                 ft.Vel.y *= Mathf.Pow(0.25f, dt);
 
                 float sc = ft.BaseScale;
@@ -2878,16 +2920,24 @@ namespace ShadowForge
                         if (Mathf.Abs(posA.x - posB.x) < minDx && Mathf.Abs(posA.y - posB.y) < minDy)
                         {
                             float push = (minDy - Mathf.Abs(posA.y - posB.y)) * 0.52f + 2f;
+                            float maxYA = FloatLaneMaxY - halfA.y;
+                            float maxYB = FloatLaneMaxY - halfB.y;
                             if (posA.y >= posB.y)
                             {
-                                posA.y += push;
-                                posB.y -= push * 0.45f;
+                                float headroom = Mathf.Max(0f, maxYA - posA.y);
+                                float up = Mathf.Min(push, headroom);
+                                posA.y += up;
+                                posB.y -= (push * 1.45f - up);
                             }
                             else
                             {
-                                posB.y += push;
-                                posA.y -= push * 0.45f;
+                                float headroom = Mathf.Max(0f, maxYB - posB.y);
+                                float up = Mathf.Min(push, headroom);
+                                posB.y += up;
+                                posA.y -= (push * 1.45f - up);
                             }
+                            posA.y = Mathf.Clamp(posA.y, FloatLaneMinY, maxYA);
+                            posB.y = Mathf.Clamp(posB.y, FloatLaneMinY, maxYB);
                             a.Rt.anchoredPosition = posA;
                             b.Rt.anchoredPosition = posB;
                             moved = true;

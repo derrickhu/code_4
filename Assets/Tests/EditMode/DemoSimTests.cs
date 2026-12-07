@@ -477,9 +477,22 @@ namespace ShadowForge.Tests
             Assert.AreEqual(1, session.Profile.EndlessTowerFloor, "EndlessTowerFloor must increment on clear");
             Assert.IsTrue(sawDungeonCleared);
 
-            // 一键扫荡灵尘矿脉
+            // 严格首通解扫门禁：未手动首通红晶矿洞第 1 层前严禁直接扫荡
+            Assert.IsFalse(session.TrySweepDungeon(0, out string lockMsg), "未首通第 1 层前不得直接扫荡红晶矿洞");
+            Assert.IsFalse(string.IsNullOrEmpty(lockMsg));
+
+            // 实机进入红晶矿洞第 1 层并击碎赤晶巨矿脉，首通后立即解锁扫荡！
+            Assert.IsTrue(session.TryEnterDungeon(0));
+            Assert.AreEqual(BattleMode.DungeonDustMine, session.Battle.Mode);
+            for (int i = 0; i < 600 && session.Battle.Mode != BattleMode.MainCampaign; i++)
+                session.Tick(0.05f);
+            session.Tick(0.05f);
+            Assert.AreEqual(1, session.GetDungeonClearedTier(0), "击碎红晶矿洞第 1 层矿脉后必须记录首通并解锁扫荡");
+
+            // 首通后一键扫荡红晶矿脉
+            int dustBeforeSweep = session.GetCurrency(CurrencyType.ArcaneDust);
             Assert.IsTrue(session.TrySweepDungeon(0));
-            Assert.Greater(session.GetCurrency(CurrencyType.ArcaneDust), dustBefore);
+            Assert.Greater(session.GetCurrency(CurrencyType.ArcaneDust), dustBeforeSweep);
         }
 
         [Test]

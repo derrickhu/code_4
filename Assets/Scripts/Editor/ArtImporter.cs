@@ -11,7 +11,7 @@ namespace ShadowForge.EditorTools
     /// </summary>
     public sealed class ArtImporter : AssetPostprocessor
     {
-        public override uint GetVersion() => 17;
+        public override uint GetVersion() => 18;
 
         void OnPreprocessAudio()
         {
@@ -94,7 +94,8 @@ namespace ShadowForge.EditorTools
                     return rigPivot;
             }
             if (f.StartsWith("en_")) return new Vector2(0.50f, 0.10f);      // 怪物脚底
-            if (f.StartsWith("boss_arena_")) return new Vector2(0.50f, 0.16f); // 6 大首领专属妖域战斗底图：底边石台精准锚定 GroundY
+            if (f.StartsWith("dg_crystal_")) return new Vector2(0.50f, 0.12f); // 红晶矿洞巨矿脉底座贴地
+            if (f.StartsWith("boss_arena_") || f.StartsWith("dungeon_")) return new Vector2(0.50f, 0.16f); // 首领妖域与秘境矿洞战斗底图：底边石台精准锚定 GroundY
             if (f.StartsWith("boss_")) return new Vector2(0.50f, 0.08f);    // Boss 脚底
             if (f == "bg_mid") return new Vector2(0.50f, 0.00f);            // 中景贴地
             if (f.StartsWith("fx_earth_cleave_")) return new Vector2(0.14f, 0.01f); // 裂地重斩底边紧贴草皮、左端对齐剑落点

@@ -411,7 +411,7 @@ namespace Mohuo.TestHarness
                 EnterRoutine = () => EnterGachaSpotlight(),
                 ExitRoutine = () => ExitGachaCeremony(),
             },
-            // 15~16. 妖窟秘境全部 4 个子页签（副本横幅 / 探矿 / 灵晶打磨 / 灵阵共鸣）
+            // 15~16. 妖窟秘境全部 4 个子页签 + 秘境详情弹窗 + 红晶矿洞实景战斗验收
             new AuditScenario
             {
                 Id = "15_dungeon_banners",
@@ -419,6 +419,26 @@ namespace Mohuo.TestHarness
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Dungeon, 0, false),
+            },
+            new AuditScenario
+            {
+                Id = "15b_dungeon_detail",
+                Label = "秘境·红晶矿洞玩法详情",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => OpenDungeonDetail(),
+                ExitRoutine = () => HideSubModalOnly(),
+            },
+            new AuditScenario
+            {
+                Id = "15c_crystal_mine_combat",
+                Label = "秘境·红晶矿洞实景破矿战斗",
+                IsGameplayStage = true,
+                CheckMotionVitality = true,
+                SettleFrames = 10,
+                ExtraWaitSec = 0.30f,
+                EnterRoutine = () => EnterCrystalMineCombat(),
+                ExitRoutine = () => ExitCrystalMineCombat(),
             },
             new AuditScenario
             {
@@ -1221,6 +1241,43 @@ namespace Mohuo.TestHarness
         private IEnumerator HideSubModalOnly()
         {
             Hud.AuditDrawerHost?.HideSubModal();
+            yield return null;
+        }
+
+        private IEnumerator OpenDungeonDetail()
+        {
+            ClearLootPopups();
+            Hud.InspectDrawerTab(DrawerKind.Dungeon, 0, false);
+            yield return null;
+            Hud.AuditDrawerHost?.OpenDungeonDetailModal(0);
+            yield return null;
+        }
+
+        private IEnumerator EnterCrystalMineCombat()
+        {
+            ClearLootPopups();
+            Hud.AuditDrawerHost?.HideSubModal();
+            Hud.OpenDrawerForInspect(DrawerKind.None);
+            Sim.DebugEquipFullSet(2);
+            Sim.EnterDungeon(BattleMode.DungeonDustMine, 1);
+            if (Sim.Enemies.Count > 0)
+            {
+                long demoHp = System.Math.Max(Sim.Enemies[0].MaxHp, System.Math.Max(180_000L, Sim.Stats.Attack * 120L));
+                Sim.Enemies[0].MaxHp = demoHp;
+                Sim.Enemies[0].Hp = (long)(demoHp * 0.78);
+            }
+            Sim.Skills[(int)SkillId.IronShield].CooldownLeft = 0f;
+            Sim.TryCastSkill(SkillId.IronShield, true);
+            Hud.RefreshAll(true);
+            yield return null;
+        }
+
+        private IEnumerator ExitCrystalMineCombat()
+        {
+            if (Sim.Mode != BattleMode.MainCampaign)
+                Sim.ExitDungeonToCampaign();
+            ClearLootPopups();
+            Hud.RefreshAll(true);
             yield return null;
         }
 

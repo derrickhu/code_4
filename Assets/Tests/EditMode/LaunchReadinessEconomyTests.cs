@@ -24,6 +24,10 @@ namespace ShadowForge.Tests
             var session = new GameSession(null, clock, 1001);
             session.UnlockAllFeaturesForInspect();
 
+            // 先验证未首通不可扫荡，再模拟已首通第 1 层测秘境令扫荡闭环
+            Assert.IsFalse(session.CanSweepDungeon(0, out _, out _), "未首通第 1 层时必须锁定扫荡");
+            session.Profile.DungeonClearedTier[0] = 1;
+
             // 耗尽今日免费挑战次数
             session.Profile.DailyDungeonLeft[0] = 0;
             session.Profile.Currencies[(int)CurrencyType.DungeonTicket] = 0;
@@ -110,6 +114,8 @@ namespace ShadowForge.Tests
             var sHon30 = new GameSession(null, new ManualSimClock(1760000000L), 1010);
             sBase.UnlockAllFeaturesForInspect();
             sHon30.UnlockAllFeaturesForInspect();
+            sBase.Profile.DungeonClearedTier[0] = 1;
+            sHon30.Profile.DungeonClearedTier[0] = 1;
             sHon30.Profile.TotalAdWatches = 30;
             int d0 = sBase.GetCurrency(CurrencyType.ArcaneDust);
             int d30 = sHon30.GetCurrency(CurrencyType.ArcaneDust);
@@ -174,6 +180,7 @@ namespace ShadowForge.Tests
             var clock = new ManualSimClock(1760000000L);
             var session = new GameSession(null, clock, 1004);
             session.UnlockAllFeaturesForInspect();
+            session.Profile.DungeonClearedTier[0] = 1;
             session.AddCurrency(CurrencyType.Gold, 50000);
             session.AddCurrency(CurrencyType.SummonTicket, 3);
 
@@ -221,6 +228,8 @@ namespace ShadowForge.Tests
             var s15 = new GameSession(null, new ManualSimClock(1760000000L), 1005);
             s1.UnlockAllFeaturesForInspect();
             s15.UnlockAllFeaturesForInspect();
+            s1.Profile.DungeonClearedTier[0] = 1;
+            s15.Profile.DungeonClearedTier[0] = 1;
             s15.Battle.GmJumpToStage(15);
             s15.Profile.HighestStageCleared = 14;
 
@@ -493,10 +502,18 @@ namespace ShadowForge.Tests
 
             if (session.IsFeatureUnlocked(FeatureId.Dungeon))
             {
-                // 先清免费次数，再顺手消化秘境令！
-                while (session.Profile.DailyDungeonLeft[0] > 0) session.TrySweepDungeon(0);
-                while (session.Profile.DailyDungeonLeft[1] > 0) session.TrySweepDungeon(1);
-                while (session.GetCurrency(CurrencyType.DungeonTicket) > 0) session.TrySweepDungeon(0);
+                // 首日自动手动首通第 1 层，解锁扫荡后清免费次数并顺手消化秘境令！
+                for (int d = 0; d < 2; d++)
+                {
+                    if (session.GetDungeonClearedTier(d) <= 0 && session.Profile.DailyDungeonLeft[d] > 0 && session.TryEnterDungeon(d))
+                    {
+                        for (int st = 0; st < 900 && session.Battle.Mode != BattleMode.MainCampaign; st++)
+                            session.Tick(0.05f);
+                        session.Tick(0.05f);
+                    }
+                    while (session.Profile.DailyDungeonLeft[d] > 0 && session.TrySweepDungeon(d)) { }
+                }
+                while (session.GetCurrency(CurrencyType.DungeonTicket) > 0 && session.TrySweepDungeon(0)) { }
 
                 session.TryExploreCavern(true, out _, out _);
                 if (adsLeft > 0 && session.Profile.DailyCavernRefillLeft > 0)

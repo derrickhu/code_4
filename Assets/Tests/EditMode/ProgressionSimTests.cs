@@ -1300,8 +1300,16 @@ namespace ShadowForge.Tests
 
             if (session.IsFeatureUnlocked(FeatureId.Dungeon))
             {
-                while (session.Profile.DailyDungeonLeft[0] > 0) session.TrySweepDungeon(0);
-                while (session.Profile.DailyDungeonLeft[1] > 0) session.TrySweepDungeon(1);
+                for (int d = 0; d < 2; d++)
+                {
+                    if (session.GetDungeonClearedTier(d) <= 0 && session.Profile.DailyDungeonLeft[d] > 0 && session.TryEnterDungeon(d))
+                    {
+                        for (int st = 0; st < 900 && session.Battle.Mode != BattleMode.MainCampaign; st++)
+                            session.Tick(0.05f);
+                        session.Tick(0.05f);
+                    }
+                    while (session.Profile.DailyDungeonLeft[d] > 0 && session.TrySweepDungeon(d)) { }
+                }
                 session.TryExploreCavern(true, out _, out _);
                 if (adsLeft > 0 && session.Profile.DailyCavernRefillLeft > 0)
                 {

@@ -23,8 +23,9 @@ namespace ShadowForge
         PageRouter _router;
         MetaDrawerHost _drawerHost;
 
-        // 顶部状态
+        // 顶部状态（纯净赤红血条 + 独立下置 8px 金盾轨，零叠色遮盖红血条！）
         Image _heroHpFill, _heroHpDelayFill, _heroShieldFill, _heroRageFill;
+        GameObject _heroShieldTrackGo;
         Text _txtHeroLv, _txtHeroTitle, _txtPower, _txtGold, _txtDust, _txtTopSoul, _txtStageName, _txtBossPct;
         GameObject _specStatusPill;
         Image _specStatusBg;

@@ -312,7 +312,7 @@ namespace ShadowForge.Sim
                         break;
 
                     case BattleEventType.DungeonFinished:
-                        GrantDungeonRewards((BattleMode)ev.IntParam, ev.BoolParam, (int)ev.FloatParam);
+                        GrantDungeonRewards((BattleMode)ev.IntParam, ev.BoolParam, (int)ev.FloatParam, ev.IntParam2);
                         break;
                 }
             }

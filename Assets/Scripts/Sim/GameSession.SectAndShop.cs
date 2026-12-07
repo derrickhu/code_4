@@ -235,7 +235,7 @@ namespace ShadowForge.Sim
                     headline = "世界之树";
                     pitch = "消耗红晶升阶，直接抬升神装爆率。";
                     actionTip = "点【开始升阶】提升掉率";
-                    exploreDetail = "· 红晶来源：分解多余装备、灵尘矿脉。\n· 升阶耗时：可用加速符（-15分）或视频（-30分）缩短。\n· 保底：2 级起 10 抽必紫，4 级起 28 抽必橙。";
+                    exploreDetail = "· 红晶来源：分解多余装备、红晶矿洞。\n· 升阶耗时：可用加速符（-15分）或视频（-30分）缩短。\n· 保底：2 级起 10 抽必紫，4 级起 28 抽必橙。";
                     break;
                 case GuideTopic.AutoSettings:
                     headline = "自动战斗";
@@ -281,9 +281,9 @@ namespace ShadowForge.Sim
                     break;
                 case GuideTopic.Dungeon:
                     headline = "妖窟秘境";
-                    pitch = "矿脉刷铜钱红晶，悬赏刷精铁，剑塔刷残卷。";
-                    actionTip = "优先扫荡有剩余次数的秘境";
-                    exploreDetail = "· 灵尘矿脉：24 秒测伤，产红晶与铜钱。\n· 妖王悬赏：必掉高阶强化精铁。\n· 无尽剑塔：不限次数，破层领残卷灵玉。";
+                    pitch = "点任意秘境看规则与掉落，首通第 1 层解锁扫荡！";
+                    actionTip = "先手动首通各秘境，后续可一键扫荡";
+                    exploreDetail = "· 红晶矿洞：限时击碎赤晶巨矿，爆海量红晶与铜钱。\n· 妖王悬赏：限时斩悬赏妖王，必掉强化精铁与高品装备。\n· 无尽剑塔：不限次数逐层爬塔，首通狂送残卷与灵玉。";
                     break;
                 case GuideTopic.Cavern:
                     headline = "灵脉洞穴";

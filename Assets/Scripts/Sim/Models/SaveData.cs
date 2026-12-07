@@ -118,7 +118,8 @@ namespace ShadowForge.Sim
         public bool SignedInToday = false;
         public int ClaimedAchievementMask = 0;
         public int ClaimedSevenDayMask = 0;
-        public int[] DailyDungeonLeft = new int[] { 2, 2, 0, 5 }; // 灵尘矿/妖王悬赏/无尽剑塔(无限)/演武场
+        public int[] DailyDungeonLeft = new int[] { 2, 2, 0, 5 }; // 红晶矿洞/妖王悬赏/无尽剑塔(无限)/演武试炼
+        public int[] DungeonClearedTier = new int[4];             // 各秘境已手动首通最高层级（0=未首通，严禁直接扫荡！）
         public int EndlessTowerFloor = 0;
         public int DailyShopRefreshLeft = 2;
         public int[] DailyShopBought = new int[6];
@@ -268,6 +269,8 @@ namespace ShadowForge.Sim
             if (PresetRunes == null || PresetRunes.Length != 15) PresetRunes = new int[15];
             if (EquippedSpiritIds == null || EquippedSpiritIds.Length != 2) EquippedSpiritIds = new int[] { -1, -1 };
             if (DailyDungeonLeft == null || DailyDungeonLeft.Length != 4) DailyDungeonLeft = new int[] { 2, 2, 0, 5 };
+            if (DungeonClearedTier == null || DungeonClearedTier.Length != 4) DungeonClearedTier = new int[4];
+            if (EndlessTowerFloor > DungeonClearedTier[2]) DungeonClearedTier[2] = EndlessTowerFloor;
             if (DailyShopBought == null || DailyShopBought.Length != 6) DailyShopBought = new int[6];
             if (OwnedSpiritIds == null) OwnedSpiritIds = new List<int>();
             if (OwnedSpiritStars == null) OwnedSpiritStars = new List<int>();
@@ -364,6 +367,13 @@ namespace ShadowForge.Sim
             winner.GuildBossBestDamage = Math.Max(winner.GuildBossBestDamage, other.GuildBossBestDamage);
             winner.TotalShopClaims = Math.Max(winner.TotalShopClaims, other.TotalShopClaims);
             winner.TotalDungeonRuns = Math.Max(winner.TotalDungeonRuns, other.TotalDungeonRuns);
+            winner.EndlessTowerFloor = Math.Max(winner.EndlessTowerFloor, other.EndlessTowerFloor);
+            if (winner.DungeonClearedTier == null || winner.DungeonClearedTier.Length != 4) winner.DungeonClearedTier = new int[4];
+            if (other.DungeonClearedTier != null && other.DungeonClearedTier.Length == 4)
+            {
+                for (int i = 0; i < 4; i++)
+                    winner.DungeonClearedTier[i] = Math.Max(winner.DungeonClearedTier[i], other.DungeonClearedTier[i]);
+            }
             winner.TotalCavernExplores = Math.Max(winner.TotalCavernExplores, other.TotalCavernExplores);
             winner.TotalSpiritSummons = Math.Max(winner.TotalSpiritSummons, other.TotalSpiritSummons);
             winner.TotalArenaBattles = Math.Max(winner.TotalArenaBattles, other.TotalArenaBattles);

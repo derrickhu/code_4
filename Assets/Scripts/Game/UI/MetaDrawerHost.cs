@@ -72,6 +72,7 @@ namespace ShadowForge.UI
         int _guildTab = 0;           // 0仙盟大殿 1仙盟科技 2讨伐魔尊 3仙盟宝阁
         int _arenaTab = 0;           // 0演武排行 1荣誉宝阁
         string _spiritNotice = "";
+        string _dungeonFeedbackMsg = "";
         string _cavernNotice = "";
         string _guildNotice = "";
         string _arenaNotice = "";
@@ -479,7 +480,7 @@ namespace ShadowForge.UI
                 sources = new (string, string, string, FeatureId?, DrawerKind, int)[]
                 {
                     ("分解多余装备", "战中自动或对比页化红晶", "badge_worldtree", null, DrawerKind.None, 0),
-                    ("灵尘矿脉", "妖窟秘境每日扫荡产出", "nav_dungeon", FeatureId.Dungeon, DrawerKind.Dungeon, 0),
+                    ("红晶矿洞", "妖窟秘境打矿/扫荡海量产红晶", "nav_dungeon", FeatureId.Dungeon, DrawerKind.Dungeon, 0),
                     ("宗门聚灵阵", "离线闭关按时产出红晶", "nav_sect", FeatureId.SectHall, DrawerKind.Sect, 0),
                 };
             }
@@ -489,7 +490,7 @@ namespace ShadowForge.UI
                 sources = new (string, string, string, FeatureId?, DrawerKind, int)[]
                 {
                     ("斩妖挂机", "击败妖魔与首领持续掉落", "ic_power_swords", null, DrawerKind.None, 0),
-                    ("灵尘矿脉", "妖窟秘境扫荡获大量铜钱", "nav_dungeon", FeatureId.Dungeon, DrawerKind.Dungeon, 0),
+                    ("红晶矿洞", "妖窟秘境打矿/扫荡海量产铜钱", "nav_dungeon", FeatureId.Dungeon, DrawerKind.Dungeon, 0),
                     ("宗门聚灵阵", "离线收益按当前关卡累计", "nav_sect", FeatureId.SectHall, DrawerKind.Sect, 0),
                 };
             }

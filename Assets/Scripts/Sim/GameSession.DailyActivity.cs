@@ -258,7 +258,7 @@ namespace ShadowForge.Sim
             }
 
             if (list.Count < maxCount && IsFeatureUnlocked(FeatureId.Dungeon))
-                list.Add(new StrengthenSuggestion("扫荡妖窟秘境", "速刷红晶与强化精铁补齐战力", FeatureId.Dungeon, 5, 0));
+                list.Add(new StrengthenSuggestion("挑战妖窟秘境", "速刷红晶与强化精铁补齐战力", FeatureId.Dungeon, 5, 0));
 
             if (list.Count < maxCount && IsFeatureUnlocked(FeatureId.Furnace))
                 list.Add(new StrengthenSuggestion("世界之树与魂晶爆装", "提升爆率刷取高品 6 件套", FeatureId.Furnace, 4));

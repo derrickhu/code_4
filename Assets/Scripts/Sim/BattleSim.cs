@@ -546,8 +546,8 @@ namespace ShadowForge.Sim
                     DungeonTimerLeft -= dt;
                     if (DungeonTimerLeft <= 0f)
                     {
-                        // 灵尘矿脉 & 仙盟魔尊实机战：时间到即结算累计伤害判胜；其它副本超时算失败
-                        FinishDungeon(Mode == BattleMode.DungeonDustMine || Mode == BattleMode.DungeonGuildBoss);
+                        // 仅仙盟魔尊为 30s 累计打伤害分红；红晶矿洞/妖王悬赏/无尽剑塔/演武试炼均须限时击破目标判胜！
+                        FinishDungeon(Mode == BattleMode.DungeonGuildBoss);
                         return;
                     }
                 }
@@ -723,6 +723,7 @@ namespace ShadowForge.Sim
             }
 
             Mode = mode;
+            IsPaused = false; // 进本立即开打，彻底杜绝暂停态进本卡死不动！
             DungeonFloor = Math.Max(1, towerFloor);
             DungeonDamageDealt = 0;
             Enemies.Clear();
@@ -740,35 +741,43 @@ namespace ShadowForge.Sim
             float scale = SimBalance.StageMobScale(StageIndex);
             if (mode == BattleMode.DungeonDustMine)
             {
-                DungeonTimerLeft = 24f;
-                var dummy = new EnemyUnit
+                // 红晶矿洞（彻底废除旧版 5.36 亿血不死铠甲兵！）：实体可击碎赤晶巨矿脉，血条肉眼清晰递减，击碎爆海量红晶铜钱并解锁扫荡！
+                DungeonTimerLeft = 25f;
+                int tier = Math.Max(1, DungeonFloor);
+                long veinHp = (long)Math.Clamp(Math.Round(3200.0 * Math.Pow(1.62, Math.Min(tier - 1, 35))), 2800.0, 5e12);
+                var vein = new EnemyUnit
                 {
                     Id = _nextId++,
-                    Type = EnemyArchetype.BossTreant,
-                    Name = "赤晶灵石柱",
-                    ArtKey = "Enemies/en_knight",
+                    Type = EnemyArchetype.Goblin,
+                    Role = EnemyRole.Tank,
+                    Name = $"赤晶巨矿脉 · 第{tier}层",
+                    ArtKey = "Enemies/dg_crystal_vein",
+                    VisualScale = 1.50f,
                     IsElite = true,
-                    IsDummy = true,
-                    MaxHp = int.MaxValue / 4,
-                    Hp = int.MaxValue / 4,
+                    IsBoss = false,
+                    IsDummy = false,
+                    MaxHp = veinHp,
+                    Hp = veinHp,
                     Attack = 0,
                     MoveSpeed = 0f,
                     AttackRange = 9f,
                     AttackInterval = 99f,
-                    X = HeroX + 1.58f
+                    AttackTimer = 99f,
+                    X = HeroX + 1.66f
                 };
-                Enemies.Add(dummy);
+                Enemies.Add(vein);
             }
             else if (mode == BattleMode.DungeonBossBounty)
             {
                 DungeonTimerLeft = 40f;
-                int chIdx = (Math.Max(1, StageIndex) + Math.Max(1, DungeonFloor) - 2) % EnemyCatalog.TotalChapters;
+                int tier = Math.Max(1, DungeonFloor);
+                int chIdx = (tier - 1) % EnemyCatalog.TotalChapters;
                 var ch = EnemyCatalog.Chapters[chIdx];
                 var boss = CreateEnemy(ch.BossType, scale * 0.85f, HeroX + 3.0f, overrideMech: ch.BossMechanic);
-                boss.Name = $"悬赏·{EnemyCatalog.Get(ch.BossType).Name}";
-                boss.MaxHp = Math.Max(900, (int)(Stats.Attack * 68f));
+                boss.Name = $"悬赏·{EnemyCatalog.Get(ch.BossType).Name} (难度{tier})";
+                boss.MaxHp = (long)Math.Clamp(Math.Round(4800.0 * Math.Pow(1.64, Math.Min(tier - 1, 35))), 4200.0, 8e12);
                 boss.Hp = boss.MaxHp;
-                boss.Attack = Math.Max(18, (int)(Stats.MaxHp * 0.09f));
+                boss.Attack = (int)Math.Clamp(Math.Round(48.0 * Math.Pow(1.38, Math.Min(tier - 1, 35))), 18.0, 10_000_000.0);
                 Enemies.Add(boss);
                 Emit(new BattleEvent
                 {
@@ -823,11 +832,12 @@ namespace ShadowForge.Sim
             else if (mode == BattleMode.DungeonArena)
             {
                 DungeonTimerLeft = 35f;
+                int tier = Math.Max(1, DungeonFloor);
                 var rival = CreateEnemy(EnemyArchetype.Knight, scale, HeroX + 2.4f);
-                rival.Name = $"青衫剑客镜像·{StageIndex}段";
-                rival.MaxHp = Math.Max(800, (int)(Stats.MaxHp * 1.35f));
+                rival.Name = $"侠客镜像 · 第{tier}阶";
+                rival.MaxHp = (long)Math.Clamp(Math.Round(3800.0 * Math.Pow(1.58, Math.Min(tier - 1, 35))), 3200.0, 5e12);
                 rival.Hp = rival.MaxHp;
-                rival.Attack = Math.Max(22, (int)(Stats.Attack * 0.45f));
+                rival.Attack = (int)Math.Clamp(Math.Round(42.0 * Math.Pow(1.35, Math.Min(tier - 1, 35))), 16.0, 8_000_000.0);
                 Enemies.Add(rival);
             }
             else if (mode == BattleMode.DungeonGuildBoss)
@@ -877,6 +887,7 @@ namespace ShadowForge.Sim
             {
                 Type = BattleEventType.DungeonFinished,
                 IntParam = (int)finishedMode,
+                IntParam2 = Math.Max(1, DungeonFloor),
                 BoolParam = victory,
                 FloatParam = dmg
             });
@@ -1495,7 +1506,7 @@ namespace ShadowForge.Sim
                         }
                     }
 
-                    if (!e.IsBoss && !e.IsDummy)
+                    if (!e.IsBoss && !e.IsDummy && e.MoveSpeed > 0.01f)
                         e.X = Math.Min(MaxKnockbackX, e.X + knockback * (e.IsElite ? 0.30f : 0.72f));
 
                     // --- 流派 0（狂刃）：暴击叠炽刃印记（上限 4 层；破盾期双倍叠层），满层引爆 260% 炽刃爆斩 + 4.5x 破盾倍率！ ---
