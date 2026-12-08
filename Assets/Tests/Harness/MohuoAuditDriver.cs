@@ -207,15 +207,17 @@ namespace Mohuo.TestHarness
                 EnterRoutine = () => EnterHeroTierShowcase(5),
                 ResolveRigChecks = () => BuildHelmetRigCheck(5),
             },
-            // 03. 战力飙升横幅 + 关卡波次条防撞压力测试（抓 tall_195_wx 横幅压顶！）
+            // 03. 战力飙升横幅 + 顶部大数货币（万/亿）中文单位完整展示防撞压力测试
             new AuditScenario
             {
                 Id = "03_power_surge_banner",
-                Label = "战力飙升横幅防撞体检",
+                Label = "战力飙升与顶部大数单位防撞体检",
                 IsGameplayStage = true,
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => EnterPowerSurgeBannerTest(),
+                VerifyFlowContract = () => VerifyBigCurrencyUnitsContract(),
+                ExitRoutine = () => ExitPowerSurgeBannerTest(),
             },
             // 04. 左右双卡装备对比极端文案压力弹窗（停靠下半屏装备操作区，100% 不遮挡上方实时战场！）
             new AuditScenario
@@ -268,7 +270,7 @@ namespace Mohuo.TestHarness
                 EnterRoutine = () => EnterAutoSettings(),
                 ExitRoutine = () => CloseAllDrawers(),
             },
-            // 07b. 魂晶聚灵台控制台弹窗（6档倍率快切 + 主动聚魂爆发 + 纯IAA魂晶补给）
+            // 07b. 魂晶聚灵台控制台弹窗（玩家直觉体验版：零公式三爽点 + 6档多倍爆装图文预览 + 立即开宝 + 免费领魂晶）
             new AuditScenario
             {
                 Id = "07b_soul_altar_modal",
@@ -276,6 +278,7 @@ namespace Mohuo.TestHarness
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => EnterSoulAltarModal(),
+                VerifyFlowContract = () => VerifySoulAltarExperienceContract(),
                 ExitRoutine = () => ExitSoulAltarModal(),
             },
             // 08. 关卡首领挑战预览弹窗
@@ -743,13 +746,134 @@ namespace Mohuo.TestHarness
             yield return null;
         }
 
+        int _savedDustForBigHud = -1;
+        int _savedGoldForBigHud = -1;
+        int _savedSoulForBigHud = -1;
+
         private IEnumerator EnterPowerSurgeBannerTest()
         {
             ClearLootPopups();
             Hud.OpenDrawerForInspect(DrawerKind.None);
+            // 注入中后期典型大额货币（15.6万红晶 / 1.28亿铜钱 / 1.25万魂晶），实机验证顶部栏中文单位「万/亿」清晰可读、0缺字、0截断！
+            _savedDustForBigHud = Session.GetCurrency(CurrencyType.ArcaneDust);
+            _savedGoldForBigHud = Session.GetCurrency(CurrencyType.Gold);
+            _savedSoulForBigHud = Session.GetCurrency(CurrencyType.SoulStone);
+            Session.AddCurrency(CurrencyType.ArcaneDust, 156_800 - _savedDustForBigHud);
+            Session.AddCurrency(CurrencyType.Gold, 128_450_000 - _savedGoldForBigHud);
+            Session.AddCurrency(CurrencyType.SoulStone, 12_500 - _savedSoulForBigHud);
             Hud.RefreshAll(true);
-            Hud.AuditForcePowerBanner(186420, 4285);
+            Hud.AuditForcePowerBanner(2_856_420, 428_500);
             yield return null;
+        }
+
+        private IEnumerator ExitPowerSurgeBannerTest()
+        {
+            if (_savedDustForBigHud >= 0)
+            {
+                Session.AddCurrency(CurrencyType.ArcaneDust, _savedDustForBigHud - Session.GetCurrency(CurrencyType.ArcaneDust));
+                Session.AddCurrency(CurrencyType.Gold, _savedGoldForBigHud - Session.GetCurrency(CurrencyType.Gold));
+                Session.AddCurrency(CurrencyType.SoulStone, _savedSoulForBigHud - Session.GetCurrency(CurrencyType.SoulStone));
+                _savedDustForBigHud = _savedGoldForBigHud = _savedSoulForBigHud = -1;
+            }
+            Hud.AuditHidePowerBanner();
+            Hud.RefreshAll(true);
+            yield return null;
+        }
+
+        private List<AuditIssue> VerifyBigCurrencyUnitsContract()
+        {
+            var issues = new List<AuditIssue>();
+            var phoneRoot = PortraitViewport.PhoneRoot;
+            if (phoneRoot == null) return issues;
+
+            (string path, string expectedUnit)[] checks =
+            {
+                ("ResBar/DustRes/Val", "万"),
+                ("ResBar/GoldRes/Val", "亿"),
+                ("ResBar/SoulRes/Val", "万"),
+            };
+
+            foreach (var (path, unit) in checks)
+            {
+                var tr = phoneRoot.Find(path);
+                var txt = tr != null ? tr.GetComponent<Text>() : null;
+                if (txt == null)
+                {
+                    issues.Add(new AuditIssue
+                    {
+                        severity = "P0",
+                        code = "BIG_CURRENCY_NODE_MISSING",
+                        category = "experience",
+                        message = $"未找到顶部货币文本节点 {path}",
+                        nodePath = path,
+                    });
+                    continue;
+                }
+                if (string.IsNullOrEmpty(txt.text) || !txt.text.Contains(unit))
+                {
+                    issues.Add(new AuditIssue
+                    {
+                        severity = "P0",
+                        code = "BIG_CURRENCY_UNIT_MISSING",
+                        category = "experience",
+                        message = $"顶部货币 {path} 文本「{txt.text}」缺少中文大数单位「{unit}」！",
+                        nodePath = path,
+                    });
+                }
+                if (txt.font == null || !txt.font.HasCharacter(unit[0]))
+                {
+                    issues.Add(new AuditIssue
+                    {
+                        severity = "P0",
+                        code = "BIG_CURRENCY_FONT_MISSING_GLYPH",
+                        category = "typography",
+                        message = $"顶部货币 {path} 使用的字体 {(txt.font != null ? txt.font.name : "null")} 缺少「{unit}」字形，真机将丢失单位！",
+                        nodePath = path,
+                    });
+                }
+            }
+            return issues;
+        }
+
+        private List<AuditIssue> VerifySoulAltarExperienceContract()
+        {
+            var issues = new List<AuditIssue>();
+            var phoneRoot = PortraitViewport.PhoneRoot;
+            var modal = phoneRoot != null ? phoneRoot.Find("CenterModalDim/ParchmentModal") : null;
+            if (modal == null || !modal.gameObject.activeInHierarchy)
+            {
+                issues.Add(new AuditIssue
+                {
+                    severity = "P0",
+                    code = "SOUL_ALTAR_MODAL_MISSING",
+                    category = "experience",
+                    message = "魂晶聚灵台弹窗未成功打开",
+                    nodePath = "CenterModalDim/ParchmentModal",
+                });
+                return issues;
+            }
+
+            string[] forbidden = { "耗M", "1+M", "选1", "泄洪", "垃圾窗", "催化倍率" };
+            var texts = modal.GetComponentsInChildren<Text>(false);
+            foreach (var t in texts)
+            {
+                if (t == null || string.IsNullOrEmpty(t.text)) continue;
+                foreach (string bad in forbidden)
+                {
+                    if (t.text.Contains(bad))
+                    {
+                        issues.Add(new AuditIssue
+                        {
+                            severity = "P0",
+                            code = "SOUL_ALTAR_MATH_FORMULA_LEAK",
+                            category = "experience",
+                            message = $"《魂晶聚灵台》节点 {t.name} 出现晦涩数学公式或黑话「{bad}」：{t.text}",
+                            nodePath = t.name,
+                        });
+                    }
+                }
+            }
+            return issues;
         }
 
         private IEnumerator EnterDualLootModalStress()

@@ -20,7 +20,7 @@ namespace ShadowForge.UI
             string[] tabs = { "秘境副本", "灵脉探矿", "灵晶打磨", "灵阵共鸣" };
             string bgKey = _dungeonTab == 0 ? "ui_talent_bg" : "ui_cavern_bg";
             string resTxt = _dungeonTab == 0
-                ? $"红晶 {_session.GetCurrency(CurrencyType.ArcaneDust)} | 秘境令 {_session.GetCurrency(CurrencyType.DungeonTicket)} | 剑塔{p.EndlessTowerFloor + 1}层"
+                ? $"红晶 {UiTokens.FormatCompactNum(_session.GetCurrency(CurrencyType.ArcaneDust))} | 秘境令 {_session.GetCurrency(CurrencyType.DungeonTicket)} | 剑塔{p.EndlessTowerFloor + 1}层"
                 : $"体力 {p.CavernStamina}/30 | 探脉Lv.{p.CavernLevel} | 打磨Lv.{p.PolishLevel}";
             SetFullHeader($"妖窟灵脉 · {tabs[_dungeonTab]}", _dungeonTab == 0 ? "badge_boss" : "ic_crystal_1", resTxt, bgKey, true);
 
@@ -44,7 +44,7 @@ namespace ShadowForge.UI
             if (_session == null || _txtFullRes == null) return;
             var p = _session.Profile;
             _txtFullRes.text = _dungeonTab == 0
-                ? $"红晶 {_session.GetCurrency(CurrencyType.ArcaneDust)} | 秘境令 {_session.GetCurrency(CurrencyType.DungeonTicket)} | 剑塔{p.EndlessTowerFloor + 1}层"
+                ? $"红晶 {UiTokens.FormatCompactNum(_session.GetCurrency(CurrencyType.ArcaneDust))} | 秘境令 {_session.GetCurrency(CurrencyType.DungeonTicket)} | 剑塔{p.EndlessTowerFloor + 1}层"
                 : $"体力 {p.CavernStamina}/30 | 探脉Lv.{p.CavernLevel} | 打磨Lv.{p.PolishLevel}";
         }
 
@@ -181,12 +181,7 @@ namespace ShadowForge.UI
             }
         }
 
-        static string FormatCompactAmt(int n)
-        {
-            if (n >= 100000) return $"{n / 10000f:0.#}万";
-            if (n >= 10000) return $"{n / 10000f:0.#}万";
-            return n.ToString();
-        }
+        static string FormatCompactAmt(int n) => UiTokens.FormatCompactNum(n);
 
         void ExecuteDungeonEnterFromUi(int idx, int targetTier = 0)
         {

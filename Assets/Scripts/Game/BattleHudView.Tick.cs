@@ -84,7 +84,7 @@ namespace ShadowForge
                 int step = Mathf.Abs(diff) < 12 ? diff : (int)(diff * Mathf.Clamp01(dt * 12f));
                 if (step == 0) step = Math.Sign(diff);
                 _displayedPower += step;
-                _txtPower.text = _displayedPower.ToString();
+                _txtPower.text = UiTokens.FormatPowerNum(_displayedPower);
             }
 
             // 首领战败 / 超时后自动弹出「破壁指津」诊断（仅正式游玩态弹出，不影响无存档自动化截图验收）
@@ -306,7 +306,7 @@ namespace ShadowForge
                 float eased = 1f - (1f - rollT) * (1f - rollT) * (1f - rollT);
                 _powerBannerDisplayPower = Mathf.Lerp(_powerBannerRollStart, _powerBannerTargetPower, eased);
                 if (_txtBannerPower != null)
-                    _txtBannerPower.text = Mathf.RoundToInt(_powerBannerDisplayPower).ToString("N0");
+                    _txtBannerPower.text = UiTokens.FormatPowerNum(Mathf.RoundToInt(_powerBannerDisplayPower));
 
                 _powerBannerRt.anchoredPosition = new Vector2(0f, targetY);
                 _powerBannerRt.localScale = Vector3.Lerp(_powerBannerRt.localScale, Vector3.one, Mathf.Clamp01(dt * 14f));
@@ -765,7 +765,7 @@ namespace ShadowForge
             _txtHeroLv.text = $"Lv.{_sim.HeroLevel}";
             _txtExpLv.text = _sim.HeroLevel.ToString();
             _expFill.fillAmount = _sim.HeroExpNeed > 0 ? Mathf.Clamp01((float)_sim.HeroExp / _sim.HeroExpNeed) : 0f;
-            _txtExpVal.text = $"{_sim.HeroExp}/{_sim.HeroExpNeed}";
+            _txtExpVal.text = $"{UiTokens.FormatCompactNum(_sim.HeroExp)}/{UiTokens.FormatCompactNum(_sim.HeroExpNeed)}";
             _txtGold.text = FormatHudNum(_sim.Gold);
             _txtDust.text = FormatHudNum(_sim.ArcaneDust);
             int topSoul = _session != null ? _session.GetCurrency(CurrencyType.SoulStone) : 0;
@@ -875,17 +875,18 @@ namespace ShadowForge
             {
                 if (soul <= 0)
                 {
-                    _txtSoulCount.text = "魂晶 0·补给";
+                    _txtSoulCount.text = "魂晶 0·领";
                     _txtSoulCount.color = ArtLib.Hex("FFBF7A");
                 }
                 else if (activeMult <= 0)
                 {
-                    _txtSoulCount.text = $"{FormatHudNum(soul)}·省石";
+                    _txtSoulCount.text = $"{FormatHudNum(soul)}·省晶";
                     _txtSoulCount.color = ArtLib.Hex("D8CEB8");
                 }
                 else
                 {
-                    _txtSoulCount.text = $"{FormatHudNum(soul)} · ×{activeMult}";
+                    string sFmt = FormatHudNum(soul);
+                    _txtSoulCount.text = sFmt.Length >= 4 ? $"{sFmt} ×{activeMult}" : $"{sFmt} · ×{activeMult}";
                     _txtSoulCount.color = ArtLib.Hex("FFE99A");
                 }
             }
@@ -920,7 +921,7 @@ namespace ShadowForge
                         _txtQuestProg.color = ArtLib.Hex("A82B24");
                     }
                     _questRewardIcon.sprite = UiTokens.UiSprite(UiTokens.CurrencyIconKey(q.RewardCurrency));
-                    _txtQuestRewardAmt.text = q.RewardAmount.ToString();
+                    _txtQuestRewardAmt.text = UiTokens.FormatCompactNum(q.RewardAmount);
                     _questBarBg.sprite = UiTokens.UiSprite(ready ? "ui_quest_ribbon_ready" : "ui_quest_ribbon");
                     if (_questFocusRim != null)
                         _questFocusRim.color = ready ? ArtLib.Hex("FFD84A") : new Color(0.58f, 0.44f, 0.24f, 0.72f);
@@ -1005,11 +1006,8 @@ namespace ShadowForge
             if (force) RefreshLootModal();
         }
 
-        static string FormatHudNum(int n)
-        {
-            if (n >= 100000) return $"{n / 10000f:0.0}万";
-            return n.ToString();
-        }
+        static string FormatHudNum(int n) => UiTokens.FormatCompactNum(n);
+        static string FormatHudNum(long n) => UiTokens.FormatCompactNum(n);
 
         static string CurrencyShortName(CurrencyType c)
         {

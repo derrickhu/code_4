@@ -39,8 +39,8 @@ namespace ShadowForge.UI
             int gold = _session.GetCurrency(CurrencyType.Gold);
             int dust = _session.GetCurrency(CurrencyType.ArcaneDust);
             _txtFullRes.text = _spiritTab == 1
-                ? $"红晶 {dust}  |  铜钱 {gold}  |  唤灵符 {tickets}"
-                : $"唤灵符 {tickets}  |  灵玉 {jade}  |  保底 {_session.Profile.SpiritPityCounter}/30";
+                ? $"红晶 {UiTokens.FormatCompactNum(dust)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  唤灵符 {UiTokens.FormatCompactNum(tickets)}"
+                : $"唤灵符 {UiTokens.FormatCompactNum(tickets)}  |  灵玉 {UiTokens.FormatCompactNum(jade)}  |  保底 {_session.Profile.SpiritPityCounter}/30";
         }
 
         bool HasAnySpiritReadyToStarUp()
@@ -92,8 +92,8 @@ namespace ShadowForge.UI
             string[] tabs = { "剑灵", "培养", "唤灵", "图鉴" };
             bool[] tabDots = { false, HasAnySpiritReadyToStarUp(), tickets >= 1, false };
             string resTxt = _spiritTab == 1
-                ? $"红晶 {dust}  |  铜钱 {gold}  |  唤灵符 {tickets}"
-                : $"唤灵符 {tickets}  |  灵玉 {jade}  |  保底 {_session.Profile.SpiritPityCounter}/30";
+                ? $"红晶 {UiTokens.FormatCompactNum(dust)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  唤灵符 {UiTokens.FormatCompactNum(tickets)}"
+                : $"唤灵符 {UiTokens.FormatCompactNum(tickets)}  |  灵玉 {UiTokens.FormatCompactNum(jade)}  |  保底 {_session.Profile.SpiritPityCounter}/30";
             SetFullHeader($"剑灵阁 · {tabs[_spiritTab]}", "ic_jade", resTxt, "ui_talent_bg", true);
 
             BuildBottomHexTabs(tabs, _spiritTab, idx =>

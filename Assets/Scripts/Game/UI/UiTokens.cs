@@ -186,7 +186,9 @@ namespace ShadowForge.UI
             // uGUI 单节点不允许同时挂载 Image 与 Text（Graphic 互斥），若目标节点已有 Graphic 则自动挂载铺满子节点！
             RectTransform targetRt = rt.GetComponent<Graphic>() != null ? MakeStretch("Label", rt) : rt;
             var t = targetRt.gameObject.AddComponent<Text>();
-            t.font = useNumberFont ? ArtLib.FontNumber : (heavy ? ArtLib.FontHeavy : ArtLib.FontBold);
+            // 防护：Number.ttf（LilitaOne）仅含 ASCII 与 ×，凡初始文案含中文/全角字符时自动回退至 FontHeavy，彻底杜绝「万/亿」丢字！
+            bool safeNumberFont = useNumberFont && !ContainsNonAsciiUnitOrCjk(content);
+            t.font = safeNumberFont ? ArtLib.FontNumber : (heavy ? ArtLib.FontHeavy : ArtLib.FontBold);
             t.text = content;
             t.fontSize = Mathf.Max(FontLegalMin, fontSize);
             t.color = col;
@@ -200,6 +202,17 @@ namespace ShadowForge.UI
                 AddCrispOutline(targetRt.gameObject, new Color(0.10f, 0.06f, 0.04f, 0.94f), d, true);
             }
             return t;
+        }
+
+        static bool ContainsNonAsciiUnitOrCjk(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                if (ch > 0x7F && ch != '×') return true;
+            }
+            return false;
         }
 
         /// <summary>1_20mb.mp4 招牌手绘切痕厚墨漫画按钮（自带弹性按压缩放 + 规范配色）。</summary>
@@ -321,5 +334,15 @@ namespace ShadowForge.UI
                 default: return "ic_soul";
             }
         }
+
+        /// <summary>
+        /// 全游统一大数中文单位格式化（委托至 ShadowForge.Sim.NumberFormat，保证 >=1万 必带清晰中文单位「万 / 亿 / 兆」）。
+        /// 注意：所有承接此输出的 Text 必须使用含中文单位字形的 FontHeavy/FontBold，严禁使用纯 ASCII 的 FontNumber！
+        /// </summary>
+        public static string FormatCompactNum(int n) => NumberFormat.FormatCompact(n);
+        public static string FormatCompactNum(long n) => NumberFormat.FormatCompact(n);
+
+        /// <summary>战力大数格式化：10万以下精确千分位，10万起带清晰中文单位（如 38万、280.1万、1.25亿）。</summary>
+        public static string FormatPowerNum(long n) => NumberFormat.FormatPower(n);
     }
 }

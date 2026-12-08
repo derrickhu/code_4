@@ -31,10 +31,10 @@ namespace ShadowForge.UI
             bool[] tabDots = ComputeMartialTabRedDots();
             string bgKey = _martialTab == 2 ? "ui_engraving_altar_bg" : "ui_talent_bg";
             string resTxt = _martialTab == 2
-                ? $"残卷 {scrolls}  |  灵玉 {jade}  |  今日免费 {_session.Profile.DailyFreeEngravingLeft}"
+                ? $"残卷 {UiTokens.FormatCompactNum(scrolls)}  |  灵玉 {UiTokens.FormatCompactNum(jade)}  |  今日免费 {_session.Profile.DailyFreeEngravingLeft}"
                 : _martialTab == 3
                     ? $"可用赐福点 {_session.GetFreeBlessingPoints()} / {_session.GetTotalBlessingPoints()}"
-                    : $"残卷 {scrolls}  |  铜钱 {gold}  |  精铁 {stones}";
+                    : $"残卷 {UiTokens.FormatCompactNum(scrolls)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  精铁 {UiTokens.FormatCompactNum(stones)}";
             SetFullHeader($"武学殿 · {tabTitles[_martialTab]}", _martialTab == 2 ? "ic_jade" : "ic_scroll", resTxt, bgKey, true);
 
             BuildBottomHexTabs(tabTitles, _martialTab, idx =>

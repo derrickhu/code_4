@@ -367,7 +367,7 @@ namespace ShadowForge.UI
             int jade = _session.GetCurrency(CurrencyType.Jade);
             int gold = _session.GetCurrency(CurrencyType.Gold);
             string[] tabs = { "每日福利", "每日特惠", "铜钱坊", "侠客特权" };
-            SetFullHeader($"江湖坊市 · {tabs[_shopTab]}", "ic_jade", $"灵玉 {jade}  |  铜钱 {gold}  |  观影 {_session.Profile.TotalAdWatches}次", "ui_talent_bg", true);
+            SetFullHeader($"江湖坊市 · {tabs[_shopTab]}", "ic_jade", $"灵玉 {UiTokens.FormatCompactNum(jade)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  观影 {_session.Profile.TotalAdWatches}次", "ui_talent_bg", true);
 
             bool[] shopDots = { (_session.Profile.DailyFreeShopClaimedMask & 1) == 0, false, false, _session.HasAnyDailyAdMilestoneReward() };
             BuildBottomHexTabs(tabs, _shopTab, idx =>

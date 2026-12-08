@@ -173,7 +173,7 @@ namespace ShadowForge.UI
             string[] tabs = { "仙盟大殿", "仙盟科技", "讨伐魔尊", "仙盟宝阁" };
 
             SetFullHeader($"仙盟 · {tabs[_guildTab]}", "nav_guild",
-                $"盟贡 {p.GuildContrib}  |  铜钱 {gold}  |  灵玉 {jade}", "ui_guild_bg", true);
+                $"盟贡 {UiTokens.FormatCompactNum(p.GuildContrib)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  灵玉 {UiTokens.FormatCompactNum(jade)}", "ui_guild_bg", true);
 
             BuildBottomHexTabs(tabs, _guildTab, idx =>
             {

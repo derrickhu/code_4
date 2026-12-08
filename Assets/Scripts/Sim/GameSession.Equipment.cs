@@ -64,7 +64,7 @@ namespace ShadowForge.Sim
             }
             if (targetMult > 0 && !IsSoulCatalystTierUnlocked(targetMult, out string hint))
             {
-                failReason = $"{targetMult}倍催化需 {hint}";
+                failReason = $"【{targetMult}倍爆装】需{hint}";
                 return false;
             }
             ApplyAutoSettings(s =>

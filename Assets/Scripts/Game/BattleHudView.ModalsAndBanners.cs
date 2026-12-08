@@ -316,11 +316,11 @@ namespace ShadowForge
 
             _txtBannerPower = UiTokens.AddText(
                 UiTokens.MakeRect("CurPw", _powerBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-138f, 0f), new Vector2(296f, 58f)),
-                "45,451", 40, ArtLib.Hex("FFE24E"), TextAnchor.MiddleRight, true, true, true);
+                "45,451", 40, ArtLib.Hex("FFE24E"), TextAnchor.MiddleRight, true, true, false);
 
             _txtBannerDelta = UiTokens.AddText(
                 UiTokens.MakeRect("DeltaPw", _powerBannerRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(218f, 0f), new Vector2(404f, 54f)),
-                "+1,419 (+3.1%)", 28, ArtLib.Hex("62FF7A"), TextAnchor.MiddleLeft, true, true, true);
+                "+1,419 (+3.1%)", 28, ArtLib.Hex("62FF7A"), TextAnchor.MiddleLeft, true, true, false);
             _powerBannerRt.gameObject.SetActive(false);
 
             // (2) 战斗胜利龙冠双号角横幅（100% 复刻 ref_00_01_44.png！）
@@ -432,7 +432,7 @@ namespace ShadowForge
             UiTokens.AddImage(UiTokens.MakeStretch("Frame", card), UiTokens.UiSprite("ui_slot_frame"), Color.white);
             outAmt = UiTokens.AddText(
                 UiTokens.MakeRect("Amt", card, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-8f, 6f), new Vector2(120f, 34f)),
-                "50", 26, Color.white, TextAnchor.LowerRight, true, true, true);
+                "50", 26, Color.white, TextAnchor.LowerRight, true, true, false);
             outAmt.rectTransform.pivot = new Vector2(1f, 0f);
         }
 
@@ -463,10 +463,11 @@ namespace ShadowForge
             _powerBannerCg.alpha = 1f;
 
             float pctGain = _powerBannerBase > 0 ? (_powerBannerAccDelta * 100f / _powerBannerBase) : 0f;
-            _txtBannerPower.text = Mathf.RoundToInt(_powerBannerDisplayPower).ToString("N0");
+            _txtBannerPower.text = UiTokens.FormatPowerNum(Mathf.RoundToInt(_powerBannerDisplayPower));
+            string deltaStr = UiTokens.FormatPowerNum(_powerBannerAccDelta);
             _txtBannerDelta.text = pctGain >= 0.5f
-                ? $"+{_powerBannerAccDelta:N0} (+{pctGain:0.#}%)"
-                : $"+{_powerBannerAccDelta:N0}";
+                ? $"+{deltaStr} (+{pctGain:0.#}%)"
+                : $"+{deltaStr}";
         }
 
         public void TriggerVictoryBanner(string subtitle, CurrencyType c0, int a0, CurrencyType c1, int a1)
@@ -474,9 +475,9 @@ namespace ShadowForge
             if (_victoryOverlayRt == null) return;
             _txtVictorySub.text = subtitle;
             _vicIcon0.sprite = UiTokens.UiSprite(UiTokens.CurrencyIconKey(c0));
-            _txtVicAmt0.text = a0.ToString();
+            _txtVicAmt0.text = UiTokens.FormatCompactNum(a0);
             _vicIcon1.sprite = UiTokens.UiSprite(UiTokens.CurrencyIconKey(c1));
-            _txtVicAmt1.text = a1.ToString();
+            _txtVicAmt1.text = UiTokens.FormatCompactNum(a1);
             _victoryTimer = 2.6f;
             _victoryOverlayRt.gameObject.SetActive(true);
             _victoryCg.alpha = 1f;
@@ -487,7 +488,7 @@ namespace ShadowForge
         {
             if (_rewardToastRt == null) return;
             _rewardIcon.sprite = UiTokens.UiSprite(UiTokens.CurrencyIconKey(c));
-            _txtRewardAmt.text = amount.ToString();
+            _txtRewardAmt.text = UiTokens.FormatCompactNum(amount);
             _txtRewardName.text = label;
             _rewardToastTimer = 1.6f;
             _rewardToastRt.gameObject.SetActive(true);

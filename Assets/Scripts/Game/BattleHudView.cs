@@ -408,7 +408,7 @@ namespace ShadowForge
             BuildFtueGuideOverlay(uiRoot);
             _lastSeenUnlockMask = _session != null ? _session.Profile.UnlockedFeatureMask : 0;
 
-            _txtPower.text = _displayedPower.ToString();
+            _txtPower.text = UiTokens.FormatPowerNum(_displayedPower);
             PortraitViewport.SafeAreaChanged += ApplySafeAreaLayout;
             ApplySafeAreaLayout();
             RefreshAll(true);

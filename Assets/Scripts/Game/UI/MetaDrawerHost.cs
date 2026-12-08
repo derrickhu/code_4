@@ -496,16 +496,19 @@ namespace ShadowForge.UI
             }
             else
             {
-                name = "魂晶"; iconKey = "ic_soul"; useTag = "催化多倍爆装 · 聚魂直爆红晶";
+                name = "魂晶"; iconKey = "ic_soul"; useTag = "打怪多倍爆神装 · 直接开宝赚红晶";
                 sources = new (string, string, string, FeatureId?, DrawerKind, int)[]
                 {
-                    ("魂晶聚灵台", "观影日领+25 · 调倍率/聚魂直爆", "ic_soul", null, DrawerKind.SoulAltar, 0),
+                    ("魂晶聚灵台", "看视频免费领 · 调多倍爆装与开宝", "ic_soul", null, DrawerKind.SoulAltar, 0),
                     ("精英与首领", "击败精英妖魔与关底妖王必掉", "badge_boss", null, DrawerKind.BossPreview, 0),
                     ("江湖坊市", "每日补给包与铜钱坊兑换", "nav_shop", FeatureId.Shop, DrawerKind.Shop, 0),
                 };
             }
 
             int owned = _session.GetCurrency(cur);
+            string ownedDisplay = owned >= 10_000
+                ? $"{UiTokens.FormatCompactNum(owned)} <size=26><color=#6D5B47>({owned:N0})</color></size>"
+                : $"{owned:N0}";
             ShowSubModal($"{name} · 获取途径", 944f, 830f, body =>
             {
                 // 顶部紧凑资源身份卡（大图标 + 名称持有量 + 一句话用途，零冗余说教）
@@ -519,7 +522,7 @@ namespace ShadowForge.UI
 
                 var infoRt = UiTokens.MakeRect("Info", head, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(150f, 0f), new Vector2(-172f, 122f));
                 infoRt.pivot = new Vector2(0f, 0.5f);
-                UiTokens.AddText(infoRt, $"{name}   <color=#9E4808>{owned:N0}</color>\n<size=26><color=#5B4938>{useTag}</color></size>",
+                UiTokens.AddText(infoRt, $"{name}   <color=#9E4808>{ownedDisplay}</color>\n<size=26><color=#5B4938>{useTag}</color></size>",
                     32, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.24f;
 
                 // 3 条可直达的获取途径行
@@ -569,8 +572,8 @@ namespace ShadowForge.UI
             long mins = r.ClampedSeconds / 60;
             _txtOfflineBody.text =
                 $"侠客闭关离线 {mins / 60} 小时 {mins % 60} 分钟\n\n" +
-                $"铜钱 +{r.Gold}    红晶 +{r.ArcaneDust}\n" +
-                $"魂晶 +{r.SoulStone}    历练经验 +{r.HeroExp}";
+                $"铜钱 +{UiTokens.FormatCompactNum(r.Gold)}    红晶 +{UiTokens.FormatCompactNum(r.ArcaneDust)}\n" +
+                $"魂晶 +{UiTokens.FormatCompactNum(r.SoulStone)}    历练经验 +{UiTokens.FormatCompactNum(r.HeroExp)}";
             _router.HasBlockingModal = true;
             _offlineModal.SetActive(true);
         }
@@ -927,7 +930,7 @@ namespace ShadowForge.UI
             if (_wtDustFill != null)
                 _wtDustFill.fillAmount = cost > 0 ? Mathf.Clamp01((float)dust / cost) : 1f;
             if (_wtDustTxt != null)
-                _wtDustTxt.text = cost > 0 ? $"{dust}/{cost}" : "已满级";
+                _wtDustTxt.text = cost > 0 ? $"{UiTokens.FormatCompactNum(dust)} / {UiTokens.FormatCompactNum(cost)}" : "已满级";
         }
 
         void BuildWorldTreeModal()
@@ -1008,7 +1011,7 @@ namespace ShadowForge.UI
             _wtDustFill = UiTokens.AddImage(UiTokens.MakeStretch("Fill", progIn), UiTokens.UiSprite("ui_bar_fill"), ArtLib.Hex("F2A824"), false, Image.Type.Filled);
             _wtDustFill.fillMethod = Image.FillMethod.Horizontal;
             UiTokens.AddIcon(progTrack, "DustIc", UiTokens.UiSprite("ic_dust"), new Vector2(0f, 0.5f), new Vector2(-18f, 2f), new Vector2(68f, 68f));
-            _wtDustTxt = UiTokens.AddText(progTrack, "", 28, Color.white, TextAnchor.MiddleCenter, true, true, cost > 0);
+            _wtDustTxt = UiTokens.AddText(progTrack, "", 28, Color.white, TextAnchor.MiddleCenter, true, true, false);
             UpdateWorldTreeLiveMetrics(lv, cd);
 
             int nextDurSec = MetaConfig.GetForgeUpgradeDurationSec(lv);
@@ -1110,11 +1113,11 @@ namespace ShadowForge.UI
             UiTokens.AddImage(multCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
             UiTokens.AddIcon(multCard, "SoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(64f, 64f));
             string multDesc = mult <= 0
-                ? $"上限 {maxMult}倍 · 省石囤晶中"
-                : $"上限 {maxMult}倍 · {1 + mult}选1择优";
+                ? $"省晶模式 · 最高 {maxMult}倍"
+                : $"每次多爆 {mult} 件 · 只留最强";
             UiTokens.AddText(
                 UiTokens.MakeRect("MInfo", multCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 0f), new Vector2(474f, 90f)),
-                $"魂晶催化\n<size=26><color=#6D5B47>{multDesc}</color></size>",
+                $"多倍爆装\n<size=26><color=#6D5B47>{multDesc}</color></size>",
                 28, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).rectTransform.pivot = new Vector2(0f, 0.5f);
 
             int[] tiers = SimBalance.SoulCatalystTiers;
@@ -1133,7 +1136,7 @@ namespace ShadowForge.UI
                 }, mult > 0);
 
             UiTokens.AddText(UiTokens.MakeRect("MVal", multCard, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-146f, 0f), new Vector2(104f, 52f)),
-                mult <= 0 ? "省石" : $"{mult}倍", 30, ArtLib.Hex("15488A"), TextAnchor.MiddleCenter, false, true, false);
+                mult <= 0 ? "省晶" : $"{mult}倍", 30, ArtLib.Hex("15488A"), TextAnchor.MiddleCenter, false, true, false);
 
             UiTokens.MakeComicButton(multCard, "MPlus", new Vector2(1f, 0.5f), new Vector2(-50f, 0f), new Vector2(76f, 68f),
                 "+", mult < maxMult ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () =>

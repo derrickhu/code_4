@@ -83,7 +83,8 @@ namespace ShadowForge
             UiTokens.AddIcon(pwRow, "PwIcon", UiTokens.UiSprite("ic_power_swords"), new Vector2(0f, 0.5f), new Vector2(16f, 2f), new Vector2(54f, 54f));
             var pwTxtRt = UiTokens.MakeRect("PwTxt", pwRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(74f, 0f), new Vector2(218f, 48f));
             pwTxtRt.pivot = new Vector2(0f, 0.5f);
-            _txtPower = UiTokens.AddText(pwTxtRt, "0", 38, ArtLib.Hex("FFCE48"), TextAnchor.MiddleLeft, true, true, true);
+            // 必须使用 FontHeavy（含「万/亿」中文单位字形），杜绝中后期战力上十万/千万时单位消失或 8 位数溢框！
+            _txtPower = UiTokens.AddText(pwTxtRt, "0", 36, ArtLib.Hex("FFCE48"), TextAnchor.MiddleLeft, true, true, false);
 
             // 左上战力下方紧凑流派蓄能微章（26px 硬底线清晰可读）
             var specPill = UiTokens.MakeRect("SpecGaugePill", topLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -152f), new Vector2(308f, 42f));
@@ -189,19 +190,20 @@ namespace ShadowForge
 
         Text BuildCurrencyRibbon(RectTransform parent, string name, Vector2 pos, float width, string iconKey, Color numCol, Action onClick = null)
         {
-            // 实心温润胡桃鎏金资源胶囊：高 62px，42px 图标稳嵌框内，28px 粗体数字清晰易读
+            // 实心温润胡桃鎏金资源胶囊：高 62px，42px 图标稳嵌框内，使用含完整中文单位（万/亿/兆）的 FontHeavy 粗体数字！
+            // 严禁使用纯 ASCII 的 FontNumber，否则超过 1 万时「万/亿」单位会隐身！
             var box = UiTokens.MakeRect(name, parent, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), pos, new Vector2(width, 62f));
             box.pivot = new Vector2(0f, 0.5f);
             UiTokens.AddImage(UiTokens.MakeStretch("Frame", box), UiTokens.UiSprite("ui_bar_frame"), new Color(0.32f, 0.23f, 0.16f, 0.96f), onClick != null);
             UiTokens.AddImage(UiTokens.MakeStretch("Inner", box, 4f, 4f, 4f, 4f), ArtLib.WhiteRect, new Color(0.15f, 0.11f, 0.08f, 0.92f));
-            UiTokens.AddIcon(box, "Icon", UiTokens.UiSprite(iconKey), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(42f, 42f));
-            var txtRt = UiTokens.MakeRect("Val", box, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(22f, 0f), new Vector2(-66f, 46f));
+            UiTokens.AddIcon(box, "Icon", UiTokens.UiSprite(iconKey), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(40f, 40f));
+            var txtRt = UiTokens.MakeRect("Val", box, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(23f, 0f), new Vector2(-58f, 46f));
             if (onClick != null)
             {
                 box.gameObject.AddComponent<UiPressScale>();
                 box.gameObject.AddComponent<Button>().onClick.AddListener(() => onClick());
             }
-            return UiTokens.AddText(txtRt, "0", 30, numCol, TextAnchor.MiddleCenter, true, true, true);
+            return UiTokens.AddText(txtRt, "0", 28, numCol, TextAnchor.MiddleCenter, true, true, false);
         }
 
         // ==================== 2. Boss 20 管分层血条 & 秘境顶栏 ====================
@@ -370,7 +372,7 @@ namespace ShadowForge
             UiTokens.AddImage(expFrame, UiTokens.UiSprite("ui_bar_frame"), Color.white);
             var expIn = UiTokens.MakeStretch("ExpIn", expFrame, 3f, 3f, 3f, 3f);
             _expFill = MakeGlossFillBar(expIn, "ExpFill", ArtLib.Hex("6AD945"));
-            _txtExpVal = UiTokens.AddText(expFrame, "0/105", 26, Color.white, TextAnchor.MiddleCenter, true, true, true);
+            _txtExpVal = UiTokens.AddText(expFrame, "0/105", 26, Color.white, TextAnchor.MiddleCenter, true, true, false);
 
             // 右端工具芯片：暂停/继续 + 倍速 ×1/×2 + 流派快切（58px 达标拇指热区 + 26px 大字，底缘齐平石砖饰条之上）
             var pauseRt = UiTokens.MakeRect("PauseChip", expBand, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-328f, -1f), new Vector2(110f, 58f));
@@ -613,7 +615,7 @@ namespace ShadowForge
             _questRewardIcon = UiTokens.AddIcon(qIcBox, "QIcon", UiTokens.UiSprite("ic_soul"), new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(38f, 38f));
             _txtQuestRewardAmt = UiTokens.AddText(
                 UiTokens.MakeRect("QAmt", qIcBox, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-3f, 1f), new Vector2(62f, 30f)),
-                "4", 26, Color.white, TextAnchor.LowerRight, true, true, true);
+                "4", 26, Color.white, TextAnchor.LowerRight, true, true, false);
             _txtQuestRewardAmt.rectTransform.pivot = new Vector2(1f, 0f);
 
             _txtQuestTitle = UiTokens.AddText(
@@ -784,11 +786,11 @@ namespace ShadowForge
             var cntPill = UiTokens.MakeRect("SoulCountPill", altarRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -2f), new Vector2(216f, 54f));
             cntPill.pivot = new Vector2(0.5f, 0f);
             _soulPillBg = UiTokens.AddImage(cntPill, UiTokens.UiSprite("ui_bar_frame"), new Color(0.24f, 0.17f, 0.12f, 0.96f));
-            UiTokens.AddIcon(cntPill, "PillSoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(34f, 34f));
-            var cntTxtRt = UiTokens.MakeRect("SoulCount", cntPill, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(18f, 0f), new Vector2(-48f, 42f));
+            UiTokens.AddIcon(cntPill, "PillSoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(32f, 32f));
+            var cntTxtRt = UiTokens.MakeRect("SoulCount", cntPill, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(21f, 0f), new Vector2(-46f, 42f));
             _txtSoulCount = UiTokens.AddText(
                 cntTxtRt,
-                "8 · ×1", 28, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true, false);
+                "8 · ×1", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true, false);
             _soulCountOutline = _txtSoulCount.GetComponent<Outline>();
 
             altarRoot.gameObject.AddComponent<Button>().onClick.AddListener(OnClickSoulCrystalOrb);

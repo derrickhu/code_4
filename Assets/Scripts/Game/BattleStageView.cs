@@ -1380,8 +1380,8 @@ namespace ShadowForge
                             SpawnShockwave(catPos, ArtLib.Hex("6CF5FF"), 1.65f);
                             SpawnHitSparks(catPos, ArtLib.Hex("FFE26A"), 5);
                             string catTxt = ev.IntParam2 > 0
-                                ? $"魂晶×{ev.IntParam}催化 · 红晶+{ev.IntParam2}"
-                                : $"魂晶×{ev.IntParam}催化!";
+                                ? $"×{ev.IntParam}爆装 · 红晶+{ShadowForge.UI.UiTokens.FormatCompactNum(ev.IntParam2)}"
+                                : $"×{ev.IntParam}爆装!";
                             SpawnFloatingText(catTxt, new Vector3(catPos.x, GroundY + 1.52f, 0f), ArtLib.Hex("7CE8FF"), 0.90f, false);
                             OnSoulCatalystTriggered?.Invoke(ev.IntParam, ev.IntParam2);
                         }
@@ -1396,7 +1396,7 @@ namespace ShadowForge
                         if (ev.IntParam > 0 && Time.time - _lastDustFloatTime >= 1.2f)
                         {
                             _lastDustFloatTime = Time.time;
-                            SpawnFloatingText($"+{ev.IntParam}红晶", new Vector3(BattleSim.HeroX - 0.55f, GroundY + 1.48f, 0f), ArtLib.Hex("FF96B4"), 0.78f, false);
+                            SpawnFloatingText($"+{ShadowForge.UI.UiTokens.FormatCompactNum(ev.IntParam)}红晶", new Vector3(BattleSim.HeroX - 0.55f, GroundY + 1.48f, 0f), ArtLib.Hex("FF96B4"), 0.78f, false);
                         }
                         break;
 
@@ -3020,8 +3020,8 @@ namespace ShadowForge
                 _floatTexts[i] = ft;
             }
 
-            // 连续帧防追尾分离：防止高速暴击/技能大字中途追上上方慢速跳字发生重叠
-            for (int pass = 0; pass < 3; pass++)
+            // 连续帧防追尾分离：防止高速暴击/技能大字中途追上上方慢速跳字发生重叠（含顶边全量下推防挤压）
+            for (int pass = 0; pass < 5; pass++)
             {
                 bool moved = false;
                 for (int i = 0; i < _floatTexts.Count; i++)
@@ -3036,26 +3036,28 @@ namespace ShadowForge
                         if (b.Rt == null || b.Txt == null) continue;
                         Vector2 posB = b.Rt.anchoredPosition;
                         Vector2 halfB = EstimateFloatHalfSize(b.Txt.text, b.Txt.fontSize, b.Rt.localScale.x);
-                        float minDx = halfA.x + halfB.x + 14f;
-                        float minDy = halfA.y + halfB.y + 10f;
-                        if (Mathf.Abs(posA.x - posB.x) < minDx && Mathf.Abs(posA.y - posB.y) < minDy)
+                        float minDx = halfA.x + halfB.x + 18f;
+                        float minDy = halfA.y + halfB.y + 18f;
+                        float curDy = Mathf.Abs(posA.y - posB.y);
+                        if (Mathf.Abs(posA.x - posB.x) < minDx && curDy < minDy)
                         {
-                            float push = (minDy - Mathf.Abs(posA.y - posB.y)) * 0.52f + 2f;
+                            float need = (minDy - curDy) + 4f;
+                            float halfNeed = need * 0.52f;
                             float maxYA = FloatLaneMaxY - halfA.y;
                             float maxYB = FloatLaneMaxY - halfB.y;
                             if (posA.y >= posB.y)
                             {
                                 float headroom = Mathf.Max(0f, maxYA - posA.y);
-                                float up = Mathf.Min(push, headroom);
+                                float up = Mathf.Min(halfNeed, headroom);
                                 posA.y += up;
-                                posB.y -= (push * 1.45f - up);
+                                posB.y -= (need - up);
                             }
                             else
                             {
                                 float headroom = Mathf.Max(0f, maxYB - posB.y);
-                                float up = Mathf.Min(push, headroom);
+                                float up = Mathf.Min(halfNeed, headroom);
                                 posB.y += up;
-                                posA.y -= (push * 1.45f - up);
+                                posA.y -= (need - up);
                             }
                             posA.y = Mathf.Clamp(posA.y, FloatLaneMinY, maxYA);
                             posB.y = Mathf.Clamp(posB.y, FloatLaneMinY, maxYB);
@@ -3075,10 +3077,10 @@ namespace ShadowForge
             if (!string.IsNullOrEmpty(text))
             {
                 for (int i = 0; i < text.Length; i++)
-                    units += text[i] > 127 ? 1.05f : 0.62f;
+                    units += text[i] > 127 ? 1.08f : 0.65f;
             }
-            float w = Mathf.Max(68f, units * fontSize * scale);
-            float h = Mathf.Max(34f, fontSize * 1.28f * scale);
+            float w = Mathf.Max(74f, units * fontSize * scale);
+            float h = Mathf.Max(42f, fontSize * 1.48f * scale);
             return new Vector2(w * 0.5f, h * 0.5f);
         }
 
