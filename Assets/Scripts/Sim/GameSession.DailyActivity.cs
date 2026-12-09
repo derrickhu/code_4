@@ -53,7 +53,7 @@ namespace ShadowForge.Sim
         public static readonly DailyActivityTaskDef[] DailyActivityTasks =
         {
             new DailyActivityTaskDef { Id = 0, Title = "宗门每日签到 1 次",     CounterKey = "",                     Target = 1,  ActivityPoints = 15, RewardCur = CurrencyType.Jade,         RewardAmt = 30,  TargetDrawerId = 1, TargetSubTab = -1 },
-            new DailyActivityTaskDef { Id = 1, Title = "累计斩杀 30 只妖魔",    CounterKey = "daily_act_kills",      Target = 30, ActivityPoints = 15, RewardCur = CurrencyType.SoulStone,    RewardAmt = 8,   TargetDrawerId = 0, TargetSubTab = -1 },
+            new DailyActivityTaskDef { Id = 1, Title = "累计斩杀 30 只妖魔",    CounterKey = "daily_act_kills",      Target = 30, ActivityPoints = 15, RewardCur = CurrencyType.SoulStone,    RewardAmt = 30,  TargetDrawerId = 0, TargetSubTab = -1 },
             new DailyActivityTaskDef { Id = 2, Title = "强化装备槽 3 次",       CounterKey = "daily_act_enhances",   Target = 3,  ActivityPoints = 15, RewardCur = CurrencyType.EnhanceStone, RewardAmt = 6,   TargetDrawerId = 3, TargetSubTab = 4 },
             new DailyActivityTaskDef { Id = 3, Title = "挑战或扫荡秘境 1 次",   CounterKey = "daily_act_dungeons",   Target = 1,  ActivityPoints = 20, RewardCur = CurrencyType.ArcaneDust,   RewardAmt = 180, TargetDrawerId = 5, TargetSubTab = 0 },
             new DailyActivityTaskDef { Id = 4, Title = "灵脉探矿寻晶 1 次",     CounterKey = "daily_act_caverns",    Target = 1,  ActivityPoints = 15, RewardCur = CurrencyType.Jade,         RewardAmt = 40,  TargetDrawerId = 5, TargetSubTab = 1 },
@@ -64,7 +64,7 @@ namespace ShadowForge.Sim
 
         public static readonly DailyActivityChestDef[] DailyActivityChests =
         {
-            new DailyActivityChestDef { Id = 0, ReqPoints = 20,  Cur1 = CurrencyType.SoulStone,     Amt1 = 10, Cur2 = CurrencyType.ArcaneDust,    Amt2 = 220 },
+            new DailyActivityChestDef { Id = 0, ReqPoints = 20,  Cur1 = CurrencyType.SoulStone,     Amt1 = 40, Cur2 = CurrencyType.ArcaneDust,    Amt2 = 220 },
             new DailyActivityChestDef { Id = 1, ReqPoints = 40,  Cur1 = CurrencyType.EnhanceStone,  Amt1 = 8,  Cur2 = CurrencyType.TalentScroll,  Amt2 = 14 },
             new DailyActivityChestDef { Id = 2, ReqPoints = 60,  Cur1 = CurrencyType.DungeonTicket, Amt1 = 1,  Cur2 = CurrencyType.SpeedupTicket, Amt2 = 2 },
             new DailyActivityChestDef { Id = 3, ReqPoints = 80,  Cur1 = CurrencyType.SummonTicket,  Amt1 = 2,  Cur2 = CurrencyType.Jade,          Amt2 = 100 },

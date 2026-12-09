@@ -270,11 +270,11 @@ namespace Mohuo.TestHarness
                 EnterRoutine = () => EnterAutoSettings(),
                 ExitRoutine = () => CloseAllDrawers(),
             },
-            // 07b. 魂晶聚灵台控制台弹窗（玩家直觉体验版：零公式三爽点 + 6档多倍爆装图文预览 + 立即开宝 + 免费领魂晶）
+            // 07b. 极简《补充魂晶》轻弹窗（0 魂晶时点击底栏大球或暗态技能槽弹出：一句话说明 + 免费领+100 + 打妖王/坊市/调倍数）
             new AuditScenario
             {
                 Id = "07b_soul_altar_modal",
-                Label = "魂晶聚灵台控制台",
+                Label = "补充魂晶轻弹窗（0魂晶方案A1态）",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => EnterSoulAltarModal(),
@@ -1304,31 +1304,50 @@ namespace Mohuo.TestHarness
                 bool prevAutoEq = Sim.AutoEquipBetter;
                 Sim.AutoEquipBetter = false;
                 ClearLootPopups();
+                // 1:1《无尽宝藏》合约：有魂晶时点底部中央大球应直接放技能（不弹装备对比窗、不弹大弹窗打断战斗）
                 Hud.AuditClickSoulOrb();
-                if (Sim.ActiveModalLoot != null || Session.GetCurrency(CurrencyType.SoulStone) != soulBefore || Session.GetCurrency(CurrencyType.ArcaneDust) != dustBefore)
+                if (Sim.ActiveModalLoot != null || Session.GetCurrency(CurrencyType.ArcaneDust) != dustBefore)
                 {
                     issues.Add(new AuditIssue
                     {
                         severity = "P0",
                         code = "SOUL_CLICK_MUST_NOT_SPAWN_MODAL_LOOT",
                         category = "experience",
-                        message = "主界面点击魂晶球触发了凭空出装/扣魂晶/分解弹窗，违背打怪爆装核心机制！",
+                        message = "主界面有魂晶时点击底部大球不得凭空弹装备对比窗或分解红晶！",
                         nodePath = "PhoneRoot/BottomPanel/BottomDock/SoulCrystalAltar",
                     });
                     ClearLootPopups();
                 }
+                if (Hud.AuditRouter != null && Hud.AuditRouter.CurrentDrawer != DrawerKind.None)
+                {
+                    issues.Add(new AuditIssue
+                    {
+                        severity = "P0",
+                        code = "SOUL_ORB_CLICK_WITH_STOCK_MUST_NOT_POPUP",
+                        category = "experience",
+                        message = "有魂晶时点击底部大球应直接挥剑放技能，严禁弹出大弹窗打断战斗！",
+                        nodePath = "PhoneRoot/BottomPanel/BottomDock/SoulCrystalAltar",
+                    });
+                    Hud.OpenDrawerForInspect(DrawerKind.None);
+                }
+
+                // 方案 A1 合约：0 魂晶时点底部大球必须弹出极简《补充魂晶》窗！
+                int curS = Session.GetCurrency(CurrencyType.SoulStone);
+                if (curS > 0) Session.SpendCurrency(CurrencyType.SoulStone, curS);
+                Hud.AuditClickSoulOrb();
                 if (Hud.AuditRouter == null || Hud.AuditRouter.CurrentDrawer != DrawerKind.SoulAltar)
                 {
                     issues.Add(new AuditIssue
                     {
                         severity = "P0",
-                        code = "SOUL_ORB_CLICK_MUST_OPEN_ALTAR",
+                        code = "SOUL_ORB_ZERO_MUST_OPEN_REFILL",
                         category = "experience",
-                        message = "主界面点击中央魂晶球未打开《魂晶聚灵台》控制台（避免死按钮困惑）！",
+                        message = "0 魂晶时点击底部大球必须弹出《补充魂晶》窗引导一键免费领魂晶！",
                         nodePath = "PhoneRoot/BottomPanel/BottomDock/SoulCrystalAltar",
                     });
                 }
                 Hud.OpenDrawerForInspect(DrawerKind.None);
+                Session.AddCurrency(CurrencyType.SoulStone, soulBefore - Session.GetCurrency(CurrencyType.SoulStone));
                 Sim.AutoEquipBetter = prevAutoEq;
                 Hud.RefreshAll(true);
             }
@@ -1610,16 +1629,20 @@ namespace Mohuo.TestHarness
         }
 
         int _savedForgeLvForAltar = -1;
+        int _savedSoulForAltar = -1;
 
         private IEnumerator EnterSoulAltarModal()
         {
             ClearLootPopups();
             _savedForgeLvForAltar = Session.Profile.ForgeLevel;
+            _savedSoulForAltar = Session.GetCurrency(CurrencyType.SoulStone);
             Session.Profile.ForgeLevel = System.Math.Max(Session.Profile.ForgeLevel, 8);
             Session.Battle.SetForgeLevel(Session.Profile.ForgeLevel);
             Session.TrySetSoulCatalystMultiplier(3, out _);
-            if (Session.GetCurrency(CurrencyType.SoulStone) < 42)
-                Session.AddCurrency(CurrencyType.SoulStone, 42 - Session.GetCurrency(CurrencyType.SoulStone));
+            // 模拟主线魂晶耗尽归 0（方案 A1：背后技能槽置暗显「需晶」，点大球弹出极简《补充魂晶》窗！）
+            if (_savedSoulForAltar > 0)
+                Session.SpendCurrency(CurrencyType.SoulStone, _savedSoulForAltar);
+            Hud.RefreshAll(true);
             Hud.OpenDrawerForInspect(DrawerKind.SoulAltar);
             yield return null;
         }
@@ -1631,6 +1654,12 @@ namespace Mohuo.TestHarness
                 Session.Profile.ForgeLevel = _savedForgeLvForAltar;
                 Session.Battle.SetForgeLevel(_savedForgeLvForAltar);
                 _savedForgeLvForAltar = -1;
+            }
+            if (_savedSoulForAltar >= 0)
+            {
+                int diff = _savedSoulForAltar - Session.GetCurrency(CurrencyType.SoulStone);
+                if (diff != 0) Session.AddCurrency(CurrencyType.SoulStone, diff);
+                _savedSoulForAltar = -1;
             }
             ClearLootPopups();
             Hud.OpenDrawerForInspect(DrawerKind.None);

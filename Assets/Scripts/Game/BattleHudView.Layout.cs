@@ -499,7 +499,7 @@ namespace ShadowForge
                 cdImg.fillOrigin = 0;
                 cdImg.fillAmount = 0f;
                 _skillCdOverlays[i] = cdImg;
-                _skillCdTexts[i] = UiTokens.AddText(maskRt, "", 36, ArtLib.Hex("FFF6CC"), TextAnchor.MiddleCenter, true, true, true);
+                _skillCdTexts[i] = UiTokens.AddText(maskRt, "", 36, ArtLib.Hex("FFF6CC"), TextAnchor.MiddleCenter, true, true, false);
                 _skillCdTexts[i].enabled = false;
 
                 // 技能渐进解锁标（26px 大字居中，未解锁时一目了然！）
@@ -515,6 +515,12 @@ namespace ShadowForge
                         GameSession.GetSkillUnlockRequirement((SkillId)idx, out int reqLv, out int reqSt, out _);
                         string cond = reqSt > 0 ? $"升至 {reqLv} 级或通关第 {reqSt} 关" : $"升至 {reqLv} 级";
                         TriggerForgeFeed($"{cond}解锁技能【{_sim.Skills[idx].Name}】");
+                        return;
+                    }
+                    if (_sim.IsSkillStarvedOfSoul)
+                    {
+                        ProceduralSfx.I?.Play("click", 0.50f);
+                        _router?.OpenDrawer(DrawerKind.SoulAltar);
                         return;
                     }
                     ProceduralSfx.I?.Play("click", 0.55f);
@@ -829,10 +835,27 @@ namespace ShadowForge
                 _router.CloseDrawer();
                 return;
             }
-            // 主界面点击底部中央【魂晶】大球：不误扣魂晶、不乱弹分解窗，直接打开《魂晶聚灵台》控制台（调倍率/主动聚魂爆发/观影补给）！
-            ProceduralSfx.I?.Play("click", 0.58f);
-            _soulOrbPunchTimer = 0.22f;
-            _router?.OpenDrawer(DrawerKind.SoulAltar);
+            // 1:1 复刻《无尽宝藏》：主界面点击底部中央【魂晶】大球 = 立刻消耗魂晶挥剑放技能！
+            // 仅当主线刷怪魂晶归 0 时，点击大球弹出极简《补充魂晶》窗一键免费补 +100！
+            if (_session.TryTriggerOrbSkill(out int spent, out bool outOfSoul, out bool noEnemy))
+            {
+                _soulOrbPunchTimer = 0.28f;
+                RefreshAll(false);
+                return;
+            }
+            if (outOfSoul)
+            {
+                ProceduralSfx.I?.Play("click", 0.52f);
+                _soulOrbPunchTimer = 0.20f;
+                _router?.OpenDrawer(DrawerKind.SoulAltar);
+                return;
+            }
+            if (noEnemy)
+            {
+                ProceduralSfx.I?.Play("click", 0.42f);
+                _soulOrbPunchTimer = 0.14f;
+                TriggerForgeFeed("妖魔正在赶来，靠近即刻挥剑放技能！");
+            }
         }
 
         void BuildHeraldicBadge(RectTransform parent, string name, float x, float width, float height, float iconSize, bool highlightGoldRim,

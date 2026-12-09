@@ -864,6 +864,13 @@ namespace ShadowForge
 
                     case BattleEventType.HeroSkill:
                         var sk = (SkillId)ev.IntParam;
+                        if (ev.IntParam2 > 0)
+                        {
+                            // 每次消耗魂晶放技能时同步触发大球脉冲 + 复刻《无尽宝藏》金色「怒气 +10」飘字！
+                            OnSoulCatalystTriggered?.Invoke(ev.IntParam2, 0);
+                            string soulCue = ev.IntParam2 >= 2 ? $"怒气+10 · 耗{ev.IntParam2}晶" : "怒气 +10";
+                            SpawnFloatingText(soulCue, new Vector3(BattleSim.HeroX - 0.18f, GroundY + 0.55f, 0f), ArtLib.Hex("FFE66D"), 0.86f, false);
+                        }
                         if (sk == SkillId.HeavySlash)
                         {
                             Hero.PlayAnim(HeroAnimState.Attack3);
@@ -1372,18 +1379,17 @@ namespace ShadowForge
                     }
 
                     case BattleEventType.LootDropped:
-                        SpawnLootBeam(ev.Item, ev.FloatParam, ev.IntParam > 0);
+                        SpawnLootBeam(ev.Item, ev.FloatParam, ev.IntParam >= 2);
                         ProceduralSfx.I?.PlayLootByRarity(ev.Item.Rarity);
-                        if (ev.IntParam > 0)
+                        if (ev.IntParam >= 2)
                         {
                             Vector3 catPos = new Vector3(Mathf.Clamp(ev.FloatParam, -1.6f, 2.6f), GroundY + 0.95f, 0f);
                             SpawnShockwave(catPos, ArtLib.Hex("6CF5FF"), 1.65f);
                             SpawnHitSparks(catPos, ArtLib.Hex("FFE26A"), 5);
                             string catTxt = ev.IntParam2 > 0
-                                ? $"×{ev.IntParam}爆装 · 红晶+{ShadowForge.UI.UiTokens.FormatCompactNum(ev.IntParam2)}"
-                                : $"×{ev.IntParam}爆装!";
+                                ? $"{ev.IntParam}倍掉落 · 红晶+{ShadowForge.UI.UiTokens.FormatCompactNum(ev.IntParam2)}"
+                                : $"{ev.IntParam}倍掉落!";
                             SpawnFloatingText(catTxt, new Vector3(catPos.x, GroundY + 1.52f, 0f), ArtLib.Hex("7CE8FF"), 0.90f, false);
-                            OnSoulCatalystTriggered?.Invoke(ev.IntParam, ev.IntParam2);
                         }
                         break;
 

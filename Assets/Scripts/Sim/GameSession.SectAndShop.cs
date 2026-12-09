@@ -239,9 +239,9 @@ namespace ShadowForge.Sim
                     break;
                 case GuideTopic.AutoSettings:
                     headline = "自动战斗";
-                    pitch = "随推关逐步解锁自动托管与 2× 倍速。";
-                    actionTip = "按需开关自动技能与挂机选项";
-                    exploreDetail = "· 已解锁技能均按各自冷却自动轮放。\n· 关闭自动放技后可手动把握破盾时机。\n· 累计观影 3 次永久激活 2.0× 倍速。";
+                    pitch = "主线放技能消耗魂晶，掉落与经验同步翻倍。";
+                    actionTip = "可随时调魂晶消耗倍数或开关自动放技";
+                    exploreDetail = "· 主线放技能耗魂晶；魂晶归 0 自动转免费普攻不卡关。\n· 挑战关底妖王与全部秘境副本放技能 100% 免费。\n· 累计观影 3 次永久激活 2.0× 倍速。";
                     break;
                 case GuideTopic.MartialTalent:
                     headline = "武学心法";

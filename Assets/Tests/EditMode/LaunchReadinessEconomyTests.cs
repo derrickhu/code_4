@@ -396,8 +396,9 @@ namespace ShadowForge.Tests
                                     session.RecordAdWatched("auto_privilege");
                                 }
                                 int maxMult = session.GetMaxSoulCrystalMultiplier();
-                                int chosenMult = session.GetCurrency(CurrencyType.SoulStone) > 60 ? maxMult
-                                    : (session.Profile.ForgeLevel >= 5 ? Math.Min(3, maxMult) : 1);
+                                int soulNow = session.GetCurrency(CurrencyType.SoulStone);
+                                int chosenMult = soulNow > 450 ? maxMult
+                                    : (soulNow > 180 ? Math.Min(3, maxMult) : 1);
                                 session.ApplyAutoSettings(a =>
                                 {
                                     a.AutoEquipBetter = true;
@@ -410,10 +411,8 @@ namespace ShadowForge.Tests
                                 });
                             }
 
-                            // 魂晶双轨催化泄洪：囤晶 ≥ 80 时通过《魂晶聚灵台》主动聚魂 ×10 爆发冲高品神装与世界之树红晶；缺晶时用纯 IAA 每日补给！
-                            if (session.GetCurrency(CurrencyType.SoulStone) >= 80)
-                                session.SummonFromSoulCrystalBurst(10, out _, out _, out _, out _, out _, directResolveNoModal: true);
-                            else if (session.GetCurrency(CurrencyType.SoulStone) < 25 && adsLeft > 0 && session.DailySoulAdSupplyLeft > 0)
+                            // 主线放技能自然消耗魂晶，库存偏低时用纯 IAA 每日免费补晶（3×100）回血续航！
+                            if (session.GetCurrency(CurrencyType.SoulStone) < 120 && adsLeft > 0 && session.DailySoulAdSupplyLeft > 0)
                             {
                                 adsLeft--;
                                 session.TryClaimSoulAdSupply(out _);

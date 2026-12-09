@@ -14,18 +14,29 @@ namespace ShadowForge.Sim
             => SummonFromSoulCrystal(out bestItem, out usedCount, out _, out _, false);
 
         public const int DailySoulAdSupplyMax = 3;
-        public const int SoulAdSupplyBaseAmount = 25;
+        public const int SoulAdSupplyBaseAmount = 100;
 
         public int DailySoulAdSupplyLeft => Math.Max(0, DailySoulAdSupplyMax - Profile.GetExtInt("daily_soul_ad_used", 0));
         public int TodaySoulSpent => Profile.GetExtInt("daily_soul_spent", 0);
 
         /// <summary>
-        /// 魂晶战斗催化倍率阶梯上限（单一真相源，供《魂晶聚灵台》与《自动战斗》共用）：
-        /// - 开局：0× 省石 & 1× 启蒙催化（2选1 + +12%高品）；
-        /// - 通1关或树3级：2×（3选1 + +18%高品）；
-        /// - 通3关或树4级：3×（4选1 + +25%高品）；
-        /// - 树8级：5×（6选1 + +35%高品）；
-        /// - 树12级+：10×（11选1 + +50%高品，彻底消化中后期囤积冲太古6件套！）。
+        /// 点击底部中央雕龙【魂晶】大球释放技能（1:1 复刻《无尽宝藏》）：
+        /// - 主线刷怪有魂晶时立刻消耗 M 颗魂晶放技能（同步赋予 M 倍掉落与经验）；
+        /// - 主线 0 魂晶时返回 outOfSoul=true，前端直接弹出极简《补充魂晶》窗；
+        /// - 首领战/秘境副本放技能 100% 免费不扣魂晶。
+        /// </summary>
+        public bool TryTriggerOrbSkill(out int soulSpent, out bool outOfSoul, out bool noEnemy)
+        {
+            bool ok = Battle.TryTriggerOrbSkill(out soulSpent, out outOfSoul, out noEnemy);
+            if (ok)
+                CommitMutation(MutationFlags.Save | MutationFlags.RedDots | MutationFlags.Quests);
+            return ok;
+        }
+
+        /// <summary>
+        /// 魂晶放技能消耗倍率阶梯上限（1/2/3/5/10 倍，与《自动战斗》共享唯一真相源）：
+        /// - 开局：1倍（每次放技耗1晶，正常爆装与经验）；
+        /// - 通1关或树3级：2倍；通3关或树4级：3倍；树8级：5倍；树12级+：10倍。
         /// </summary>
         public int GetMaxSoulCrystalMultiplier()
         {
@@ -44,27 +55,26 @@ namespace ShadowForge.Sim
             return tier <= GetMaxSoulCrystalMultiplier();
         }
 
-        /// <summary>当前实际生效的战斗魂晶催化倍率（0=省石模式不扣魂晶；1/2/3/5/10=消耗对应枚数触发真催化）。</summary>
+        /// <summary>当前生效的魂晶消耗倍率（1/2/3/5/10 倍，同时作为掉落倍数与经验倍数）。</summary>
         public int GetActiveSoulCatalystMultiplier()
         {
             int raw = Profile.AutoSettings.SoulCrystalMultiplier;
-            if (raw <= 0) return 0;
             int maxM = GetMaxSoulCrystalMultiplier();
-            return Math.Clamp(raw, 1, maxM);
+            return Math.Clamp(raw <= 0 ? 1 : raw, 1, maxM);
         }
 
-        /// <summary>统一设置魂晶催化倍率（支持 0 省石与已解锁高倍，自动同步自动战斗多倍开关）。</summary>
+        /// <summary>统一设置魂晶消耗倍率（1/2/3/5/10 倍，与《自动战斗》掉落/经验倍数同步）。</summary>
         public bool TrySetSoulCatalystMultiplier(int targetMult, out string failReason)
         {
             failReason = "";
-            if (targetMult < 0 || targetMult > 10)
+            if (targetMult < 1 || targetMult > 10)
             {
-                failReason = "无效的催化倍率";
+                failReason = "请选择 1~10 倍魂晶消耗";
                 return false;
             }
-            if (targetMult > 0 && !IsSoulCatalystTierUnlocked(targetMult, out string hint))
+            if (!IsSoulCatalystTierUnlocked(targetMult, out string hint))
             {
-                failReason = $"【{targetMult}倍爆装】需{hint}";
+                failReason = $"【{targetMult}倍消耗】需{hint}";
                 return false;
             }
             ApplyAutoSettings(s =>
@@ -72,13 +82,13 @@ namespace ShadowForge.Sim
                 s.SoulCrystalMultiplier = targetMult;
                 if (targetMult >= 2 && IsAutoModuleUnlocked(AutoModuleId.AutoSoulBoost, out _))
                     s.AutoCraftFurnace = true;
-                else if (targetMult == 0)
+                else if (targetMult == 1)
                     s.AutoCraftFurnace = false;
             });
             return true;
         }
 
-        /// <summary>纯 IAA 魂晶补给包（每日 3 次，每次 +25 魂晶，受活服双倍魂晶活动增幅，跨 UTC+8 零点重置）。</summary>
+        /// <summary>纯 IAA 免费补充魂晶（每日 3 次，每次 +100 魂晶，活服双倍活动期间 +200，跨 UTC+8 零点重置）。</summary>
         public bool TryClaimSoulAdSupply(out int gained)
         {
             gained = 0;
@@ -88,7 +98,7 @@ namespace ShadowForge.Sim
             gained = Math.Max(SoulAdSupplyBaseAmount, (int)Math.Round(SoulAdSupplyBaseAmount * LiveOpsSoulGainMult));
             AddCurrency(CurrencyType.SoulStone, gained);
             RecordAdWatched("soul_supply");
-            PushLog($"魂晶补给到账！获得 魂晶 +{gained}（今日余 {DailySoulAdSupplyLeft}/{DailySoulAdSupplyMax} 次）");
+            PushLog($"补充魂晶到账！获得 魂晶 +{gained}（今日余 {DailySoulAdSupplyLeft}/{DailySoulAdSupplyMax} 次）");
             CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }

@@ -47,8 +47,8 @@ namespace ShadowForge.Sim
             12, 24, 46, 90, 180, 350, 680
         };
 
-        /// <summary>魂晶战斗催化 6 档标准倍率（0=省石囤晶，1/2/3/5/10=消耗对应魂晶触发 (1+M) 选 1 择优爆装 + 高品幸运倾斜 + 余装全化红晶）。</summary>
-        public static readonly int[] SoulCatalystTiers = { 0, 1, 2, 3, 5, 10 };
+        /// <summary>魂晶放技能消耗倍率 5 档标准阶梯（1/2/3/5/10 倍，同步作为掉落倍数与经验倍数，1:1 对齐《无尽宝藏》）。</summary>
+        public static readonly int[] SoulCatalystTiers = { 1, 2, 3, 5, 10 };
 
         /// <summary>按单次消耗的魂晶枚数返回高品幸运倾斜权重（平滑将白/绿低品权重向当前世界之树已开放的高品区间迁移）。</summary>
         public static float GetSoulCatalystLuckBonus(int soulUsed)
@@ -231,11 +231,11 @@ namespace ShadowForge.Sim
             }
         }
 
-        /// <summary>关底首领首通奖励唯一真源（供预览弹窗、实战结算与胜利横幅三端共用）。</summary>
+        /// <summary>关底首领首通奖励唯一真源（对齐《无尽宝藏》第 1 关首领 +50 魂晶，供预览弹窗、实战结算与胜利横幅三端共用）。</summary>
         public static void GetStageClearRewards(int clearedStage, out int soulReward, out int jadeReward)
         {
             int st = Math.Max(1, clearedStage);
-            soulReward = 6 + Math.Min(40, st * 2);
+            soulReward = 50 + Math.Min(100, (st - 1) * 4);
             jadeReward = 30 + Math.Min(180, st * 10);
         }
 

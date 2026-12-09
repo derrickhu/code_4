@@ -226,10 +226,10 @@ namespace ShadowForge.Sim
                 HeroLevel = 1,
                 ForgeLevel = 1
             };
-            // 开局赠送 8 枚魂晶与 120 铜钱：既可快速完成首次魂晶召唤体验，又保留前 15 分钟从零起步的递进节奏！
+            // 1:1 对标《无尽宝藏》开局赠送 500 魂晶：进游戏即可畅爽连放技能砍怪约 20 分钟，彻底理解「花魂晶放技能」直觉循环！
             s.Currencies[(int)CurrencyType.Gold] = 100;
             s.Currencies[(int)CurrencyType.ArcaneDust] = 20;
-            s.Currencies[(int)CurrencyType.SoulStone] = 8;
+            s.Currencies[(int)CurrencyType.SoulStone] = 500;
             s.Currencies[(int)CurrencyType.Jade] = 80;
             s.Currencies[(int)CurrencyType.SpeedupTicket] = 3;
             return s;
@@ -295,7 +295,7 @@ namespace ShadowForge.Sim
             if (ArenaRank <= 0) ArenaRank = 188;
             if (ArenaScore <= 0) ArenaScore = 1000;
             if (AutoSettings == null) AutoSettings = new AutoBattleSettings();
-            if (AutoSettings.SoulCrystalMultiplier < 0 || AutoSettings.SoulCrystalMultiplier > 10)
+            if (AutoSettings.SoulCrystalMultiplier < 1 || AutoSettings.SoulCrystalMultiplier > 10)
                 AutoSettings.SoulCrystalMultiplier = 1;
             if (ClaimedLiveOpsEventIds == null) ClaimedLiveOpsEventIds = new List<string>();
             if (ExtensionInts == null) ExtensionInts = new List<SaveIntEntry>();

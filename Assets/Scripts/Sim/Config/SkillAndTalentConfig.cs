@@ -253,7 +253,7 @@ namespace ShadowForge.Sim
         /// <summary>真 7 日侠客行（14 项每日 2 目标，严格对齐真实 D1~D7 成长曲线，建立强劲 7 日回流拉力）。</summary>
         public static readonly SevenDayTaskDef[] SevenDayTasks =
         {
-            new SevenDayTaskDef { Day = 1, Id = 0,  Title = "第1日 · 击杀 20 只妖魔",       Metric = "kills",  Target = 20,       RewardCur = CurrencyType.SoulStone,     RewardAmt = 15 },
+            new SevenDayTaskDef { Day = 1, Id = 0,  Title = "第1日 · 击杀 20 只妖魔",       Metric = "kills",  Target = 20,       RewardCur = CurrencyType.SoulStone,     RewardAmt = 60 },
             new SevenDayTaskDef { Day = 1, Id = 1,  Title = "第1日 · 世界之树达到 2 级",    Metric = "forge",  Target = 2,        RewardCur = CurrencyType.Jade,          RewardAmt = 120 },
             new SevenDayTaskDef { Day = 2, Id = 2,  Title = "第2日 · 通关第 4 关",          Metric = "stage",  Target = 4,        RewardCur = CurrencyType.SummonTicket,  RewardAmt = 3 },
             new SevenDayTaskDef { Day = 2, Id = 3,  Title = "第2日 · 强化装备槽 12 次",     Metric = "enh",    Target = 12,       RewardCur = CurrencyType.EnhanceStone,  RewardAmt = 18 },
@@ -271,7 +271,7 @@ namespace ShadowForge.Sim
 
         public static readonly ShopOfferDef[] DailyShopOffers =
         {
-            new ShopOfferDef { SlotIdx = 0, Name = "魂晶袋 ×8",      CostCur = CurrencyType.Gold, CostAmt = 260, RewardCur = CurrencyType.SoulStone,     RewardAmt = 8,   DailyLimit = 3 },
+            new ShopOfferDef { SlotIdx = 0, Name = "魂晶袋 ×30",     CostCur = CurrencyType.Gold, CostAmt = 260, RewardCur = CurrencyType.SoulStone,     RewardAmt = 30,  DailyLimit = 3 },
             new ShopOfferDef { SlotIdx = 1, Name = "强化石 ×6",      CostCur = CurrencyType.Gold, CostAmt = 340, RewardCur = CurrencyType.EnhanceStone,  RewardAmt = 6,   DailyLimit = 3 },
             new ShopOfferDef { SlotIdx = 2, Name = "心法残卷 ×8",    CostCur = CurrencyType.Gold, CostAmt = 380, RewardCur = CurrencyType.TalentScroll,  RewardAmt = 8,   DailyLimit = 3 },
             new ShopOfferDef { SlotIdx = 3, Name = "灵尘宝箱 ×260",  CostCur = CurrencyType.Jade, CostAmt = 45,  RewardCur = CurrencyType.ArcaneDust,    RewardAmt = 260, DailyLimit = 3 },

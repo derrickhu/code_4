@@ -65,7 +65,9 @@ namespace ShadowForge.Sim
             Battle = new BattleSim(seed);
             Battle.MetaStatsHook = stats => StatAggregator.ApplyMetaBonuses(stats, Profile, Battle.Equipped);
             Battle.CanChallengeBossHook = () => CanChallengeCurrentStageBoss(out _);
-            Battle.ConsumeSoulForBattleDropHook = ConsumeSoulForBattleDrop;
+            Battle.ConsumeSoulForSkillHook = ConsumeSoulForSkillCast;
+            Battle.GetAvailableSoulHook = () => GetCurrency(CurrencyType.SoulStone);
+            Battle.ConsumeSoulForBattleDropHook = ConsumeSoulForSkillCast;
 
             if (loadedSave != null)
             {
@@ -88,7 +90,7 @@ namespace ShadowForge.Sim
             SyncStageMilestoneUnlocks(false);
             RefreshCumulativeQuestProgress();
             RedDots = RedDotCalculator.Evaluate(this);
-            PushLog("踏入墨韵竹林，斩妖爆装即穿即强，魂晶自动增幅爆率！");
+            PushLog("踏入墨韵竹林，点击底部魂晶大球释放技能，掉落与经验同步翻倍！");
         }
 
         // ==================== 集中式跨系统响应式提交管道 ====================
@@ -255,15 +257,15 @@ namespace ShadowForge.Sim
                         Profile.TotalKills++;
                         RecordDailyActivityAction("daily_act_kills", 1);
                         RegisterBestiaryKill((EnemyArchetype)ev.IntParam2);
-                        // 魂晶为稀缺多倍爆装资源：战斗中仅由精英妖魔(+1)与关底妖王(+5)明确掉落
+                        // 主线战斗中仅精英妖魔(+5)与关底妖王(+10，外加通关+50)明确掉落魂晶，绝不在普通小怪上静默印钞
                         if (ev.BoolParam)
                         {
-                            int bossSoul = Math.Max(5, (int)Math.Round(5 * LiveOpsSoulGainMult));
+                            int bossSoul = Math.Max(10, (int)Math.Round(10 * LiveOpsSoulGainMult));
                             AddCurrency(CurrencyType.SoulStone, bossSoul);
                         }
                         else if (ev.BoolParam2)
                         {
-                            int eliteSoul = Math.Max(1, (int)Math.Round(1 * LiveOpsSoulGainMult));
+                            int eliteSoul = Math.Max(5, (int)Math.Round(5 * LiveOpsSoulGainMult));
                             AddCurrency(CurrencyType.SoulStone, eliteSoul);
                         }
                         AdvanceQuestByDelta(QuestGoalType.KillEnemies, 1);
@@ -347,14 +349,13 @@ namespace ShadowForge.Sim
             return true;
         }
 
-        int ConsumeSoulForBattleDrop(int wantRolls)
+        int ConsumeSoulForSkillCast(int wantRolls)
         {
             if (wantRolls <= 0) return 0;
             int avail = GetCurrency(CurrencyType.SoulStone);
             if (avail <= 0) return 0;
             int use = Math.Min(avail, Math.Clamp(wantRolls, 1, Math.Max(1, GetMaxSoulCrystalMultiplier())));
             if (!SpendCurrency(CurrencyType.SoulStone, use)) return 0;
-            Profile.TotalCrafts += use;
             Profile.AddExtInt("daily_soul_spent", use, monotonicMax: false);
             return use;
         }

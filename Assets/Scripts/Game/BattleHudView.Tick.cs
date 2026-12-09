@@ -113,7 +113,8 @@ namespace ShadowForge
                     CurrencyType.SoulStone, rwSoul, CurrencyType.Jade, rwJade);
             }
 
-            // 5 技能独立冷却、秒数读数、渐进解锁态与就绪金晕呼吸（绝无怒气饿死！）
+            // 5 技能独立冷却、秒数读数、渐进解锁态与就绪金晕呼吸（主线 0 魂晶时技能停放并标「需晶」，普攻照常砍怪绝不罚站！）
+            bool starvedOfSoul = _sim.IsSkillStarvedOfSoul;
             for (int i = 0; i < _skillCdOverlays.Length && i < _sim.Skills.Count; i++)
             {
                 var sk = _sim.Skills[i];
@@ -121,15 +122,34 @@ namespace ShadowForge
                 if (_skillLocks != null && i < _skillLocks.Length && _skillLocks[i] != null)
                     _skillLocks[i].SetActive(!unlocked);
                 if (_skillIcons != null && i < _skillIcons.Length && _skillIcons[i] != null)
-                    _skillIcons[i].color = unlocked ? Color.white : new Color(0.50f, 0.46f, 0.42f, 0.85f);
-                _skillCdOverlays[i].fillAmount = unlocked && sk.Cooldown > 0f ? Mathf.Clamp01(sk.CooldownLeft / sk.Cooldown) : 0f;
+                    _skillIcons[i].color = !unlocked
+                        ? new Color(0.50f, 0.46f, 0.42f, 0.85f)
+                        : (starvedOfSoul ? new Color(0.56f, 0.52f, 0.48f, 0.88f) : Color.white);
+                _skillCdOverlays[i].fillAmount = unlocked
+                    ? (starvedOfSoul ? 0.62f : (sk.Cooldown > 0f ? Mathf.Clamp01(sk.CooldownLeft / sk.Cooldown) : 0f))
+                    : 0f;
                 if (_skillCdTexts != null && i < _skillCdTexts.Length && _skillCdTexts[i] != null)
                 {
-                    bool onCd = unlocked && sk.CooldownLeft > 0.1f;
-                    _skillCdTexts[i].enabled = onCd;
-                    if (onCd) _skillCdTexts[i].text = Mathf.CeilToInt(sk.CooldownLeft).ToString();
+                    if (unlocked && starvedOfSoul)
+                    {
+                        _skillCdTexts[i].enabled = true;
+                        _skillCdTexts[i].fontSize = 26;
+                        _skillCdTexts[i].color = ArtLib.Hex("FFBF7A");
+                        _skillCdTexts[i].text = "需晶";
+                    }
+                    else
+                    {
+                        bool onCd = unlocked && sk.CooldownLeft > 0.1f;
+                        _skillCdTexts[i].enabled = onCd;
+                        if (onCd)
+                        {
+                            _skillCdTexts[i].fontSize = 36;
+                            _skillCdTexts[i].color = ArtLib.Hex("FFF6CC");
+                            _skillCdTexts[i].text = Mathf.CeilToInt(sk.CooldownLeft).ToString();
+                        }
+                    }
                 }
-                bool ready = unlocked && sk.CooldownLeft <= 0f;
+                bool ready = unlocked && !starvedOfSoul && sk.CooldownLeft <= 0f;
                 float pulse = ready ? (0.48f + 0.34f * Mathf.Sin(Time.time * 8f + i)) : 0f;
                 _skillGlowRings[i].color = new Color(1f, 0.84f, 0.24f, pulse);
             }
@@ -868,30 +888,36 @@ namespace ShadowForge
                 }
             }
 
-            // 中央【魂晶】能量核心铭牌（直观显示储量 + 当前催化档位 ×M / 省石 / 补给，点击直达《魂晶聚灵台》！）
+            // 中央【魂晶】放技能大球铭牌（1:1 复刻《无尽宝藏》：主线显余量/高倍，0晶亮「0·领+100」+红点，首领/秘境显「技能免费」）
             int soul = _session != null ? _session.GetCurrency(CurrencyType.SoulStone) : 0;
             int activeMult = _session != null ? _session.GetActiveSoulCatalystMultiplier() : 1;
+            bool mainCostActive = _sim.IsMainMobSkillCostActive;
+            bool needRefill = mainCostActive && soul <= 0;
             if (_txtSoulCount != null)
             {
-                if (soul <= 0)
+                if (!mainCostActive)
                 {
-                    _txtSoulCount.text = "魂晶 0·领";
-                    _txtSoulCount.color = ArtLib.Hex("FFBF7A");
+                    _txtSoulCount.text = "技能免费";
+                    _txtSoulCount.color = ArtLib.Hex("7CFFB2");
                 }
-                else if (activeMult <= 0)
+                else if (needRefill)
                 {
-                    _txtSoulCount.text = $"{FormatHudNum(soul)}·省晶";
-                    _txtSoulCount.color = ArtLib.Hex("D8CEB8");
+                    _txtSoulCount.text = "0·领+100";
+                    _txtSoulCount.color = ArtLib.Hex("FFBF7A");
                 }
                 else
                 {
                     string sFmt = FormatHudNum(soul);
-                    _txtSoulCount.text = sFmt.Length >= 4 ? $"{sFmt} ×{activeMult}" : $"{sFmt} · ×{activeMult}";
+                    _txtSoulCount.text = activeMult <= 1
+                        ? sFmt
+                        : (sFmt.Length >= 4 ? $"{sFmt} ×{activeMult}" : $"{sFmt} · ×{activeMult}");
                     _txtSoulCount.color = ArtLib.Hex("FFE99A");
                 }
             }
             if (_soulPillBg != null)
-                _soulPillBg.color = (soul > 0 && activeMult > 0) ? new Color(0.28f, 0.20f, 0.13f, 0.96f) : new Color(0.18f, 0.14f, 0.11f, 0.92f);
+                _soulPillBg.color = needRefill
+                    ? new Color(0.45f, 0.17f, 0.12f, 0.96f)
+                    : (mainCostActive ? new Color(0.28f, 0.20f, 0.13f, 0.96f) : new Color(0.12f, 0.30f, 0.22f, 0.94f));
             if (_soulCountOutline != null)
                 _soulCountOutline.enabled = true;
             if (_txtTreeLvBadge != null) _txtTreeLvBadge.text = $"树 Lv.{_sim.ForgeLevel}";
@@ -969,7 +995,7 @@ namespace ShadowForge
                 if (_realmBadgeDot != null) _realmBadgeDot.gameObject.SetActive(!treeReady && realmReady);
                 if (_arenaBadgeDot != null) _arenaBadgeDot.gameObject.SetActive(!treeReady && !realmReady && arenaReady);
 
-                if (_soulNavDot != null) _soulNavDot.gameObject.SetActive(false);
+                if (_soulNavDot != null) _soulNavDot.gameObject.SetActive(needRefill);
                 if (_autoWheelDot != null) _autoWheelDot.gameObject.SetActive(rd.AutoBattle);
 
                 DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Guild, DrawerKind.Shop };

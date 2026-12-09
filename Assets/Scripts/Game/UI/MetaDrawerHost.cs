@@ -496,12 +496,12 @@ namespace ShadowForge.UI
             }
             else
             {
-                name = "魂晶"; iconKey = "ic_soul"; useTag = "打怪多倍爆神装 · 直接开宝赚红晶";
+                name = "魂晶"; iconKey = "ic_soul"; useTag = "主线放技能消耗 · 掉落与经验翻倍（首领/秘境免费）";
                 sources = new (string, string, string, FeatureId?, DrawerKind, int)[]
                 {
-                    ("魂晶聚灵台", "看视频免费领 · 调多倍爆装与开宝", "ic_soul", null, DrawerKind.SoulAltar, 0),
-                    ("精英与首领", "击败精英妖魔与关底妖王必掉", "badge_boss", null, DrawerKind.BossPreview, 0),
-                    ("江湖坊市", "每日补给包与铜钱坊兑换", "nav_shop", FeatureId.Shop, DrawerKind.Shop, 0),
+                    ("免费补充魂晶", "看视频每次领+100（日限3次）", "ic_soul", null, DrawerKind.SoulAltar, 0),
+                    ("击败关底妖王", "首领战放技免费 · 通关必得+50晶", "badge_boss", null, DrawerKind.BossPreview, 0),
+                    ("江湖坊市换晶", "铜钱坊每日可换魂晶袋 ×30", "nav_shop", FeatureId.Shop, DrawerKind.Shop, 2),
                 };
             }
 
@@ -1077,19 +1077,26 @@ namespace ShadowForge.UI
             int mult = _session.GetActiveSoulCatalystMultiplier();
             int unlockedMods = _session.GetUnlockedAutoModuleCount();
             bool isPaused = _session.IsBattlePaused;
-            _modalCard.sizeDelta = new Vector2(956f, 1236f);
+            _modalCard.sizeDelta = new Vector2(956f, 1296f);
             _txtModalTitle.text = $"自动战斗 · {unlockedMods}/5";
 
-            // 0. 顶部核心战斗总控条：技能自动释放（全技能独立冷却轮换）+ 战斗暂停/继续（开局立即可控！）
-            var ctrlCard = UiTokens.MakeRect("SkillPauseCtrl", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(876f, 94f));
+            // 顶部收益倍数醒目双标（1:1 复刻《无尽宝藏》自动战斗顶栏：掉落倍数 + 经验倍数一目了然！）
+            var rateBar = UiTokens.MakeRect("RateSummaryStrip", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(876f, 48f));
+            UiTokens.AddImage(rateBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.16f, 0.11f, 0.08f, 0.94f));
+            UiTokens.AddText(rateBar,
+                $"掉落倍数：<color=#FFE26A>{mult}倍</color>      |      经验倍数：<color=#7CFFB2>{mult}倍</color>",
+                28, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true, false);
+
+            // 0. 顶部核心战斗总控条：技能自动释放（主线耗魂晶，用完照常免费普攻！）+ 战斗暂停/继续
+            var ctrlCard = UiTokens.MakeRect("SkillPauseCtrl", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -60f), new Vector2(876f, 94f));
             UiTokens.AddImage(ctrlCard, UiTokens.UiSprite("ui_parchment_card"), ArtLib.Hex("FAF0D7"));
 
-            var skLbl = UiTokens.MakeRect("SkAutoLbl", ctrlCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(316f, 76f));
+            var skLbl = UiTokens.MakeRect("SkAutoLbl", ctrlCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(340f, 76f));
             skLbl.pivot = new Vector2(0f, 0.5f);
-            UiTokens.AddText(skLbl, $"自动放技能\n<size=26><color=#5B4938>全技独立轮放</color></size>",
+            UiTokens.AddText(skLbl, $"自动放技能\n<size=26><color=#5B4938>主线耗晶 · 0晶照常普攻</color></size>",
                 28, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
-            UiTokens.MakeToggleSwitch(ctrlCard, "SkillAutoSwitch", new Vector2(0f, 0.5f), new Vector2(416f, 0f), a.AutoCastSkills, () =>
+            UiTokens.MakeToggleSwitch(ctrlCard, "SkillAutoSwitch", new Vector2(0f, 0.5f), new Vector2(430f, 0f), a.AutoCastSkills, () =>
             {
                 ProceduralSfx.I?.Play("click", 0.5f);
                 _session.ApplyAutoSettings(s => s.AutoCastSkills = !s.AutoCastSkills);
@@ -1097,7 +1104,7 @@ namespace ShadowForge.UI
                 RebuildContent(DrawerKind.AutoSettings);
             });
 
-            UiTokens.MakeComicButton(ctrlCard, "PauseBattleModalBtn", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(262f, 74f),
+            UiTokens.MakeComicButton(ctrlCard, "PauseBattleModalBtn", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(252f, 74f),
                 isPaused ? "继续战斗" : "暂停战斗", isPaused ? UiBtnStyle.Gold : UiBtnStyle.Stone, 30, () =>
                 {
                     ProceduralSfx.I?.Play("click", 0.5f);
@@ -1106,37 +1113,35 @@ namespace ShadowForge.UI
                     RebuildContent(DrawerKind.AutoSettings);
                 });
 
-            // 1. 魂晶多倍催化卡（修复 3× 硬锁 Bug，与《魂晶聚灵台》共享 0/1/2/3/5/10× 单一真相源！）
+            // 1. 魂晶消耗倍数（1:1 对齐《无尽宝藏》：1/2/3/5/10 倍，同时决定掉落倍数与经验倍数！）
             int maxMult = _session.GetMaxSoulCrystalMultiplier();
             mult = _session.GetActiveSoulCatalystMultiplier();
-            var multCard = UiTokens.MakeRect("SoulMultCard", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -108f), new Vector2(876f, 108f));
+            var multCard = UiTokens.MakeRect("SoulMultCard", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -164f), new Vector2(876f, 108f));
             UiTokens.AddImage(multCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
             UiTokens.AddIcon(multCard, "SoulIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(64f, 64f));
-            string multDesc = mult <= 0
-                ? $"省晶模式 · 最高 {maxMult}倍"
-                : $"每次多爆 {mult} 件 · 只留最强";
+            string multDesc = $"放技能耗 {mult} 晶 · 掉落与经验翻 {mult} 倍";
             UiTokens.AddText(
-                UiTokens.MakeRect("MInfo", multCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 0f), new Vector2(474f, 90f)),
-                $"多倍爆装\n<size=26><color=#6D5B47>{multDesc}</color></size>",
+                UiTokens.MakeRect("MInfo", multCard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 0f), new Vector2(480f, 90f)),
+                $"魂晶消耗倍数\n<size=26><color=#6D5B47>{multDesc}</color></size>",
                 28, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).rectTransform.pivot = new Vector2(0f, 0.5f);
 
             int[] tiers = SimBalance.SoulCatalystTiers;
             UiTokens.MakeComicButton(multCard, "MMinus", new Vector2(1f, 0.5f), new Vector2(-238f, 0f), new Vector2(76f, 68f),
-                "−", mult > 0 ? UiBtnStyle.Stone : UiBtnStyle.Stone, 34, () =>
+                "−", UiBtnStyle.Stone, 34, () =>
                 {
-                    if (mult > 0)
+                    if (mult > 1)
                     {
-                        int prev = 0;
+                        int prev = 1;
                         for (int ti = 0; ti < tiers.Length; ti++) if (tiers[ti] < mult) prev = tiers[ti];
                         _session.TrySetSoulCatalystMultiplier(prev, out _);
                         ProceduralSfx.I?.Play("click", 0.45f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.AutoSettings);
                     }
-                }, mult > 0);
+                }, mult > 1);
 
             UiTokens.AddText(UiTokens.MakeRect("MVal", multCard, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-146f, 0f), new Vector2(104f, 52f)),
-                mult <= 0 ? "省晶" : $"{mult}倍", 30, ArtLib.Hex("15488A"), TextAnchor.MiddleCenter, false, true, false);
+                $"{mult}倍", 30, ArtLib.Hex("15488A"), TextAnchor.MiddleCenter, false, true, false);
 
             UiTokens.MakeComicButton(multCard, "MPlus", new Vector2(1f, 0.5f), new Vector2(-50f, 0f), new Vector2(76f, 68f),
                 "+", mult < maxMult ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () =>
@@ -1153,7 +1158,7 @@ namespace ShadowForge.UI
                 }, mult < maxMult);
 
             // 2. 战斗速度倍率卡（与主界面 SpeedChip 共享同一 TryToggleBattleSpeed2x 真源，100% 实时一致！）
-            var topCard = UiTokens.MakeRect("RateCard", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -226f), new Vector2(876f, 108f));
+            var topCard = UiTokens.MakeRect("RateCard", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -282f), new Vector2(876f, 108f));
             UiTokens.AddImage(topCard, UiTokens.UiSprite("ui_parchment_card"), Color.white);
             UiTokens.AddIcon(topCard, "AutoIc", UiTokens.UiSprite("badge_auto"), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(64f, 64f));
             bool hasPriv = _session.HasSpeed2xPrivilege;
@@ -1193,16 +1198,16 @@ namespace ShadowForge.UI
                     }
                 });
 
-            AddSectionHeader(_modalBody, -342f, "自动选项");
-            AddProgressiveAutoRow(-386f, AutoModuleId.AutoSalvageWorse, "低战装备自动分解", a.AutoSalvageWorse, () => _session.ApplyAutoSettings(s => s.AutoSalvageWorse = !s.AutoSalvageWorse));
-            AddProgressiveAutoRow(-464f, AutoModuleId.AutoClaimQuest, "主线任务自动领奖", a.AutoClaimQuest, () => _session.ApplyAutoSettings(s => s.AutoClaimQuest = !s.AutoClaimQuest));
-            AddProgressiveAutoRow(-542f, AutoModuleId.AutoSoulBoost, "自动多倍魂晶爆装", a.AutoCraftFurnace, () => _session.ApplyAutoSettings(s => s.AutoCraftFurnace = !s.AutoCraftFurnace));
-            AddProgressiveAutoRow(-620f, AutoModuleId.AutoEquipBetter, "高战装备自动穿戴", a.AutoEquipBetter, () => _session.ApplyAutoSettings(s => s.AutoEquipBetter = !s.AutoEquipBetter));
-            AddProgressiveAutoRow(-698f, AutoModuleId.AutoChallengeBoss, "满波自动挑战妖王", a.AutoChallengeBoss, () => _session.ApplyAutoSettings(s => s.AutoChallengeBoss = !s.AutoChallengeBoss));
+            AddSectionHeader(_modalBody, -398f, "自动选项");
+            AddProgressiveAutoRow(-442f, AutoModuleId.AutoSalvageWorse, "低战装备自动分解", a.AutoSalvageWorse, () => _session.ApplyAutoSettings(s => s.AutoSalvageWorse = !s.AutoSalvageWorse));
+            AddProgressiveAutoRow(-520f, AutoModuleId.AutoClaimQuest, "主线任务自动领奖", a.AutoClaimQuest, () => _session.ApplyAutoSettings(s => s.AutoClaimQuest = !s.AutoClaimQuest));
+            AddProgressiveAutoRow(-598f, AutoModuleId.AutoSoulBoost, "自动多倍魂晶放技", a.AutoCraftFurnace, () => _session.ApplyAutoSettings(s => s.AutoCraftFurnace = !s.AutoCraftFurnace));
+            AddProgressiveAutoRow(-676f, AutoModuleId.AutoEquipBetter, "高战装备自动穿戴", a.AutoEquipBetter, () => _session.ApplyAutoSettings(s => s.AutoEquipBetter = !s.AutoEquipBetter));
+            AddProgressiveAutoRow(-754f, AutoModuleId.AutoChallengeBoss, "满波自动挑战妖王", a.AutoChallengeBoss, () => _session.ApplyAutoSettings(s => s.AutoChallengeBoss = !s.AutoChallengeBoss));
 
-            AddSectionHeader(_modalBody, -782f, "装备筛选保护");
+            AddSectionHeader(_modalBody, -838f, "装备筛选保护");
             int keepR = Mathf.Clamp(a.MinKeepRarity, 2, 5);
-            var keepRow = UiTokens.MakeRect("KeepRarityRow", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -826f), new Vector2(876f, 78f));
+            var keepRow = UiTokens.MakeRect("KeepRarityRow", _modalBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -882f), new Vector2(876f, 78f));
             UiTokens.AddImage(keepRow, UiTokens.UiSprite("ui_parchment_card"), new Color(0.96f, 0.93f, 0.86f, 0.85f));
             var kLbl = UiTokens.MakeRect("Lbl", keepRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(560f, 52f));
             kLbl.pivot = new Vector2(0f, 0.5f);

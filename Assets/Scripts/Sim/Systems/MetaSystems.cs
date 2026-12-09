@@ -32,7 +32,7 @@ namespace ShadowForge.Sim
 
             res.Gold = Math.Max(10, (int)Math.Round(mins * 6.5 * mult));
             res.ArcaneDust = Math.Max(5, (int)Math.Round(mins * 2.6 * mult));
-            res.SoulStone = Math.Max(1, (int)Math.Floor(mins / 15.0)); // 每 15 分钟离线聚 1 枚魂晶
+            res.SoulStone = Math.Max(5, (int)Math.Floor(mins * 0.8)); // 每小时离线聚 ~48 魂晶，8小时离线 ≈ 384 枚（双倍 ≈ 768）
             res.HeroExp = Math.Max(10, (int)Math.Round(mins * 10.0 * mult));
             return res;
         }

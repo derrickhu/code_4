@@ -69,7 +69,7 @@ namespace ShadowForge.Sim
 
         public static readonly MilestonePackDef[] MilestonePacks =
         {
-            new MilestonePackDef { Id = 0, Title = "初入江湖礼", Tag = "通关赠礼", ReqStage = 1,  JadeCost = 0,   Reward1 = CurrencyType.SoulStone,     Amount1 = 20,  Reward2 = CurrencyType.SummonTicket,  Amount2 = 3 },
+            new MilestonePackDef { Id = 0, Title = "初入江湖礼", Tag = "通关赠礼", ReqStage = 1,  JadeCost = 0,   Reward1 = CurrencyType.SoulStone,     Amount1 = 80,  Reward2 = CurrencyType.SummonTicket,  Amount2 = 3 },
             new MilestonePackDef { Id = 1, Title = "伏妖进阶礼", Tag = "灵玉特惠", ReqStage = 2,  JadeCost = 120, Reward1 = CurrencyType.TalentScroll,  Amount1 = 35,  Reward2 = CurrencyType.EnhanceStone,  Amount2 = 15 },
             new MilestonePackDef { Id = 2, Title = "宗师破境礼", Tag = "灵玉特惠", ReqStage = 4,  JadeCost = 220, Reward1 = CurrencyType.SummonTicket,  Amount1 = 10,  Reward2 = CurrencyType.ArcaneDust,    Amount2 = 800 },
             new MilestonePackDef { Id = 3, Title = "七关凌云礼", Tag = "灵玉特惠", ReqStage = 7,  JadeCost = 320, Reward1 = CurrencyType.DungeonTicket, Amount1 = 4,   Reward2 = CurrencyType.EnhanceStone,  Amount2 = 30 },
@@ -82,7 +82,7 @@ namespace ShadowForge.Sim
         public static readonly DailyFreeGiftDef[] DailyFreeGifts =
         {
             new DailyFreeGiftDef { Id = 0, Title = "江湖俸禄",   Tag = "每日免费", RequireAd = false, Reward = CurrencyType.Jade,         Amount = 60 },
-            new DailyFreeGiftDef { Id = 1, Title = "魂晶补给包", Tag = "每日补给", RequireAd = true,  Reward = CurrencyType.SoulStone,    Amount = 15 },
+            new DailyFreeGiftDef { Id = 1, Title = "魂晶补给包", Tag = "每日补给", RequireAd = true,  Reward = CurrencyType.SoulStone,    Amount = 60 },
             new DailyFreeGiftDef { Id = 2, Title = "心法研习礼", Tag = "每日补给", RequireAd = true,  Reward = CurrencyType.TalentScroll, Amount = 18 },
             new DailyFreeGiftDef { Id = 3, Title = "唤灵仙符礼", Tag = "稀缺推荐", RequireAd = true,  Reward = CurrencyType.SummonTicket, Amount = 2 },
             new DailyFreeGiftDef { Id = 4, Title = "强化精铁箱", Tag = "每日补给", RequireAd = true,  Reward = CurrencyType.EnhanceStone, Amount = 10 },
@@ -639,7 +639,7 @@ namespace ShadowForge.Sim
 
         public static readonly (string Name, CurrencyType Cur, int Amt, int Cost, int Limit)[] GuildShopOffers =
         {
-            ("魂晶匣 ×15",     CurrencyType.SoulStone,    15, 60,  3),
+            ("魂晶匣 ×50",     CurrencyType.SoulStone,    50, 60,  3),
             ("心法残卷 ×12",   CurrencyType.TalentScroll, 12, 80,  3),
             ("唤灵仙符 ×2",    CurrencyType.SummonTicket,  2, 120, 2),
             ("强化精铁 ×10",   CurrencyType.EnhanceStone, 10, 75,  3),
@@ -734,7 +734,7 @@ namespace ShadowForge.Sim
             dmgDealt = Math.Max(3500, Battle.Stats.TotalPower * 3 + _metaRng.Next(400, 1600));
             if (dmgDealt > Profile.GuildBossBestDamage) Profile.GuildBossBestDamage = dmgDealt;
             contribGain = 90 + Profile.GuildLevel * 20;
-            soulGain = 12 + Profile.GuildLevel * 3;
+            soulGain = 40 + Profile.GuildLevel * 8;
             int dustGain = 140 + Profile.GuildLevel * 30;
 
             Profile.GuildContrib += contribGain;
@@ -773,7 +773,7 @@ namespace ShadowForge.Sim
 
         public static readonly (string Name, CurrencyType Cur, int Amt, int HonorCost, int Limit)[] ArenaShopOffers =
         {
-            ("魂晶袋 ×12",     CurrencyType.SoulStone,    12, 50,  3),
+            ("魂晶袋 ×40",     CurrencyType.SoulStone,    40, 50,  3),
             ("红晶灵尘 ×280",  CurrencyType.ArcaneDust,  280, 60,  3),
             ("唤灵仙符 ×2",    CurrencyType.SummonTicket,  2, 110, 2),
             ("心法残卷 ×10",   CurrencyType.TalentScroll, 10, 70,  3),

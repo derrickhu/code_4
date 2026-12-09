@@ -80,9 +80,21 @@ namespace ShadowForge.Sim
         public Action<HeroStats> MetaStatsHook { get; set; }
         /// <summary>主线/波次综合首领挑战门控钩子（由 GameSession 注入，自动挑战与手动挑战共用唯一真源）。</summary>
         public Func<bool> CanChallengeBossHook { get; set; }
-        /// <summary>打怪掉落时消耗魂晶催化多倍择优爆装的回调（入参=期望倍率，返回=实际消耗魂晶数；<=0 代表无魂晶走基础掉落）。</summary>
+        /// <summary>主线刷怪释放技能时消耗魂晶的回调（入参=期望消耗倍数 1..10，返回=实际消耗魂晶数；<=0 代表魂晶耗尽，停放技能但保留免费普攻平A！）。</summary>
+        public Func<int, int> ConsumeSoulForSkillHook { get; set; }
+        /// <summary>查询当前可用魂晶余额（未注入时默认无限，确保纯战斗仿真单测无外部依赖）。</summary>
+        public Func<int> GetAvailableSoulHook { get; set; }
+        /// <summary>向下兼容旧钩子名称（不再于掉落期二次扣晶）。</summary>
         public Func<int, int> ConsumeSoulForBattleDropHook { get; set; }
         public int SoulDropMultiplier { get; set; } = 1;
+        /// <summary>当前是否处于「主线小怪刷宝」态（仅此态放技能消耗魂晶；关底首领战与全部秘境副本放技能 100% 免费！）。</summary>
+        public bool IsMainMobSkillCostActive => Mode == BattleMode.MainCampaign && (Phase == BattlePhase.Running || Phase == BattlePhase.Fighting);
+        /// <summary>主线刷怪期间魂晶是否已耗尽（归 0 时技能停放但保留免费普攻平 A，绝不卡死罚站！）。</summary>
+        public bool IsSkillStarvedOfSoul => IsMainMobSkillCostActive && GetAvailableSoulHook != null && GetAvailableSoulHook() <= 0;
+        /// <summary>最近一次耗魂晶放技能赋予的增幅倍数（同时决定主线击杀的「掉落倍数」与「经验倍数」）。</summary>
+        public int ActiveSoulSkillMult { get; private set; } = 0;
+        float _soulEmpowerTimer = 0f;
+        float _orbTapGcd = 0f;
 
         // 三大武学流派实时战斗触发链状态（0=狂刃炽印破盾 / 1=墨风墨焰引爆 / 2=霸体玄甲反震）
         public int ActiveSpecIndex { get; private set; } = 0;
@@ -418,6 +430,13 @@ namespace ShadowForge.Sim
                     BulwarkReflectCooldown = Math.Max(0f, BulwarkReflectCooldown - dt);
                 if (_thornsReflectCd > 0f)
                     _thornsReflectCd = Math.Max(0f, _thornsReflectCd - dt);
+                if (_orbTapGcd > 0f)
+                    _orbTapGcd = Math.Max(0f, _orbTapGcd - realDt);
+                if (_soulEmpowerTimer > 0f)
+                {
+                    _soulEmpowerTimer = Math.Max(0f, _soulEmpowerTimer - dt);
+                    if (_soulEmpowerTimer <= 0f) ActiveSoulSkillMult = 0;
+                }
 
                 // 霸体流派（Spec 2）：每 4.5s 自动凝聚 16% 最大生命玄甲护体
                 if (ActiveSpecIndex == 2 && (Phase == BattlePhase.Fighting || Phase == BattlePhase.BossFight))
@@ -1515,8 +1534,8 @@ namespace ShadowForge.Sim
 
             if (!HasEnemyInRange(MeleeReach + 0.18f)) return;
 
-            // 自动技能循环（受 AutoCastSkills 显式控制 + 0.72s 全局间隔，全部已解锁技能按独立冷却均衡轮换，绝不饿死！）
-            if (AutoCastSkills && _skillLockTimer <= 0f && _autoSkillGcd <= 0f)
+            // 自动技能循环（受 AutoCastSkills 与主线魂晶余额控制；主线 0 魂晶时技能自动停放并无缝降级为下方免费普攻平 A，绝不卡死罚站！）
+            if (AutoCastSkills && !IsSkillStarvedOfSoul && _skillLockTimer <= 0f && _autoSkillGcd <= 0f)
             {
                 // 优先高光输出大招：万剑归宗 → 崩山裂地 → 墨火旋风 → 破空焰斩；金钟血怒仅在盾弱/需防御或 Boss 战时智能施放
                 SkillId[] autoOrder = { SkillId.SwordRain, SkillId.EarthCleave, SkillId.Whirlwind, SkillId.HeavySlash, SkillId.IronShield };
@@ -1531,7 +1550,7 @@ namespace ShadowForge.Sim
                     }
                     if (TryCastSkill(sid))
                     {
-                        _autoSkillGcd = 1.25f;
+                        _autoSkillGcd = IsMainMobSkillCostActive ? 1.65f : 1.10f;
                         return;
                     }
                 }
@@ -1562,15 +1581,76 @@ namespace ShadowForge.Sim
             }
         }
 
-        public bool TryCastSkill(SkillId id, bool ignoreRage = false)
+        /// <summary>
+        /// 点击底部中央雕龙【魂晶】大球即刻挥剑放技能（1:1 复刻《无尽宝藏》核心手感）：
+        /// - 主线 0 魂晶时返回 outOfSoul=true，供前端一键弹出极简《补充魂晶》窗；
+        /// - 优先释放当前就绪的高阶大招；若全技能在冷却中且视野内有敌，立刻瞬发破空焰斩确保每次点球都有刀光与爆装反馈；
+        /// - 首领战与全部秘境副本放技能 100% 免费不扣魂晶！
+        /// </summary>
+        public bool TryTriggerOrbSkill(out int soulSpent, out bool outOfSoul, out bool noEnemy)
         {
+            soulSpent = 0;
+            outOfSoul = false;
+            noEnemy = false;
+            if (IsPaused) return false;
+            if (IsSkillStarvedOfSoul)
+            {
+                outOfSoul = true;
+                return false;
+            }
+            if (_orbTapGcd > 0f) return false;
+            if (!HasEnemyInRange(6.8f))
+            {
+                noEnemy = true;
+                return false;
+            }
+
+            SkillId[] order = { SkillId.SwordRain, SkillId.EarthCleave, SkillId.Whirlwind, SkillId.HeavySlash };
+            for (int i = 0; i < order.Length; i++)
+            {
+                if (TryCastSkill(order[i], ignoreRage: true, bypassCooldownForOrb: false, out soulSpent))
+                {
+                    _orbTapGcd = 0.42f;
+                    return true;
+                }
+            }
+            if (TryCastSkill(SkillId.HeavySlash, ignoreRage: true, bypassCooldownForOrb: true, out soulSpent))
+            {
+                _orbTapGcd = 0.42f;
+                return true;
+            }
+            return false;
+        }
+
+        public bool TryCastSkill(SkillId id, bool ignoreRage = false)
+            => TryCastSkill(id, ignoreRage, bypassCooldownForOrb: false, out _);
+
+        public bool TryCastSkill(SkillId id, bool ignoreRage, bool bypassCooldownForOrb, out int soulSpent)
+        {
+            soulSpent = 0;
             if (IsPaused) return false;
             int idx = (int)id;
             if (idx < 0 || idx >= Skills.Count) return false;
             var sk = Skills[idx];
-            if (!sk.Unlocked || sk.CooldownLeft > 0f) return false;
+            if (!sk.Unlocked) return false;
+            if (!bypassCooldownForOrb && sk.CooldownLeft > 0f) return false;
             if (!ignoreRage && sk.RageCost > 0f && HeroRage < sk.RageCost) return false;
-            if (id != SkillId.IronShield && !HasEnemyInRange(5.2f)) return false;
+            float reachCheck = bypassCooldownForOrb ? 6.8f : 5.2f;
+            if (id != SkillId.IronShield && !HasEnemyInRange(reachCheck)) return false;
+
+            // 主线刷怪释放技能消耗魂晶（1:1 复刻《无尽宝藏》）：首领战与秘境副本 100% 免费放技！
+            if (IsMainMobSkillCostActive && ConsumeSoulForSkillHook != null)
+            {
+                int want = Math.Clamp(SoulDropMultiplier, 1, 10);
+                soulSpent = ConsumeSoulForSkillHook(want);
+                if (soulSpent <= 0) return false; // 0 魂晶停放技能，交由普攻免费平 A 保底不断档
+                ActiveSoulSkillMult = soulSpent;
+                _soulEmpowerTimer = 8.0f;
+                GainExp(Math.Max(2, soulSpent * 2));
+            }
+            // 对标《无尽宝藏》：无论主线或首领战，释放基础/主动技能均稳产 +10 怒气，形成流畅「技能→攒怒→过载爆发」节奏！
+            if (id != SkillId.IronShield)
+                HeroRage = Math.Min(100f, HeroRage + 10f);
 
             // 战意沸腾加成：怒气 >= 60 时自动放大本次技能伤害 +12% 并消耗 35 怒气（绝不阻塞任何技能冷却释放！）
             float rageOverdrive = 1f;
@@ -1588,7 +1668,7 @@ namespace ShadowForge.Sim
             sk.CooldownLeft = cd;
 
             float levelMult = (1f + (sk.Level - 1) * 0.14f) * rageOverdrive;
-            Emit(new BattleEvent { Type = BattleEventType.HeroSkill, IntParam = idx });
+            Emit(new BattleEvent { Type = BattleEventType.HeroSkill, IntParam = idx, IntParam2 = soulSpent });
 
             if (id == SkillId.HeavySlash)
             {
@@ -2583,7 +2663,16 @@ namespace ShadowForge.Sim
                         ? Math.Max(14, (int)Math.Round(14f * goldStageFactor))
                         : Math.Max(4, (int)Math.Round(4f * goldStageFactor)));
             if (goldDrop > 0) Gold += goldDrop;
-            if (!e.IsSummon) GainExp(e.IsBoss ? 85 : (e.IsElite ? 24 : 10));
+            // 主线小怪受魂晶技能增幅时：经验倍数 = 魂晶消耗倍数（1:1 对齐《无尽宝藏》经验倍数）
+            int activeSkillMult = (Mode == BattleMode.MainCampaign && !e.IsBoss && _soulEmpowerTimer > 0f && ActiveSoulSkillMult > 0)
+                ? ActiveSoulSkillMult
+                : 0;
+            if (!e.IsSummon)
+            {
+                int baseExp = e.IsBoss ? 85 : (e.IsElite ? 24 : 10);
+                int expGain = (!e.IsBoss && activeSkillMult > 1) ? baseExp * activeSkillMult : baseExp;
+                GainExp(expGain);
+            }
 
             Emit(new BattleEvent
             {
@@ -2645,13 +2734,13 @@ namespace ShadowForge.Sim
                 }
                 else
                 {
-                    // 永动底盘 × 魂晶真催化（彻底消灭 1× 白烧！）：
-                    // - 0 魂晶 / 省石模式(0×)：照常产出 1 件基础装备，绝不卡死平 A；
-                    // - 耗 M 魂晶(1/2/3/5/10×)：独立抽检 (1 + M) 次并叠加高品幸运倾斜与保底加速，保留最强 1 件，其余 M 件全数自动分解为红晶喂养世界之树！
-                    int wantSoul = Math.Clamp(SoulDropMultiplier, 0, 10);
-                    soulUsed = (wantSoul > 0 && ConsumeSoulForBattleDropHook != null) ? ConsumeSoulForBattleDropHook(wantSoul) : 0;
-                    int rolls = 1 + soulUsed;
-                    float catalystLuck = SimBalance.GetSoulCatalystLuckBonus(soulUsed);
+                    // 1:1 对齐《无尽宝藏》掉落倍数（魂晶已在释放技能时扣除，此处绝不二次重复扣晶！）：
+                    // - 免费普攻平 A 击杀（0 魂晶 / 关自动放技）：稳掉 1 件基础装，永不卡死进度；
+                    // - 魂晶技能 M 倍增幅击杀：独立抽检 (1 + M) 次并叠加高品幸运，留最强 1 件，其余 M 件全化红晶喂养世界之树；
+                    // - 首领击杀免费保底 2 选 1 + 品阶抬升。
+                    soulUsed = e.IsBoss ? 0 : activeSkillMult;
+                    int rolls = e.IsBoss ? 2 : (1 + soulUsed);
+                    float catalystLuck = e.IsBoss ? 0.18f : SimBalance.GetSoulCatalystLuckBonus(soulUsed);
                     int boost = e.IsBoss ? 1 : 0;
                     int dustBefore = ArcaneDust;
                     EquipItem best = null;
