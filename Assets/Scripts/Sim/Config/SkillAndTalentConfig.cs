@@ -35,6 +35,7 @@ namespace ShadowForge.Sim
         public int RuneIndex; // 0..2
         public string Name;
         public string Desc;
+        public int RecommendedSpec; // 0=狂刃 1=墨风 2=霸体（直观告诉玩家每枚符文最配哪个流派）
     }
 
     public enum SpiritRole
@@ -190,26 +191,42 @@ namespace ShadowForge.Sim
 
         public static readonly SkillRuneDef[] SkillRunes =
         {
-            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 0, Name = "疾风符", Desc = "冷却 -25%" },
-            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 1, Name = "破甲符", Desc = "5秒易伤 +25%" },
-            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 2, Name = "聚怒符", Desc = "额外回怒 +18" },
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 0, Name = "疾风符", Desc = "冷却 -25%",         RecommendedSpec = 2 },
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 1, Name = "破甲符", Desc = "5秒易伤 +25%",      RecommendedSpec = 0 },
+            new SkillRuneDef { Skill = SkillId.HeavySlash,  RuneIndex = 2, Name = "聚怒符", Desc = "额外回怒 +18",      RecommendedSpec = 1 },
 
-            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 0, Name = "墨岚符", Desc = "旋风 +2 段斩" },
-            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 1, Name = "炽焰符", Desc = "每段伤 +28%" },
-            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 2, Name = "噬魂符", Desc = "旋风吸血翻倍" },
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 0, Name = "墨岚符", Desc = "旋风 +2 段斩",      RecommendedSpec = 1 },
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 1, Name = "炽焰符", Desc = "每段伤 +28%",       RecommendedSpec = 0 },
+            new SkillRuneDef { Skill = SkillId.Whirlwind,   RuneIndex = 2, Name = "噬魂符", Desc = "旋风吸血翻倍",      RecommendedSpec = 2 },
 
-            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 0, Name = "震岳符", Desc = "命中眩晕 2秒" },
-            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 1, Name = "余震符", Desc = "二次震地波" },
-            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 2, Name = "斩妖符", Desc = "首领伤 +35%" },
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 0, Name = "震岳符", Desc = "命中眩晕 2秒",      RecommendedSpec = 2 },
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 1, Name = "余震符", Desc = "二次震地波",        RecommendedSpec = 1 },
+            new SkillRuneDef { Skill = SkillId.EarthCleave, RuneIndex = 2, Name = "斩妖符", Desc = "首领伤 +35%",       RecommendedSpec = 0 },
 
-            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 0, Name = "金钟符", Desc = "35% 生命护盾" },
-            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 1, Name = "血怒符", Desc = "速+35% 吸+12%" },
-            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 2, Name = "回春符", Desc = "回24%血 +20%盾" },
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 0, Name = "金钟符", Desc = "35% 生命护盾",      RecommendedSpec = 1 },
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 1, Name = "血怒符", Desc = "速+35% 吸+12%",     RecommendedSpec = 0 },
+            new SkillRuneDef { Skill = SkillId.IronShield,  RuneIndex = 2, Name = "回春符", Desc = "回24%血 +20%盾",    RecommendedSpec = 2 },
 
-            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 0, Name = "万剑符", Desc = "4波高频剑雨" },
-            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 1, Name = "诛仙符", Desc = "2波极爆 · 王+35%" },
-            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 2, Name = "灵脉符", Desc = "余技冷却 -45%" },
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 0, Name = "万剑符", Desc = "4波高频剑雨",       RecommendedSpec = 2 },
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 1, Name = "诛仙符", Desc = "2波极爆 · 王+35%",  RecommendedSpec = 0 },
+            new SkillRuneDef { Skill = SkillId.SwordRain,   RuneIndex = 2, Name = "灵脉符", Desc = "余技冷却 -45%",     RecommendedSpec = 1 },
         };
+
+        /// <summary>返回指定流派（0狂刃/1墨风/2霸体）的一键推荐 5 技符文组合，供新手指引与流派启用联动复用。</summary>
+        public static int[] GetRecommendedRunesForSpec(int specIdx)
+        {
+            int s = Math.Clamp(specIdx, 0, 2);
+            var res = new int[5];
+            for (int sk = 0; sk < 5; sk++)
+            {
+                res[sk] = 0;
+                for (int r = 0; r < 3; r++)
+                {
+                    if (SkillRunes[sk * 3 + r].RecommendedSpec == s) { res[sk] = r; break; }
+                }
+            }
+            return res;
+        }
 
         public static SkillRuneDef GetRune(SkillId skill, int runeIdx)
         {

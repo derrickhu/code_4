@@ -988,7 +988,7 @@ namespace ShadowForge
                         ProceduralSfx.I?.Play("click", 0.55f);
                         HideDungeonResultModal();
                         _sim.ReturnFromDungeonResult();
-                        _drawerHost?.PrepareExactTabForDrawer(DrawerKind.Martial, 4);
+                        _drawerHost?.PrepareExactTabForDrawer(DrawerKind.Martial, 3);
                         _router?.OpenDrawer(DrawerKind.Martial);
                         RefreshAll(true);
                     });

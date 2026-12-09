@@ -305,10 +305,18 @@ namespace Mohuo.TestHarness
             new AuditScenario
             {
                 Id = "09_martial_talent",
-                Label = "武学殿·心法树",
+                Label = "武学殿·流派心法(生效中)",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 0, false),
+            },
+            new AuditScenario
+            {
+                Id = "09b_martial_talent_preview",
+                Label = "武学殿·流派心法(预览未启用态)",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => OpenMartialSpecPreview(1),
             },
             new AuditScenario
             {
@@ -317,11 +325,12 @@ namespace Mohuo.TestHarness
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 0, true),
+                ExitRoutine = () => HideSubModalOnly(),
             },
             new AuditScenario
             {
                 Id = "10b_martial_skills_tab",
-                Label = "武学殿·五技符文页签",
+                Label = "武学殿·技能符文总览(含顶栏刻印入口)",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 1, false),
@@ -347,18 +356,28 @@ namespace Mohuo.TestHarness
             new AuditScenario
             {
                 Id = "11_martial_engraving",
-                Label = "武学殿·符文刻印神台",
+                Label = "武学殿·符文刻印神坛弹窗",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 2, false),
+                EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 1, true),
+                ExitRoutine = () => HideSubModalOnly(),
+            },
+            new AuditScenario
+            {
+                Id = "11b_martial_engraving_result",
+                Label = "武学殿·刻印自动突破涨战结算窗",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => OpenMartialEngravingResultPreview(),
+                ExitRoutine = () => HideSubModalOnly(),
             },
             new AuditScenario
             {
                 Id = "12_martial_blessing",
-                Label = "武学殿·经脉赐福",
+                Label = "武学殿·经脉赐福(含战力增量预览)",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 3, false),
+                EnterRoutine = () => OpenMartialBlessingWithPreview(),
             },
             new AuditScenario
             {
@@ -366,7 +385,7 @@ namespace Mohuo.TestHarness
                 Label = "武学殿·12槽位强化页签",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 4, false),
+                EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 3, false),
             },
             // 13~14. 剑灵阁全部 4 个子页签（5★传说极限压力验证 + 培养强感知战力飙升验证 + 九霄唤灵 + 图鉴）
             new AuditScenario
@@ -1109,15 +1128,15 @@ namespace Mohuo.TestHarness
                 });
                 return issues;
             }
-            // 核心契约：玩家是被「前往武学殿强化装备槽」引导进来的，点进去后必须直达强化页签(tab=4)且存在可点击强化按钮 + 延续引导高亮！
-            if (host == null || host.AuditMartialTab != 4)
+            // 核心契约：玩家是被「前往武学殿强化装备槽」引导进来的，点进去后必须直达强化页签(tab=3)且存在可点击强化按钮 + 延续引导高亮！
+            if (host == null || host.AuditMartialTab != 3)
             {
                 issues.Add(new AuditIssue
                 {
                     severity = "P0",
                     code = "GUIDE_WRONG_DESTINATION_TAB",
                     category = "experience",
-                    message = $"主线引导「{_martialGuideTipBeforeClick}」点击武学后误落入页签 {host?.AuditMartialTab}（非强化页签 4），导致玩家进去看不到强化目标！",
+                    message = $"主线引导「{_martialGuideTipBeforeClick}」点击武学后误落入页签 {host?.AuditMartialTab}（非强化页签 3），导致玩家进去看不到强化目标！",
                     nodePath = "MetaDrawerHost/FullSystemPanel",
                     detail = "沿引导进入多页签系统时，必须智能直达目标任务对应的子页签并在界面内延续引导",
                 });
@@ -1427,6 +1446,36 @@ namespace Mohuo.TestHarness
             Session.Profile.SlotEnhanceLevels[0] = 15;
             Hud.OpenDrawerForInspect(DrawerKind.None);
             Hud.RefreshAll(true);
+            yield return null;
+        }
+
+        private IEnumerator OpenMartialSpecPreview(int specIdx)
+        {
+            ClearLootPopups();
+            Hud.InspectDrawerTab(DrawerKind.Martial, 0, false);
+            yield return null;
+            Hud.AuditDrawerHost?.AuditPreviewSpec(specIdx);
+            yield return null;
+        }
+
+        private IEnumerator OpenMartialEngravingResultPreview()
+        {
+            ClearLootPopups();
+            Hud.InspectDrawerTab(DrawerKind.Martial, 1, false);
+            yield return null;
+            Session.AddCurrency(CurrencyType.Jade, 300);
+            if (Session.TryEngraveRunes(true, false, out var drops, out int lvGain, out int pwDelta))
+                Hud.AuditDrawerHost?.AuditOpenEngravingResultModal(drops, lvGain, pwDelta);
+            yield return null;
+        }
+
+        private IEnumerator OpenMartialBlessingWithPreview()
+        {
+            ClearLootPopups();
+            Hud.InspectDrawerTab(DrawerKind.Martial, 2, false);
+            yield return null;
+            if (Session.GetFreeBlessingPoints() >= 5)
+                Hud.AuditDrawerHost?.AuditStageBlessingPreview(3, 5);
             yield return null;
         }
 

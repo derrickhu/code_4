@@ -349,10 +349,13 @@ namespace ShadowForge.Sim
             return true;
         }
 
-        public int OneKeyUpgradeActiveSpec()
+        public int OneKeyUpgradeActiveSpec() => OneKeyUpgradeSpec(Profile.ActiveSpecIndex);
+
+        /// <summary>对指定流派心法树按最便宜节点贪心一键升级（支持玩家在预览任意流派时精准升级该系心法）。</summary>
+        public int OneKeyUpgradeSpec(int specIdx)
         {
             int upgraded = 0;
-            int spec = Math.Clamp(Profile.ActiveSpecIndex, 0, 2);
+            int spec = Math.Clamp(specIdx, 0, 2);
             int start = spec * 12;
             while (true)
             {
@@ -375,6 +378,60 @@ namespace ShadowForge.Sim
                 upgraded++;
             }
             return upgraded;
+        }
+
+        /// <summary>查询指定流派心法树当前是否有任意可升节点，并返回最便宜节点所需残卷数（无则输出 0）。</summary>
+        public bool CanUpgradeAnyNodeInSpec(int specIdx, out int cheapestCost, out bool allMaxed)
+        {
+            int spec = Math.Clamp(specIdx, 0, 2);
+            int start = spec * 12;
+            int scrolls = GetCurrency(CurrencyType.TalentScroll);
+            cheapestCost = int.MaxValue;
+            allMaxed = true;
+            for (int i = start; i < start + 12; i++)
+            {
+                var def = SkillAndTalentConfig.TalentNodes[i];
+                int lv = Profile.TalentNodeLevels[i];
+                if (lv >= def.MaxLevel) continue;
+                allMaxed = false;
+                int cost = SkillAndTalentConfig.GetTalentNodeScrollCost(def, lv);
+                if (cost < cheapestCost) cheapestCost = cost;
+            }
+            if (allMaxed) { cheapestCost = 0; return false; }
+            return scrolls >= cheapestCost;
+        }
+
+        /// <summary>零副作用预演切换启用目标流派后的实时战力变化（供「启用【XX】流派」按钮透明展示）。</summary>
+        public int PreviewSpecSwitchPowerDelta(int targetSpecIdx)
+        {
+            int target = Math.Clamp(targetSpecIdx, 0, 2);
+            int curSpec = Math.Clamp(Profile.ActiveSpecIndex, 0, 2);
+            if (target == curSpec) return 0;
+            int curPwr = Battle.Stats.TotalPower;
+            Profile.ActiveSpecIndex = target;
+            int nextPwr = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
+            Profile.ActiveSpecIndex = curSpec;
+            return nextPwr - curPwr;
+        }
+
+        /// <summary>一键套用指定流派的 5 技推荐符文（供启用流派时联动「抄作业」，玩家仍可随时逐枚微调）。</summary>
+        public int ApplyRecommendedRunesForSpec(int specIdx)
+        {
+            var rec = SkillAndTalentConfig.GetRecommendedRunesForSpec(specIdx);
+            int changed = 0;
+            int p = Math.Clamp(Profile.ActivePresetIndex, 0, 2);
+            for (int i = 0; i < 5; i++)
+            {
+                if (Profile.SkillRunes[i] != rec[i])
+                {
+                    Profile.SkillRunes[i] = rec[i];
+                    changed++;
+                }
+                Profile.PresetRunes[p * 5 + i] = rec[i];
+            }
+            if (changed > 0)
+                CommitMutation(MutationFlags.Loadout | MutationFlags.Save);
+            return changed;
         }
 
         public int GetSkillUpgradeScrollCost(SkillId id)

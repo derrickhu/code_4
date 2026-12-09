@@ -564,10 +564,11 @@ namespace ShadowForge.Tests
             Assert.IsTrue(session.TryEngraveRunes(true, false, out var tenDrops));
             Assert.AreEqual(10, tenDrops.Count);
 
-            // 升级任意符文并确认战力提升
+            // 升级任意符文并确认战力提升（十连刻印现已支持碎片满门槛自动突破，故校验相对原等级 +1）
+            int lvBefore = session.GetRuneLevel(SkillId.HeavySlash, 0);
             int p0 = session.Battle.Stats.TotalPower;
             Assert.IsTrue(session.TryUpgradeRune(SkillId.HeavySlash, 0));
-            Assert.AreEqual(2, session.GetRuneLevel(SkillId.HeavySlash, 0));
+            Assert.AreEqual(lvBefore + 1, session.GetRuneLevel(SkillId.HeavySlash, 0));
             Assert.Greater(session.Battle.Stats.TotalPower, p0);
         }
 

@@ -10,6 +10,8 @@ namespace ShadowForge.Sim
         public int Shards;
         public Rarity DropRarity;
         public bool IsRecommended;
+        public int LevelsGained; // 抽到碎片满升级线时立即自动突破的等级数（消除「抽完攻击+0」体验断层！）
+        public int NewRuneLevel; // 突破后的实时符文等级
     }
 
     public struct MilestonePackDef
@@ -267,8 +269,18 @@ namespace ShadowForge.Sim
         }
 
         public bool TryEngraveRunes(bool tenPull, bool useFree, out List<EngravingDrop> drops)
+            => TryEngraveRunes(tenPull, useFree, out drops, out _, out _);
+
+        /// <summary>
+        /// 符文刻印抽取（即抽即突破版）：
+        /// 每次抽到符文碎片后，只要该符文碎片满足升级门槛立即自动突破升阶并实时拔升战力，
+        /// 彻底消灭旧版「抽完刻印却攻击+0、要去3层菜单外手点升级」的割裂感！
+        /// </summary>
+        public bool TryEngraveRunes(bool tenPull, bool useFree, out List<EngravingDrop> drops, out int totalLevelsGained, out int powerDelta)
         {
             drops = new List<EngravingDrop>(tenPull ? 10 : 1);
+            totalLevelsGained = 0;
+            powerDelta = 0;
             int pulls = tenPull ? 10 : 1;
 
             if (!tenPull && useFree)
@@ -288,6 +300,7 @@ namespace ShadowForge.Sim
                     return false;
             }
 
+            int powerBefore = Battle.Stats.TotalPower;
             for (int p = 0; p < pulls; p++)
             {
                 Profile.EngravingPityCounter++;
@@ -318,19 +331,61 @@ namespace ShadowForge.Sim
                 var sk = (SkillId)(flatIdx / 3);
                 int runeIdx = flatIdx % 3;
                 Profile.RuneShards[flatIdx] += shards;
-                // 若碎片已满自动触发一次突破感或留给玩家点击升级
+
+                // 碎片满门槛立即自动突破升级，让玩家当场看到符文等级与总战力实实在在暴涨！
+                int lv = Math.Max(1, Profile.RuneLevels[flatIdx]);
+                int gained = 0;
+                while (lv < 15)
+                {
+                    int need = GetRuneUpgradeNeed(lv);
+                    if (Profile.RuneShards[flatIdx] < need) break;
+                    Profile.RuneShards[flatIdx] -= need;
+                    lv++;
+                    Profile.RuneLevels[flatIdx] = lv;
+                    gained++;
+                    totalLevelsGained++;
+                }
+
                 drops.Add(new EngravingDrop
                 {
                     Skill = sk,
                     RuneIndex = runeIdx,
                     Shards = shards,
                     DropRarity = rarity,
-                    IsRecommended = rarity >= Rarity.Legendary
+                    IsRecommended = rarity >= Rarity.Legendary || gained > 0,
+                    LevelsGained = gained,
+                    NewRuneLevel = lv,
                 });
             }
 
             CommitMutation(MutationPresets.CombatGrowth);
+            powerDelta = Math.Max(0, Battle.Stats.TotalPower - powerBefore);
+            if (totalLevelsGained > 0)
+                PushLog($"符文刻印自动突破 +{totalLevelsGained} 级，战力飙升 +{powerDelta:N0}！");
             return true;
+        }
+
+        /// <summary>按当前流派返回经脉赐福 8 维推荐加点权重顺序（狂刃主暴击暴伤、墨风主攻速技伤、霸体主气血防御吸血）。</summary>
+        public static int[] GetBlessingPriorityForSpec(int specIdx) => Math.Clamp(specIdx, 0, 2) switch
+        {
+            0 => new[] { 3, 4, 0, 7, 6, 5, 2, 1 }, // 狂刃
+            1 => new[] { 6, 7, 0, 3, 5, 4, 2, 1 }, // 墨风
+            _ => new[] { 2, 1, 5, 0, 3, 7, 4, 6 }, // 霸体
+        };
+
+        /// <summary>零副作用实时预演当前待确认经脉赐福加点将带来的战力增量。</summary>
+        public int PreviewBlessingAllocationPowerDelta(int[] deltas)
+        {
+            if (deltas == null || deltas.Length < 8) return 0;
+            int sum = 0;
+            for (int i = 0; i < 8; i++) sum += Math.Max(0, deltas[i]);
+            if (sum <= 0) return 0;
+
+            int curPwr = Battle.Stats.TotalPower;
+            for (int i = 0; i < 8; i++) Profile.BlessingPoints[i] += Math.Max(0, deltas[i]);
+            int nextPwr = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
+            for (int i = 0; i < 8; i++) Profile.BlessingPoints[i] -= Math.Max(0, deltas[i]);
+            return Math.Max(0, nextPwr - curPwr);
         }
 
         // ==================== 3. 经脉赐福 8 维自由加点 ====================

@@ -317,8 +317,9 @@ namespace ShadowForge
                     || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf));
 
                 float topBarY = -Mathf.Max(84f, PortraitViewport.TopSafeDesignPx + 12f);
+                // 殿堂全屏展开时让战力横幅贴顶栏上方安全带展示，彻底告别压盖心法流派卡/免费重置/一键强化等顶部操作区！
                 float targetY = inDrawer
-                    ? (isCenterModal ? (topBarY - 102f) : (topBarY - 122f))
+                    ? (isCenterModal ? (topBarY - 22f) : (topBarY + 6f))
                     : (hasTopBar ? (_powerBannerBaseY - 148f) : _powerBannerBaseY);
 
                 // 丝滑里程表滚字（EaseOutCubic 0.42s 滚到最新总战力）

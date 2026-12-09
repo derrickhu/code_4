@@ -2796,8 +2796,8 @@ namespace ShadowForge
             });
         }
 
-        const float FloatLaneMinY = -120f;
-        const float FloatLaneMaxY = 250f;
+        const float FloatLaneMinY = -88f;
+        const float FloatLaneMaxY = 286f;
 
         public void SpawnFloatingText(string text, Vector3 worldPos, Color col, float scale, bool isCrit)
         {
@@ -2807,9 +2807,9 @@ namespace ShadowForge
             float baseFont = isCrit ? 48f : 34f;
             float peakScale = isCrit ? scale * 1.38f : scale;
             Vector2 myHalf = EstimateFloatHalfSize(text, baseFont, peakScale);
-            // 防止左侧主角头上较长中文飘字贴边被裁切 + 精准包围盒防重叠错位（严格限制在战斗中景安全带，永不侵入顶部 Boss/秘境/战力横幅！）
+            // 防止左侧主角头上较长中文飘字贴边被裁切 + 精准包围盒防重叠错位（严格限制在战斗中景安全带，永不侵入顶部 Boss/秘境/战力横幅或下方暂停条！）
             float maxY = FloatLaneMaxY - myHalf.y;
-            float minY = FloatLaneMinY + myHalf.y * 0.4f;
+            float minY = FloatLaneMinY + myHalf.y * 0.5f;
             lp.x = Mathf.Clamp(lp.x, -340f + myHalf.x * 0.5f, 340f - myHalf.x * 0.5f);
             lp.y = Mathf.Clamp(lp.y, minY, maxY);
             for (int iter = 0; iter < 8; iter++)

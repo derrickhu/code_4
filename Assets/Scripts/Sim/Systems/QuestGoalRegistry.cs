@@ -49,13 +49,13 @@ namespace ShadowForge.Sim
             Register(QuestGoalType.UpgradeForgeLevel, s => s.Profile.ForgeLevel,
                 new QuestRoute(FeatureId.Furnace, 4));
             Register(QuestGoalType.EnhanceAnySlot, s => s.Profile.TotalEnhances,
-                new QuestRoute(FeatureId.MartialHall, 3, 4));
+                new QuestRoute(FeatureId.MartialHall, 3, 3));
             Register(QuestGoalType.StudyTalent, s => SumArray(s.Profile.TalentNodeLevels),
                 new QuestRoute(FeatureId.MartialHall, 3, 0));
             Register(QuestGoalType.UpgradeRuneTotal, s => SumArrayMinusOne(s.Profile.RuneLevels),
                 new QuestRoute(FeatureId.MartialHall, 3, 1));
             Register(QuestGoalType.AllocateBlessing, s => s.GetSpentBlessingPoints(),
-                new QuestRoute(FeatureId.MartialHall, 3, 3));
+                new QuestRoute(FeatureId.MartialHall, 3, 2));
             Register(QuestGoalType.RealmBreakthrough, s => s.Profile.RealmLevel,
                 new QuestRoute(FeatureId.Realm, 6));
             Register(QuestGoalType.ClaimShopGift, s =>

@@ -54,7 +54,7 @@ namespace ShadowForge.Sim
         {
             new DailyActivityTaskDef { Id = 0, Title = "宗门每日签到 1 次",     CounterKey = "",                     Target = 1,  ActivityPoints = 15, RewardCur = CurrencyType.Jade,         RewardAmt = 30,  TargetDrawerId = 1, TargetSubTab = 0 },
             new DailyActivityTaskDef { Id = 1, Title = "累计斩杀 30 只妖魔",    CounterKey = "daily_act_kills",      Target = 30, ActivityPoints = 15, RewardCur = CurrencyType.SoulStone,    RewardAmt = 30,  TargetDrawerId = 0, TargetSubTab = -1 },
-            new DailyActivityTaskDef { Id = 2, Title = "强化装备槽 3 次",       CounterKey = "daily_act_enhances",   Target = 3,  ActivityPoints = 15, RewardCur = CurrencyType.EnhanceStone, RewardAmt = 6,   TargetDrawerId = 3, TargetSubTab = 4 },
+            new DailyActivityTaskDef { Id = 2, Title = "强化装备槽 3 次",       CounterKey = "daily_act_enhances",   Target = 3,  ActivityPoints = 15, RewardCur = CurrencyType.EnhanceStone, RewardAmt = 6,   TargetDrawerId = 3, TargetSubTab = 3 },
             new DailyActivityTaskDef { Id = 3, Title = "挑战或扫荡秘境 1 次",   CounterKey = "daily_act_dungeons",   Target = 1,  ActivityPoints = 20, RewardCur = CurrencyType.ArcaneDust,   RewardAmt = 180, TargetDrawerId = 5, TargetSubTab = 0 },
             new DailyActivityTaskDef { Id = 4, Title = "灵脉探矿寻晶 1 次",     CounterKey = "daily_act_caverns",    Target = 1,  ActivityPoints = 15, RewardCur = CurrencyType.Jade,         RewardAmt = 40,  TargetDrawerId = 5, TargetSubTab = 1 },
             new DailyActivityTaskDef { Id = 5, Title = "剑灵唤灵或培养 1 次",   CounterKey = "daily_act_spirits",    Target = 1,  ActivityPoints = 15, RewardCur = CurrencyType.SummonTicket, RewardAmt = 1,   TargetDrawerId = 2, TargetSubTab = 1 },

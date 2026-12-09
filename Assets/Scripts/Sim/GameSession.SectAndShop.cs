@@ -244,28 +244,28 @@ namespace ShadowForge.Sim
                     exploreDetail = "· 主线放技能耗魂晶；魂晶归 0 自动转免费普攻不卡关。\n· 挑战关底妖王与全部秘境副本放技能 100% 免费。\n· 当日观影解锁 20 分钟 2× 倍速，看满 2 次畅享今日全天。";
                     break;
                 case GuideTopic.MartialTalent:
-                    headline = "武学心法";
-                    pitch = "三系心法随时切换，克制不同妖王。";
-                    actionTip = "点亮节点加属性，按首领切流派";
-                    exploreDetail = "· 狂刃：暴击叠印记，专破护盾。\n· 墨风：墨焰真伤，穿透玄铁金身。\n· 霸体：自动护盾反震，克四连妖王。";
+                    headline = "流派心法";
+                    pitch = "三系流派先看再启，被动心法点亮永久加战。";
+                    actionTip = "点顶栏预览流派，点底钮【启用】才切换生效";
+                    exploreDetail = "· 狂刃：暴击 4 层爆斩破盾；墨风：墨焰真伤回怒；霸体：自动护盾反震。\n· 主修流派被动 100% 生效，其余 2 系被动 20% 永久常驻不浪费。\n· 残卷可于【无尽剑塔】与【坊市】轻松获取。";
                     break;
                 case GuideTopic.MartialRunes:
                     headline = "技能符文";
-                    pitch = "每技 3 枚符文随换，改变冷却与特效。";
-                    actionTip = "点符文即切换，点右侧升阶";
-                    exploreDetail = "· 5 大主动技随等级与关卡逐步解锁。\n· 残卷升技能等级，碎片升符文等级。\n· 符文切换无消耗，随时调整。";
+                    pitch = "5 大主动技自由换符文改形态，顶栏免费刻印即刻涨战！";
+                    actionTip = "点符文即切换形态，点右上【符文刻印】领每日免费抽";
+                    exploreDetail = "· 5 大主动技随等级与关卡逐步解锁，每技带 3 枚流派符文。\n· 每日 2 次免费符文刻印：抽满碎片自动突破升阶，当场暴涨攻血技伤。\n· 符文切换 0 消耗，推荐按当前流派标签随心搭配。";
                     break;
                 case GuideTopic.MartialEngraving:
                     headline = "符文刻印";
-                    pitch = "抽取符文结晶，永久加攻血技伤。";
-                    actionTip = "每日享 2 次免费刻印";
-                    exploreDetail = "· 每日重置 2 次免费刻印。\n· 每 10 抽必出传奇结晶，碎片用于升符文。";
+                    pitch = "每日免费抽符文碎片，集满立即自动突破加战力。";
+                    actionTip = "点【免费刻印】自动突破符文立涨战力";
+                    exploreDetail = "· 每日重置 2 次免费刻印，每 10 抽必出传奇。\n· 碎片达到门槛立即自动升级对应符文并生效，无需手动翻找。";
                     break;
                 case GuideTopic.MartialBlessing:
                     headline = "经脉赐福";
-                    pitch = "自由分配升级与渡劫所获属性点。";
-                    actionTip = "点【一键加点】或手动微调";
-                    exploreDetail = "· 每次升级 +3 点，每次渡劫 +5 点。\n· 支持随时全额重置，按流派自由配点。";
+                    pitch = "升级与渡劫赠送免费属性点，按流派一键加点立涨战力。";
+                    actionTip = "点【一键推荐加点】或手动微调后确认";
+                    exploreDetail = "· 每次升级 +3 点，每次渡劫 +5 点。\n· 支持随时 0 消耗全额重置，实时预览战力增幅。";
                     break;
                 case GuideTopic.MartialEnhance:
                     headline = "槽位强化";
