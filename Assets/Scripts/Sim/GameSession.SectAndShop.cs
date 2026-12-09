@@ -241,7 +241,7 @@ namespace ShadowForge.Sim
                     headline = "自动战斗";
                     pitch = "主线放技能消耗魂晶，掉落与经验同步翻倍。";
                     actionTip = "可随时调魂晶消耗倍数或开关自动放技";
-                    exploreDetail = "· 主线放技能耗魂晶；魂晶归 0 自动转免费普攻不卡关。\n· 挑战关底妖王与全部秘境副本放技能 100% 免费。\n· 累计观影 3 次永久激活 2.0× 倍速。";
+                    exploreDetail = "· 主线放技能耗魂晶；魂晶归 0 自动转免费普攻不卡关。\n· 挑战关底妖王与全部秘境副本放技能 100% 免费。\n· 当日观影解锁 20 分钟 2× 倍速，看满 2 次畅享今日全天。";
                     break;
                 case GuideTopic.MartialTalent:
                     headline = "武学心法";
@@ -281,15 +281,15 @@ namespace ShadowForge.Sim
                     break;
                 case GuideTopic.Dungeon:
                     headline = "妖窟秘境";
-                    pitch = "五大专属秘境：首通第 1 层解扫荡，含 30 秒镇魔试炼！";
-                    actionTip = "点任意秘境自由选层挑战，镇魔试炼稳产魂晶";
-                    exploreDetail = "· 红晶矿洞：限时击碎赤晶巨矿，爆海量红晶与铜钱。\n· 妖王悬赏：斩悬赏妖王，必掉精铁、唤灵符与神装。\n· 无尽剑塔 / 演武剑台 / 镇魔试炼：爬塔冲层、单挑剑宗、30秒打魔尊赢魂晶与灵玉。";
+                    pitch = "四大专属秘境：首通第 1 层解扫荡，支持一键全扫！";
+                    actionTip = "点任意秘境自由选层，首通后点顶栏【一键全扫】更省心";
+                    exploreDetail = "· 红晶矿洞：限时击碎赤晶巨矿，爆海量红晶与铜钱。\n· 妖王悬赏：斩悬赏妖王，必掉精铁、唤灵符与神装。\n· 无尽剑塔 / 镇魔试炼：不限次爬塔、30秒打魔尊赢魂晶与灵玉。";
                     break;
                 case GuideTopic.Cavern:
                     headline = "灵脉洞穴";
-                    pitch = "掘原晶、磨满 40 点，入阵永久加战。";
-                    actionTip = "先探矿掘晶，再打磨入阵";
-                    exploreDetail = "· 探矿与打磨等级越高，灵晶品阶越高。\n· 5 座灵阵自动取最高灵晶共鸣。";
+                    pitch = "一键掘磨共鸣，永久拔升 5 座灵阵战力。";
+                    actionTip = "点【一键掘磨共鸣】自动探矿打磨入阵";
+                    exploreDetail = "· 探矿与打磨等级越高，灵晶品阶越高。\n· 5 座灵阵自动取最高灵晶共鸣，溢出化红晶与铜钱。";
                     break;
                 case GuideTopic.Sect:
                     headline = "宗门山门";
@@ -301,19 +301,19 @@ namespace ShadowForge.Sim
                     headline = "江湖坊市";
                     pitch = "每日俸禄、推关豪礼、铜钱坊与侠客特权。";
                     actionTip = "每日先领免费江湖俸禄";
-                    exploreDetail = "· 铜钱坊每日以铜钱/灵玉换残卷、精铁、魂晶。\n· 累计观影可永久解锁 2× 倍速等侠客特权。";
+                    exploreDetail = "· 铜钱坊每日以铜钱/灵玉换残卷、精铁、魂晶。\n· 观影解锁今日 2× 倍速（2 次畅享全天），累观升离线与全产出。";
                     break;
                 case GuideTopic.Guild:
                     headline = "镇魔试炼";
                     pitch = "限时 30 秒迎战九幽焚天魔尊，伤害越高分红越厚。";
                     actionTip = "每日 2 次免费挑战，稳赚魂晶、红晶与灵玉";
-                    exploreDetail = "· 镇魔试炼已并入【妖窟秘境】第 5 座秘境。\n· 每日免费 2 次，首战留档后支持一键扫荡。";
+                    exploreDetail = "· 镇魔试炼已并入【妖窟秘境】第 4 座秘境。\n· 每日免费 2 次，首战留档后支持一键扫荡。";
                     break;
                 case GuideTopic.Arena:
                     headline = "演武场";
-                    pitch = "切磋冲段赢荣誉，宝阁兑换稀缺养成材。";
-                    actionTip = "挑绿色战力对手稳拿首胜";
-                    exploreDetail = "· 每日 5 次切磋，胜负皆得荣誉。\n· 荣誉宝阁每日刷新魂晶、残卷与唤灵符。";
+                    pitch = "真 1v1 山巅擂台切磋，匹配云端真人异步镜像。";
+                    actionTip = "挑绿色战力对手进擂台实机决胜";
+                    exploreDetail = "· 每日 5 次实机 1v1 擂台切磋，胜负皆得演武荣誉。\n· 优先匹配全服真实玩家镜像，空位由【宗师幻影】透明补齐。";
                     break;
                 default:
                     headline = "境界渡劫";
@@ -331,7 +331,8 @@ namespace ShadowForge.Sim
             return metric switch
             {
                 "kills" => Profile.TotalKills,
-                "crafts" => Profile.TotalCrafts,
+                "soul_spent" => Math.Max(Profile.GetExtInt("total_soul_spent", 0), Profile.TotalCrafts),
+                "crafts" => Math.Max(Profile.TotalCrafts, Profile.GetExtInt("total_soul_spent", 0)),
                 "salvages" => Profile.TotalSalvages,
                 "stage" => Profile.HighestStageCleared,
                 "power" => Profile.HighestPower,
@@ -369,6 +370,22 @@ namespace ShadowForge.Sim
             return true;
         }
 
+        /// <summary>返回角色创号至今所处自然日数（UTC+8 基准，首日为 1），用于真实校验七日冲刺逐日解锁。</summary>
+        public int GetAccountAgeDay()
+        {
+            long created = Profile.CreatedUtcSec;
+            if (created <= 0) return 1;
+            long createdDay = (created + 8L * 3600L) / 86400L;
+            long nowDay = (Clock.UtcNowSeconds + 8L * 3600L) / 86400L;
+            return (int)Math.Max(1L, nowDay - createdDay + 1L);
+        }
+
+        public bool IsSevenDayDayUnlocked(int id)
+        {
+            if (id < 0 || id >= SkillAndTalentConfig.SevenDayTasks.Length) return false;
+            return GetAccountAgeDay() >= SkillAndTalentConfig.SevenDayTasks[id].Day;
+        }
+
         public int GetSevenDayProgress(int id)
         {
             if (id < 0 || id >= SkillAndTalentConfig.SevenDayTasks.Length) return 0;
@@ -381,6 +398,7 @@ namespace ShadowForge.Sim
         {
             if (id < 0 || id >= SkillAndTalentConfig.SevenDayTasks.Length) return false;
             if (IsSevenDayClaimed(id)) return false;
+            if (!IsSevenDayDayUnlocked(id)) return false;
             return GetSevenDayProgress(id) >= SkillAndTalentConfig.SevenDayTasks[id].Target;
         }
 

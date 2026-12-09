@@ -357,6 +357,7 @@ namespace ShadowForge.Sim
             int use = Math.Min(avail, Math.Clamp(wantRolls, 1, Math.Max(1, GetMaxSoulCrystalMultiplier())));
             if (!SpendCurrency(CurrencyType.SoulStone, use)) return 0;
             Profile.AddExtInt("daily_soul_spent", use, monotonicMax: false);
+            Profile.AddExtInt("total_soul_spent", use, monotonicMax: true);
             return use;
         }
 

@@ -171,6 +171,13 @@ namespace ShadowForge.UI
             string tier = _session.GetArenaTierName();
             string[] tabs = { "演武排行", "荣誉宝阁" };
 
+            // 打开演武场时无阻塞异步同步云端真实玩家镜像（30 秒内节流复用）
+            GameApp.I?.RefreshCloudArenaRivalsAsync(() =>
+            {
+                if (_router != null && _router.CurrentDrawer == DrawerKind.Arena && _arenaTab == 0)
+                    RebuildContent(DrawerKind.Arena);
+            });
+
             SetFullHeader($"演武场 · {tier}", "badge_arena",
                 $"排名 第{p.ArenaRank}名  |  荣誉 {p.ArenaHonor}  |  挑战次数 {p.DailyDungeonLeft[3]}", "ui_talent_bg", true);
 
@@ -200,17 +207,24 @@ namespace ShadowForge.UI
             var rivals = _session.GetArenaRivals();
             int myPwr = _session.Battle.Stats.TotalPower;
             int left = _session.Profile.DailyDungeonLeft[3];
+            bool inDungeonNow = _session.Battle.Mode != BattleMode.MainCampaign && _session.Battle.Phase != BattlePhase.DungeonResult;
 
-            if (!string.IsNullOrEmpty(_arenaNotice))
-            {
-                var nBar = UiTokens.MakeRect("ANotice", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -216f), new Vector2(986f, 72f));
-                UiTokens.AddImage(nBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.09f, 0.06f, 0.90f));
-                UiTokens.AddText(nBar, $"★ {_arenaNotice}", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
-            }
+            int realCnt = 0;
+            for (int k = 0; k < rivals.Length; k++) if (rivals[k].IsRealPlayer) realCnt++;
 
-            string[] rivalIcons = { "spirit_0", "spirit_4", "spirit_7" };
+            string topBanner = !string.IsNullOrEmpty(_arenaNotice)
+                ? $"★ {_arenaNotice}"
+                : (realCnt > 0
+                    ? $"★ 真 1v1 擂台实机对战 · 云端真人镜像 {realCnt} 位，余位由【宗师幻影】补齐"
+                    : "★ 真 1v1 擂台实机对战 · 当前由【宗师幻影】守擂试炼，全服真人同步中");
+
+            var nBar = UiTokens.MakeRect("ANotice", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -214f), new Vector2(986f, 68f));
+            UiTokens.AddImage(nBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.09f, 0.06f, 0.92f));
+            UiTokens.AddText(nBar, topBanner, 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+
             int[] rivalRarities = { 2, 4, 5 };
-            float startY = string.IsNullOrEmpty(_arenaNotice) ? -228f : -302f;
+            float startY = -296f;
+            var swordsmanSp = ArtLib.Load("Enemies/dg_mirror_swordsman") ?? UiTokens.UiSprite("badge_arena");
 
             for (int i = 0; i < rivals.Length; i++)
             {
@@ -218,35 +232,48 @@ namespace ShadowForge.UI
                 var r = rivals[i];
                 bool stronger = myPwr >= r.Power;
 
-                var card = UiTokens.MakeRect($"Rival_{i}", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, startY - i * 226f), new Vector2(986f, 208f));
+                var card = UiTokens.MakeRect($"Rival_{i}", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, startY - i * 224f), new Vector2(986f, 208f));
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_panel"), Color.white, true);
 
                 var av = UiTokens.MakeRect("Av", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(124f, 124f));
                 av.pivot = new Vector2(0f, 0.5f);
-                UiTokens.AddImage(UiTokens.MakeStretch("Bg", av), UiTokens.UiSprite("ui_slot_equipped"), UiTokens.RaritySlotColors[rivalRarities[i]]);
-                UiTokens.AddIcon(av, "Art", UiTokens.UiSprite(rivalIcons[i]), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(102f, 102f));
+                UiTokens.AddImage(UiTokens.MakeStretch("Bg", av), UiTokens.UiSprite("ui_slot_equipped"), UiTokens.RaritySlotColors[r.IsRealPlayer ? 4 : rivalRarities[i]]);
+                UiTokens.AddIcon(av, "Art", swordsmanSp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(104f, 104f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Fr", av), UiTokens.UiSprite("ui_slot_frame"), Color.white);
 
                 string pwrHex = stronger ? "#1D8238" : "#C44A18";
-                var infoRt = UiTokens.MakeRect("Inf", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(166f, 0f), new Vector2(-426f, 174f));
+                string srcBadge = r.IsRealPlayer ? "<color=#145C2B>【真人镜像】</color>" : "<color=#6B4E32>【宗师幻影】</color>";
+                var infoRt = UiTokens.MakeRect("Inf", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(166f, 0f), new Vector2(-426f, 178f));
                 infoRt.pivot = new Vector2(0f, 0.5f);
                 UiTokens.AddText(infoRt,
-                    $"{r.Name}（{r.Title}）· 第{r.Rank}名\n对手战力：<color={pwrHex}>{r.Power:N0}</color>\n胜奖：荣誉+{r.RewardHonor} · 魂晶+5 · 玉+25",
-                    26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.20f;
+                    $"{srcBadge}{r.Name} · 第{r.Rank}名\n{r.Title} · 战力 <color={pwrHex}>{UiTokens.FormatCompactNum(r.Power)}</color>\n胜奖：荣誉+{r.RewardHonor} · 魂晶+5 · 灵玉+25",
+                    26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.18f;
 
+                string btnTxt = inDungeonNow ? "返回战斗" : (left > 0 ? "实机切磋" : "次数已尽");
+                UiBtnStyle btnStyle = (inDungeonNow || left > 0) ? (stronger ? UiBtnStyle.Gold : UiBtnStyle.Crimson) : UiBtnStyle.Stone;
                 UiTokens.MakeComicButton(card, "ChallengeBtn", new Vector2(1f, 0.5f), new Vector2(-22f, 0f), new Vector2(232f, 92f),
-                    left > 0 ? "挑 战" : "次数已尽", left > 0 ? (stronger ? UiBtnStyle.Gold : UiBtnStyle.Crimson) : UiBtnStyle.Stone, 34, () =>
+                    btnTxt, btnStyle, 30, () =>
                     {
-                        if (_session.TryChallengeArenaRival(idx, out bool win, out int sc, out int hon))
+                        if (inDungeonNow)
                         {
-                            _arenaNotice = win
-                                ? $"演武大捷！击败【{r.Name}】，积分+{sc}、荣誉+{hon}、魂晶+5、灵玉+25！"
-                                : $"惜败【{r.Name}】，获励志演武荣誉 +{hon}！强化武学后再来一战！";
-                            ProceduralSfx.I?.Play(win ? "levelup" : "click", 0.85f);
+                            ProceduralSfx.I?.Play("click", 0.55f);
+                            _router.CloseDrawer();
+                            return;
+                        }
+                        if (_session.TryEnterArenaRivalBattle(idx, out string failReason))
+                        {
+                            _arenaNotice = "";
+                            ProceduralSfx.I?.Play("slash", 0.85f);
+                            _router.CloseDrawer();
                             _onChanged?.Invoke();
+                        }
+                        else
+                        {
+                            _arenaNotice = string.IsNullOrEmpty(failReason) ? "当前暂不可开战" : failReason;
+                            ProceduralSfx.I?.Play("click", 0.45f);
                             RebuildContent(DrawerKind.Arena);
                         }
-                    }, left > 0);
+                    }, inDungeonNow || left > 0);
             }
         }
 
@@ -492,7 +519,8 @@ namespace ShadowForge.UI
                 int maxShow = Math.Min(8, logs.Count);
                 for (int i = 0; i < maxShow; i++)
                 {
-                    string line = logs[logs.Count - 1 - i];
+                    // PushLog 使用 Insert(0, msg) 头部插入，logs[0] 即最新战报，正序遍历保证最新置顶高亮！
+                    string line = logs[i];
                     var row = UiTokens.MakeRect($"Log_{i}", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f - i * 86f), new Vector2(864f, 76f));
                     UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), i == 0 ? ArtLib.Hex("FFF2CC") : Color.white);
                     UiTokens.AddText(UiTokens.MakeStretch("T", row, 22f, 6f, 22f, 6f), $"★ {line}", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);

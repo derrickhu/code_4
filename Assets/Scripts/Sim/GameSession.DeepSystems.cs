@@ -502,6 +502,85 @@ namespace ShadowForge.Sim
             return true;
         }
 
+        /// <summary>轻度减负：一键自动消耗体力完成「探脉掘晶 → 满40精磨 → 5座灵阵自动择优共鸣 → 溢出自动熔红晶铜钱」全链路。</summary>
+        public bool TryOneKeyCavernHarvest(
+            out int exploredCount, out int polishedCount, out int upgradedAltars,
+            out int totalDustGained, out int totalGoldGained, out int powerDelta)
+        {
+            exploredCount = 0;
+            polishedCount = 0;
+            upgradedAltars = 0;
+            totalDustGained = 0;
+            totalGoldGained = 0;
+            powerDelta = 0;
+
+            int pwrBefore = Battle.Stats.TotalPower;
+            int dustBefore = GetCurrency(CurrencyType.ArcaneDust);
+            int goldBefore = GetCurrency(CurrencyType.Gold);
+            bool anyAction = false;
+
+            // 先把队列中已有待磨灵晶尽量磨完共鸣，腾出 6 个探矿槽位
+            for (int guard = 0; guard < 18; guard++)
+            {
+                bool didStep = false;
+
+                for (int s = 0; s < 6; s++)
+                {
+                    if (Profile.CrystalQueueRarity[s] <= 0) continue;
+                    int needSteps = Math.Max(1, (40 - Profile.CrystalQueueProgress[s] + 9) / 10);
+                    int needSta = needSteps * 3;
+                    if (Profile.CavernStamina < 3) break;
+                    // 若体力足够打磨完该晶或已无多余体力去探新矿，立即精磨
+                    if (Profile.CavernStamina >= needSta || Profile.CavernStamina < 5)
+                    {
+                        int altarSumBefore = SumAltarPower();
+                        if (TryPolishCrystal(s, oneKey: true, out bool done, out _))
+                        {
+                            anyAction = true;
+                            didStep = true;
+                            if (done)
+                            {
+                                polishedCount++;
+                                if (SumAltarPower() > altarSumBefore) upgradedAltars++;
+                            }
+                        }
+                    }
+                }
+
+                // 若还有至少 5 体力且队列有空位，继续探脉 1 次，随后下轮立即打磨共鸣
+                int emptySlot = -1;
+                for (int s = 0; s < 6; s++)
+                    if (Profile.CrystalQueueRarity[s] <= 0) { emptySlot = s; break; }
+
+                if (emptySlot >= 0 && Profile.CavernStamina >= 5)
+                {
+                    if (TryExploreCavern(false, out _, out _))
+                    {
+                        exploredCount++;
+                        anyAction = true;
+                        didStep = true;
+                    }
+                }
+
+                if (!didStep) break;
+            }
+
+            if (!anyAction) return false;
+            CommitMutation(MutationPresets.CombatGrowth);
+            totalDustGained = Math.Max(0, GetCurrency(CurrencyType.ArcaneDust) - dustBefore);
+            totalGoldGained = Math.Max(0, GetCurrency(CurrencyType.Gold) - goldBefore);
+            powerDelta = Battle.Stats.TotalPower - pwrBefore;
+            PushLog($"灵脉一键掘磨：探矿{exploredCount}次 · 精磨{polishedCount}晶 · 灵阵跃升{upgradedAltars}处");
+            return true;
+        }
+
+        int SumAltarPower()
+        {
+            int sum = 0;
+            for (int i = 0; i < 5; i++) sum += Profile.ResonatedCrystalPower[i];
+            return sum;
+        }
+
         public bool TryRefillCavernStamina(bool byAd)
         {
             if (byAd)
@@ -750,22 +829,47 @@ namespace ShadowForge.Sim
             return true;
         }
 
-        // ==================== 8. 演武场（竞技场 Arena）完整段位/对手/荣誉体系 ====================
+        // ==================== 8. 演武场（竞技场 Arena）云端真人镜像 + 诚实宗师幻影 + 真 1v1 擂台对战 ====================
 
         public struct ArenaRivalDef
         {
+            public string MirrorId;
             public string Name;
             public string Title;
             public int Power;
             public int Rank;
+            public int SpecIndex; // 0=狂刃 1=墨风 2=霸体
+            public bool IsRealPlayer;
             public int RewardHonor;
             public int RewardScore;
+        }
+
+        readonly List<ArenaRivalDef> _cloudArenaRivals = new List<ArenaRivalDef>(3);
+        ArenaRivalDef _pendingArenaRival;
+        bool _hasPendingArenaRival;
+
+        public bool HasCloudArenaRivals => _cloudArenaRivals.Count > 0;
+        public int RealCloudArenaRivalCount => _cloudArenaRivals.Count;
+
+        /// <summary>注入来自 CloudBase mohuo-api /arena/rivals 的真实云端玩家异步镜像（冷启动不足 3 人时其余位置自动以【宗师幻影】透明补齐）。</summary>
+        public void SetCloudArenaRivals(IReadOnlyList<ArenaRivalDef> cloudRivals)
+        {
+            _cloudArenaRivals.Clear();
+            if (cloudRivals == null) return;
+            for (int i = 0; i < cloudRivals.Count && _cloudArenaRivals.Count < 3; i++)
+            {
+                var r = cloudRivals[i];
+                if (string.IsNullOrEmpty(r.Name) || r.Power <= 0) continue;
+                r.IsRealPlayer = true;
+                r.SpecIndex = Math.Clamp(r.SpecIndex, 0, 2);
+                _cloudArenaRivals.Add(r);
+            }
         }
 
         public static readonly (string Name, CurrencyType Cur, int Amt, int HonorCost, int Limit)[] ArenaShopOffers =
         {
             ("魂晶袋 ×40",     CurrencyType.SoulStone,    40, 50,  3),
-            ("红晶灵尘 ×280",  CurrencyType.ArcaneDust,  280, 60,  3),
+            ("红晶匣 ×280",    CurrencyType.ArcaneDust,  280, 60,  3),
             ("唤灵仙符 ×2",    CurrencyType.SummonTicket,  2, 110, 2),
             ("心法残卷 ×10",   CurrencyType.TalentScroll, 10, 70,  3),
         };
@@ -784,12 +888,96 @@ namespace ShadowForge.Sim
         {
             int myPwr = Math.Max(1200, Battle.Stats.TotalPower);
             int myRank = Math.Max(4, Profile.ArenaRank);
-            return new[]
+            int[] rewHonor = { 45, 70, 105 };
+            int[] rewScore = { 24, 42, 68 };
+            int[] rankSteps = { 4, 11, 22 };
+
+            // 默认 3 位诚实标注的【宗师幻影】试炼官（绝不冒充真实玩家！）
+            var slots = new[]
             {
-                new ArenaRivalDef { Name = "青竹刀客", Title = "炼气中期", Power = (int)(myPwr * 0.82f), Rank = Math.Max(1, myRank - 4),  RewardHonor = 45, RewardScore = 24 },
-                new ArenaRivalDef { Name = "赤炎剑豪", Title = "筑基初阶", Power = (int)(myPwr * 1.02f), Rank = Math.Max(1, myRank - 11), RewardHonor = 70, RewardScore = 42 },
-                new ArenaRivalDef { Name = "玄冥散人", Title = "金丹圆满", Power = (int)(myPwr * 1.24f), Rank = Math.Max(1, myRank - 22), RewardHonor = 105, RewardScore = 68 },
+                new ArenaRivalDef
+                {
+                    MirrorId = "npc_0", Name = "青竹剑影", Title = "宗师幻影 · 狂刃",
+                    Power = (int)(myPwr * 0.82f), Rank = Math.Max(1, myRank - rankSteps[0]),
+                    SpecIndex = 0, IsRealPlayer = false, RewardHonor = rewHonor[0], RewardScore = rewScore[0]
+                },
+                new ArenaRivalDef
+                {
+                    MirrorId = "npc_1", Name = "墨风剑影", Title = "宗师幻影 · 墨风",
+                    Power = (int)(myPwr * 1.02f), Rank = Math.Max(1, myRank - rankSteps[1]),
+                    SpecIndex = 1, IsRealPlayer = false, RewardHonor = rewHonor[1], RewardScore = rewScore[1]
+                },
+                new ArenaRivalDef
+                {
+                    MirrorId = "npc_2", Name = "玄甲剑影", Title = "宗师幻影 · 霸体",
+                    Power = (int)(myPwr * 1.24f), Rank = Math.Max(1, myRank - rankSteps[2]),
+                    SpecIndex = 2, IsRealPlayer = false, RewardHonor = rewHonor[2], RewardScore = rewScore[2]
+                },
             };
+
+            if (_cloudArenaRivals.Count == 0) return slots;
+
+            // 按真实战力比例精准落位（<0.95x 入稳胜槽，0.95~1.35x 入均势槽，>1.35x 入高阶试剑槽），同时保留至少 1 个合理可胜目标
+            bool[] filled = new bool[3];
+            for (int i = 0; i < _cloudArenaRivals.Count; i++)
+            {
+                var real = _cloudArenaRivals[i];
+                float ratio = real.Power / (float)Math.Max(1, myPwr);
+                int preferred = ratio < 0.95f ? 0 : (ratio <= 1.35f ? 1 : 2);
+                int targetSlot = preferred;
+                if (filled[targetSlot])
+                {
+                    targetSlot = -1;
+                    for (int k = 0; k < 3; k++)
+                        if (!filled[k]) { targetSlot = k; break; }
+                }
+                if (targetSlot < 0) continue;
+
+                filled[targetSlot] = true;
+                real.RewardHonor = rewHonor[targetSlot];
+                real.RewardScore = rewScore[targetSlot];
+                real.Rank = Math.Max(1, Math.Min(real.Rank > 0 ? real.Rank : myRank, myRank - rankSteps[targetSlot]));
+                slots[targetSlot] = real;
+            }
+            return slots;
+        }
+
+        /// <summary>进入演武场真 1v1 山巅实机擂台对决（取代旧版文字掷骰子假结算）。</summary>
+        public bool TryEnterArenaRivalBattle(int rivalIdx, out string failReason)
+        {
+            failReason = "";
+            if (rivalIdx < 0 || rivalIdx >= 3) { failReason = "无效的演武对手"; return false; }
+            if (Battle.Mode != BattleMode.MainCampaign && Battle.Phase != BattlePhase.DungeonResult)
+            {
+                failReason = "正在秘境/擂台激战中，请先完成当前战斗！";
+                return false;
+            }
+            if (Profile.DailyDungeonLeft[3] <= 0)
+            {
+                failReason = "今日演武切磋次数已用尽，明日零点重置！";
+                return false;
+            }
+
+            var rivals = GetArenaRivals();
+            var r = rivals[rivalIdx];
+            Profile.DailyDungeonLeft[3]--;
+            Profile.TotalArenaBattles++;
+            RecordDailyActivityAction("daily_act_shop_arena", 1);
+
+            _pendingArenaRival = r;
+            _hasPendingArenaRival = true;
+            LastDungeonSettlement = null;
+
+            bool ok = Battle.EnterArenaDuel(r.Name, r.Power, r.SpecIndex, r.IsRealPlayer, Math.Max(1, r.Rank));
+            if (!ok)
+            {
+                _hasPendingArenaRival = false;
+                Profile.DailyDungeonLeft[3]++;
+                failReason = "进入演武擂台失败";
+                return false;
+            }
+            CommitMutation(MutationPresets.MetaProgress);
+            return true;
         }
 
         public bool TryChallengeArenaRival(int rivalIdx, out bool victory, out int scoreGain, out int honorGain)
@@ -897,7 +1085,7 @@ namespace ShadowForge.Sim
             {
                 if (GetCurrency(CurrencyType.ArcaneDust) < dustCost)
                 {
-                    summary = $"灵尘不足（需 {dustCost} 红晶灵尘）";
+                    summary = $"红晶不足（需 {dustCost} 红晶）";
                     return false;
                 }
                 SpendCurrency(CurrencyType.ArcaneDust, dustCost);

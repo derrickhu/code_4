@@ -53,34 +53,56 @@ namespace ShadowForge.UI
             return UiTokens.UiSprite($"dg_banner_{idx}");
         }
 
-        // ==================== 页签 0：5 张宽幅手绘秘境横幅大卡（含九幽镇魔试炼 30s 伤害分红！） ====================
+        // ==================== 页签 0：4 张宽幅手绘无重复 PVE 秘境横幅大卡 + 一键全扫减负！ ====================
 
         void BuildIllustratedDungeonBanners()
         {
             bool inDungeonNow = _session.Battle.Mode != BattleMode.MainCampaign && _session.Battle.Phase != BattlePhase.DungeonResult;
             int tickets = _session.GetCurrency(CurrencyType.DungeonTicket);
             int adTicketLeft = _session.GetDailyDungeonAdTicketLeft();
+            int sweepableFree = _session.GetSweepableFreeDungeonCount();
 
-            // 顶部清晰状态与纯 IAA 观影补令条（永不静默失败！高 68px，内嵌 58px 达标人体工学按钮）
+            // 顶部清晰状态 + 一键全扫 + 纯 IAA 观影补令条（永不静默失败！高 72px，内嵌 58px 达标人体工学按钮）
             bool hasFeedback = !string.IsNullOrEmpty(_dungeonFeedbackMsg);
-            var guideBar = UiTokens.MakeRect("DungGuideBar", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(1004f, 68f));
+            var guideBar = UiTokens.MakeRect("DungGuideBar", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(1004f, 72f));
             UiTokens.AddImage(guideBar, UiTokens.UiSprite("ui_res_ribbon"),
                 hasFeedback ? new Color(0.32f, 0.14f, 0.06f, 0.94f) : new Color(0.11f, 0.08f, 0.06f, 0.92f));
+
+            float rightReserved = 24f;
+            if (adTicketLeft > 0) rightReserved += 242f;
+            if (sweepableFree > 0) rightReserved += 244f;
+
             string guideTxt = hasFeedback
                 ? $"★ {_dungeonFeedbackMsg}"
                 : (inDungeonNow
                     ? "★ 秘境激战中 · 点【返回战斗】继续"
-                    : $"秘境令：{tickets} 枚 · 点卡片自由选层与查玩法");
+                    : $"秘境令：{tickets} 枚 · 4 大秘境自由选层");
             var guideTxtRt = UiTokens.MakeRect("Txt", guideBar, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(22f, 0f), new Vector2(adTicketLeft > 0 ? -278f : -44f, 52f));
+                new Vector2(20f, 0f), new Vector2(-(rightReserved + 20f), 54f));
             guideTxtRt.pivot = new Vector2(0f, 0.5f);
             UiTokens.AddText(guideTxtRt, guideTxt, 26,
                 hasFeedback ? ArtLib.Hex("FFE680") : ArtLib.Hex("EFE6D5"), TextAnchor.MiddleLeft, true, true);
 
+            if (sweepableFree > 0)
+            {
+                float sweepBtnX = adTicketLeft > 0 ? -256f : -12f;
+                UiTokens.MakeComicButton(guideBar, "SweepAllFreeBtn", new Vector2(1f, 0.5f), new Vector2(sweepBtnX, 0f), new Vector2(234f, 58f),
+                    $"一键全扫({sweepableFree})", UiBtnStyle.Gold, 26, () =>
+                    {
+                        if (_session.TrySweepAllClearedDungeons(out int cnt, out string msg))
+                        {
+                            _dungeonFeedbackMsg = msg;
+                            ProceduralSfx.I?.Play("levelup", 0.85f);
+                            _onChanged?.Invoke();
+                            RebuildContent(DrawerKind.Dungeon);
+                        }
+                    }, true);
+            }
+
             if (adTicketLeft > 0)
             {
-                UiTokens.MakeComicButton(guideBar, "AdTicketBtn", new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(246f, 58f),
-                    $"▶ 领秘境令({adTicketLeft})", UiBtnStyle.Jade, 26, () =>
+                UiTokens.MakeComicButton(guideBar, "AdTicketBtn", new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(232f, 58f),
+                    $"▶ 补秘境令({adTicketLeft})", UiBtnStyle.Jade, 26, () =>
                     {
                         RewardGate.RequestReward("dungeon_ticket", () =>
                         {
@@ -95,9 +117,10 @@ namespace ShadowForge.UI
                     }, true);
             }
 
-            for (int i = 0; i < 5; i++)
+            var pveList = GameSession.PveDungeonIndices;
+            for (int row = 0; row < pveList.Length; row++)
             {
-                int idx = i;
+                int idx = pveList[row];
                 var info = GameSession.GetDungeonDisplayInfo(idx);
                 int clearedTier = _session.GetDungeonClearedTier(idx);
                 int nextTier = _session.GetDungeonNextTier(idx);
@@ -105,10 +128,10 @@ namespace ShadowForge.UI
                 bool canRun = _session.CanEnterOrSweepDungeon(idx, out bool useTicket);
                 bool sweepUnlocked = info.SupportsSweep && clearedTier > 0;
                 var previewItems = _session.GetDungeonPreviewRewardItems(idx, nextTier);
-                float y = -82f - i * 252f;
+                float y = -90f - row * 284f;
 
-                // 宽幅所见即所得实景横幅卡（1004×240，5 张满屏不溢出，整卡可点进备战选层弹窗！）
-                var card = UiTokens.MakeRect($"DungBanner_{i}", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(1004f, 240f));
+                // 宽幅所见即所得实景横幅卡（1004×264 与 960×224 原图 1.12x 近原生零畸变，4 张清爽零重复，整卡可点进备战选层！）
+                var card = UiTokens.MakeRect($"DungBanner_{idx}", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(1004f, 264f));
                 UiTokens.AddImage(card, GetDungeonBannerSprite(idx), Color.white, true, Image.Type.Simple);
                 card.gameObject.AddComponent<UiPressScale>();
                 card.gameObject.AddComponent<Button>().onClick.AddListener(() =>
@@ -461,38 +484,35 @@ namespace ShadowForge.UI
                 UiTokens.AddImage(UiTokens.MakeStretch("Fr", box), UiTokens.UiSprite("ui_slot_frame"), Color.white);
             }
 
-            // 底部双漫画大钮：单次探索 / 一键探索
+            // 底部双漫画大钮：左侧单次探脉 + 右侧主推轻度减负【一键掘磨共鸣】（1键自动探矿+打磨+入阵+溢出熔红晶！）
             bool canExplore = p.CavernStamina >= 5 && queuedCount < 6;
-            UiTokens.MakeComicButton(_fullBody, "Explore1", new Vector2(0.5f, 0f), new Vector2(-228f, 38f), new Vector2(424f, 102f),
-                queuedCount >= 6 ? "队列已满" : "探索灵脉 (-5体)",
-                canExplore ? UiBtnStyle.Gold : UiBtnStyle.Stone, 32, () =>
+            bool canOneKeyHarvest = p.CavernStamina >= 5 || (queuedCount > 0 && p.CavernStamina >= 3);
+            UiTokens.MakeComicButton(_fullBody, "Explore1", new Vector2(0.5f, 0f), new Vector2(-334f, 38f), new Vector2(312f, 102f),
+                queuedCount >= 6 ? "队列已满" : "单次探脉 (-5)",
+                canExplore ? UiBtnStyle.Jade : UiBtnStyle.Stone, 28, () =>
                 {
                     if (_session.TryExploreCavern(false, out int rar, out int dust))
                     {
-                        _cavernNotice = $"★ 探脉有喜！掘得【{GameSession.CrystalNames[rar]}】并获灵尘 +{dust}！";
+                        _cavernNotice = $"★ 探脉有喜！掘得【{GameSession.CrystalNames[rar]}】并获红晶 +{dust}！";
                         ProceduralSfx.I?.Play("loot", 0.85f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
                 }, canExplore);
 
-            UiTokens.MakeComicButton(_fullBody, "ExploreAll", new Vector2(0.5f, 0f), new Vector2(228f, 38f), new Vector2(424f, 102f),
-                queuedCount >= 6 ? "前往打磨 →" : "一 键 探 索",
-                queuedCount >= 6 ? UiBtnStyle.Jade : (canExplore ? UiBtnStyle.Jade : UiBtnStyle.Stone), 34, () =>
+            UiTokens.MakeComicButton(_fullBody, "OneKeyHarvestAll", new Vector2(0.5f, 0f), new Vector2(166f, 38f), new Vector2(648f, 102f),
+                canOneKeyHarvest ? "★ 一键掘磨共鸣（自动涨战）" : "体力不足（点右上补体）",
+                canOneKeyHarvest ? UiBtnStyle.Gold : UiBtnStyle.Stone, 30, () =>
                 {
-                    if (queuedCount >= 6)
+                    if (_session.TryOneKeyCavernHarvest(out int expCnt, out int polCnt, out int upCnt, out int dustAdd, out int goldAdd, out int pwrDelta))
                     {
-                        _dungeonTab = 2;
-                        RebuildContent(DrawerKind.Dungeon);
-                    }
-                    else if (_session.TryExploreCavern(true, out int rar, out int dust))
-                    {
-                        _cavernNotice = $"★ 一键探脉满载而归！最高得【{GameSession.CrystalNames[rar]}】 · 灵尘 +{dust}";
-                        ProceduralSfx.I?.Play("levelup", 0.85f);
+                        string pwrStr = pwrDelta > 0 ? $" · 战力 +{UiTokens.FormatCompactNum(pwrDelta)}" : "";
+                        _cavernNotice = $"★ 探矿{expCnt}次 · 精磨{polCnt}晶 · 灵阵跃升{upCnt}处 · 红晶+{dustAdd}{pwrStr}";
+                        ProceduralSfx.I?.Play("levelup", 0.88f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
-                }, canExplore || queuedCount >= 6);
+                }, canOneKeyHarvest);
         }
 
         // ==================== 页签 2：灵晶打磨（对标视频 2 0:16~0:26！） ====================

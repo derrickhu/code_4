@@ -235,7 +235,7 @@ namespace ShadowForge.Sim
             new AchievementDef { Id = 0,  Title = "初试锋芒：累计斩妖 30 只",      Metric = "kills",    Target = 30,        RewardJade = 80 },
             new AchievementDef { Id = 1,  Title = "百妖斩：累计斩妖 300 只",       Metric = "kills",    Target = 300,       RewardJade = 180 },
             new AchievementDef { Id = 2,  Title = "千魔伏诛：累计斩妖 2,000 只",   Metric = "kills",    Target = 2000,      RewardJade = 360 },
-            new AchievementDef { Id = 3,  Title = "魂晶召装：魂晶召唤 20 次",      Metric = "crafts",   Target = 20,        RewardJade = 100 },
+            new AchievementDef { Id = 3,  Title = "魂晶施法：累计消耗 100 魂晶", Metric = "soul_spent", Target = 100,   RewardJade = 100 },
             new AchievementDef { Id = 4,  Title = "断舍离：分解装备 80 件",        Metric = "salvages", Target = 80,        RewardJade = 140 },
             new AchievementDef { Id = 5,  Title = "破境先锋：通关第 3 关",         Metric = "stage",    Target = 3,         RewardJade = 160 },
             new AchievementDef { Id = 6,  Title = "十关宗师：通关第 10 关",        Metric = "stage",    Target = 10,        RewardJade = 260 },
@@ -272,9 +272,9 @@ namespace ShadowForge.Sim
         public static readonly ShopOfferDef[] DailyShopOffers =
         {
             new ShopOfferDef { SlotIdx = 0, Name = "魂晶袋 ×30",     CostCur = CurrencyType.Gold, CostAmt = 260, RewardCur = CurrencyType.SoulStone,     RewardAmt = 30,  DailyLimit = 3 },
-            new ShopOfferDef { SlotIdx = 1, Name = "强化石 ×6",      CostCur = CurrencyType.Gold, CostAmt = 340, RewardCur = CurrencyType.EnhanceStone,  RewardAmt = 6,   DailyLimit = 3 },
+            new ShopOfferDef { SlotIdx = 1, Name = "强化精铁 ×6",    CostCur = CurrencyType.Gold, CostAmt = 340, RewardCur = CurrencyType.EnhanceStone,  RewardAmt = 6,   DailyLimit = 3 },
             new ShopOfferDef { SlotIdx = 2, Name = "心法残卷 ×8",    CostCur = CurrencyType.Gold, CostAmt = 380, RewardCur = CurrencyType.TalentScroll,  RewardAmt = 8,   DailyLimit = 3 },
-            new ShopOfferDef { SlotIdx = 3, Name = "灵尘宝箱 ×260",  CostCur = CurrencyType.Jade, CostAmt = 45,  RewardCur = CurrencyType.ArcaneDust,    RewardAmt = 260, DailyLimit = 3 },
+            new ShopOfferDef { SlotIdx = 3, Name = "红晶宝箱 ×260",  CostCur = CurrencyType.Jade, CostAmt = 45,  RewardCur = CurrencyType.ArcaneDust,    RewardAmt = 260, DailyLimit = 3 },
             new ShopOfferDef { SlotIdx = 4, Name = "加速符 ×3",      CostCur = CurrencyType.Jade, CostAmt = 40,  RewardCur = CurrencyType.SpeedupTicket, RewardAmt = 3,   DailyLimit = 3 },
             new ShopOfferDef { SlotIdx = 5, Name = "秘境令 ×2",      CostCur = CurrencyType.Jade, CostAmt = 60,  RewardCur = CurrencyType.DungeonTicket, RewardAmt = 2,   DailyLimit = 2 },
         };

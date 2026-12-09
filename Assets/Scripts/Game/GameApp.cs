@@ -32,10 +32,56 @@ namespace ShadowForge
         bool _skillStudy;
         bool _enemyStudy;
         float _autoSaveTimer;
+        float _lastArenaFetchTime = -999f;
+        bool _fetchingArenaRivals;
         BattlePhase _lastTrackedPhase = BattlePhase.Running;
         int _lastTrackedSpec = -1;
         int _lastTrackedCrafts = 0;
         bool _reportedFirstEquip;
+
+        /// <summary>异步拉取云端真实玩家镜像（30 秒内节流复用，零阻塞打开演武场）。</summary>
+        public void RefreshCloudArenaRivalsAsync(Action onUpdated = null, bool force = false)
+        {
+            if (_session == null || _studioAuditMode || _fetchingArenaRivals) return;
+            if (!force && Time.unscaledTime - _lastArenaFetchTime < 30f && _session.HasCloudArenaRivals) return;
+            _fetchingArenaRivals = true;
+            _lastArenaFetchTime = Time.unscaledTime;
+            StartCoroutine(CoFetchArenaRivals(onUpdated));
+        }
+
+        IEnumerator CoFetchArenaRivals(Action onUpdated)
+        {
+            int pwr = Math.Max(1200, _sim != null ? _sim.Stats.TotalPower : _session.Profile.HighestPower);
+            int rank = Math.Max(1, _session.Profile.ArenaRank);
+            int score = Math.Max(1000, _session.Profile.ArenaScore);
+            yield return CloudBackend.FetchArenaRivals(pwr, rank, score, (data, err) =>
+            {
+                _fetchingArenaRivals = false;
+                if (data == null || data.rivals == null || _session == null) return;
+                var list = new System.Collections.Generic.List<GameSession.ArenaRivalDef>(data.rivals.Length);
+                for (int i = 0; i < data.rivals.Length; i++)
+                {
+                    var d = data.rivals[i];
+                    if (d == null || d.power <= 0 || string.IsNullOrEmpty(d.name)) continue;
+                    int rLv = Math.Clamp(d.realmLevel, 0, MetaConfig.Realms.Length - 1);
+                    int spec = Math.Clamp(d.specIndex, 0, SkillAndTalentConfig.SpecNames.Length - 1);
+                    string realmName = MetaConfig.Realms[rLv].Name;
+                    string specName = SkillAndTalentConfig.SpecNames[spec];
+                    list.Add(new GameSession.ArenaRivalDef
+                    {
+                        MirrorId = d.mirrorId ?? "",
+                        Name = d.name,
+                        Title = $"{realmName} · {specName}",
+                        Power = d.power,
+                        Rank = Math.Max(1, d.rank),
+                        SpecIndex = spec,
+                        IsRealPlayer = true,
+                    });
+                }
+                _session.SetCloudArenaRivals(list);
+                onUpdated?.Invoke();
+            });
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -291,11 +337,11 @@ namespace ShadowForge
             }
             _lastTrackedSpec = curSpec;
 
-            // 3. 前 15 秒核心爽点：首次魂晶召唤到达率
-            int curCrafts = _session.Profile.TotalCrafts;
-            if (curCrafts >= 1 && _lastTrackedCrafts == 0)
+            // 3. 前 15 秒核心爽点：首次魂晶施法到达率（同时兼容历史 TotalCrafts 存档与新版 total_soul_spent）
+            int curSoulUse = Math.Max(_session.Profile.TotalCrafts, _session.Profile.GetExtInt("total_soul_spent", 0));
+            if (curSoulUse >= 1 && _lastTrackedCrafts == 0)
                 Analytics.GuideStep("first_soul_summon", _sim.StageIndex, _session.Profile.HighestStageCleared);
-            _lastTrackedCrafts = curCrafts;
+            _lastTrackedCrafts = curSoulUse;
 
             for (int i = 0; i < _sim.Events.Count; i++)
             {

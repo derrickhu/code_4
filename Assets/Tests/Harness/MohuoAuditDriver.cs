@@ -430,7 +430,7 @@ namespace Mohuo.TestHarness
                 Label = "秘境·副本大厅",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Dungeon, 0, false),
+                EnterRoutine = () => OpenDungeonHallForAudit(),
             },
             new AuditScenario
             {
@@ -604,7 +604,7 @@ namespace Mohuo.TestHarness
                 Label = "演武场·竞技排行",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Arena, 0, false),
+                EnterRoutine = () => OpenArenaHallForAudit(),
             },
             new AuditScenario
             {
@@ -1560,6 +1560,34 @@ namespace Mohuo.TestHarness
             yield return null;
         }
 
+        private IEnumerator OpenDungeonHallForAudit()
+        {
+            // 预设红晶矿洞首通，使 15_dungeon_banners 同屏验收【4 座无重复秘境 + 顶栏一键全扫 + 观影补令】零重叠布局！
+            if (Session.Profile.DungeonClearedTier[0] <= 0) Session.Profile.DungeonClearedTier[0] = 1;
+            if (Session.Profile.DailyDungeonLeft[0] <= 0) Session.Profile.DailyDungeonLeft[0] = 2;
+            yield return OpenInspectTab(DrawerKind.Dungeon, 0, false);
+        }
+
+        private IEnumerator OpenArenaHallForAudit()
+        {
+            // 注入 1 位真实云端镜像样例 + 2 位【宗师幻影】，验收真假分离双标签与【实机切磋】按钮排版
+            int myPwr = System.Math.Max(1200, Sim.Stats.TotalPower);
+            Session.SetCloudArenaRivals(new System.Collections.Generic.List<GameSession.ArenaRivalDef>
+            {
+                new GameSession.ArenaRivalDef
+                {
+                    MirrorId = "audit_real_1",
+                    Name = "沧澜剑·039F",
+                    Title = "筑基初阶 · 狂刃",
+                    Power = (int)(myPwr * 0.84f),
+                    Rank = System.Math.Max(1, Session.Profile.ArenaRank - 6),
+                    SpecIndex = 0,
+                    IsRealPlayer = true,
+                },
+            });
+            yield return OpenInspectTab(DrawerKind.Arena, 0, false);
+        }
+
         private IEnumerator EnterMartialArenaCombat()
         {
             ClearLootPopups();
@@ -1567,7 +1595,7 @@ namespace Mohuo.TestHarness
             Hud.AuditDrawerHost?.HideSubModal();
             Hud.OpenDrawerForInspect(DrawerKind.None);
             Sim.DebugEquipFullSet(2);
-            Sim.EnterDungeon(BattleMode.DungeonArena, 1);
+            Sim.EnterArenaDuel("沧澜剑·039F", System.Math.Max(1200, (int)(Sim.Stats.TotalPower * 0.85f)), 0, true, 18);
             for (int i = 0; i < 24; i++) Sim.Tick(0.05f);
             if (Sim.Enemies.Count > 0)
             {

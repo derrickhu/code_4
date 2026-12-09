@@ -775,6 +775,31 @@ namespace ShadowForge.Sim
             }
         }
 
+        // 演武场真 1v1 擂台对决上下文（支持云端真人异步镜像与宗师幻影）
+        public bool ArenaDuelActive { get; private set; }
+        public string ArenaDuelRivalName { get; private set; } = "";
+        public int ArenaDuelRivalPower { get; private set; }
+        public int ArenaDuelRivalSpec { get; private set; }
+        public bool ArenaDuelIsRealPlayer { get; private set; }
+
+        bool _pendingCustomArenaDuel;
+        string _pendingArenaName = "";
+        int _pendingArenaPower;
+        int _pendingArenaSpec;
+        bool _pendingArenaRealPlayer;
+
+        public bool EnterArenaDuel(string rivalName, int rivalPower, int rivalSpecIndex, bool isRealPlayer, int displayTier = 1)
+        {
+            _pendingCustomArenaDuel = true;
+            _pendingArenaName = string.IsNullOrEmpty(rivalName) ? "玄影剑宗" : rivalName;
+            _pendingArenaPower = Math.Max(800, rivalPower);
+            _pendingArenaSpec = Math.Clamp(rivalSpecIndex, 0, 2);
+            _pendingArenaRealPlayer = isRealPlayer;
+            bool ok = EnterDungeon(BattleMode.DungeonArena, Math.Max(1, displayTier));
+            _pendingCustomArenaDuel = false;
+            return ok;
+        }
+
         public bool EnterDungeon(BattleMode mode, int towerFloor = 1)
         {
             if (mode == BattleMode.MainCampaign) return false;
@@ -915,37 +940,98 @@ namespace ShadowForge.Sim
             }
             else if (mode == BattleMode.DungeonArena)
             {
-                // ④ 演武剑台：山巅朱檐演武擂台 1v1 单挑真侠客镜像【玄影剑宗】（10 管血条 + 半血剑意金盾！）
+                // ④ 演武场真 1v1 山巅擂台实机对决（支持云端真人异步镜像与诚实标注的宗师幻影，10 管血条 + 半血剑意金盾！）
                 DungeonTimeLimit = 35f;
                 DungeonTimerLeft = 35f;
                 DungeonSubWave = 1;
                 DungeonSubWaveTotal = 1;
-                DungeonActiveAffix = "1v1 宗师镜像 · 半血剑意护体";
-                var rival = new EnemyUnit
+
+                if (_pendingCustomArenaDuel)
                 {
-                    Id = _nextId++,
-                    Type = EnemyArchetype.BossTreant,
-                    Role = EnemyRole.BossMelee,
-                    Projectile = EnemyProjectileKind.None,
-                    BossMechanic = BossMechanicKind.MoltenShield,
-                    Name = $"玄影剑宗 · 第{tier}阶",
-                    ArtKey = "Enemies/dg_mirror_swordsman",
-                    VisualScale = 1.32f,
-                    IsElite = true,
-                    IsBoss = true,
-                    IsDummy = false,
-                    CrystalStageGatesLeft = 1, // 半血触发「剑意护体」金盾转阶段！
-                    MaxHp = (long)Math.Clamp(Math.Round(7200.0 * Math.Pow(1.58, Math.Min(tier - 1, 35))), 6400.0, 8e12),
-                    Attack = (int)Math.Clamp(Math.Round(46.0 * Math.Pow(1.34, Math.Min(tier - 1, 35))), 18.0, 8_000_000.0),
-                    MoveSpeed = 1.65f,
-                    AttackRange = 1.85f,
-                    AttackInterval = 1.45f,
-                    AttackTimer = 1.05f,
-                    SpecialCooldown = 5.2f,
-                    X = HeroX + 2.65f
-                };
-                rival.Hp = rival.MaxHp;
-                Enemies.Add(rival);
+                    ArenaDuelActive = true;
+                    ArenaDuelRivalName = _pendingArenaName;
+                    ArenaDuelRivalPower = _pendingArenaPower;
+                    ArenaDuelRivalSpec = _pendingArenaSpec;
+                    ArenaDuelIsRealPlayer = _pendingArenaRealPlayer;
+
+                    string specLbl = _pendingArenaSpec == 0 ? "狂刃" : (_pendingArenaSpec == 1 ? "墨风" : "霸体");
+                    string tagLbl = _pendingArenaRealPlayer ? "云端真人镜像" : "宗师幻影试炼";
+                    DungeonActiveAffix = $"1v1 {tagLbl} · {specLbl}流派 · 半血剑盾";
+
+                    BossMechanicKind duelMech = _pendingArenaSpec switch
+                    {
+                        0 => BossMechanicKind.FrenzyAssault,
+                        1 => BossMechanicKind.IronArmor,
+                        _ => BossMechanicKind.MoltenShield
+                    };
+
+                    double myPwr = Math.Max(100.0, Stats.TotalPower);
+                    double ratio = Math.Clamp(_pendingArenaPower / myPwr, 0.25, 8.0);
+                    double heroCrit = 1.0 + Stats.CritRate * Math.Max(0.0, Stats.CritMult - 1.0);
+                    double heroDps = Math.Max(120.0, Stats.Attack * Stats.AttackSpeed * heroCrit * (1.85 + 0.55 * Stats.SkillDamageBonus));
+                    long rivalHp = (long)Math.Clamp(Math.Round(heroDps * 13.5 * Math.Pow(ratio, 0.94)), 3600.0, 8e12);
+                    int rivalAtk = (int)Math.Clamp(Math.Round((Stats.MaxHp * 0.085 + Stats.Defense * 0.50) * Math.Pow(ratio, 0.88)), 16.0, 8_000_000.0);
+
+                    var rival = new EnemyUnit
+                    {
+                        Id = _nextId++,
+                        Type = EnemyArchetype.BossTreant,
+                        Role = EnemyRole.BossMelee,
+                        Projectile = EnemyProjectileKind.None,
+                        BossMechanic = duelMech,
+                        Name = _pendingArenaName,
+                        ArtKey = "Enemies/dg_mirror_swordsman",
+                        VisualScale = 1.32f,
+                        IsElite = true,
+                        IsBoss = true,
+                        IsDummy = false,
+                        CrystalStageGatesLeft = 1,
+                        MaxHp = rivalHp,
+                        Attack = rivalAtk,
+                        MoveSpeed = 1.70f,
+                        AttackRange = 1.85f,
+                        AttackInterval = _pendingArenaSpec == 0 ? 1.25f : 1.45f,
+                        AttackTimer = 0.95f,
+                        SpecialCooldown = 4.8f,
+                        X = HeroX + 2.65f
+                    };
+                    rival.Hp = rival.MaxHp;
+                    Enemies.Add(rival);
+                }
+                else
+                {
+                    ArenaDuelActive = false;
+                    ArenaDuelRivalName = $"玄影剑宗 · 第{tier}阶";
+                    ArenaDuelRivalPower = 0;
+                    ArenaDuelRivalSpec = 2;
+                    ArenaDuelIsRealPlayer = false;
+                    DungeonActiveAffix = "1v1 宗师镜像 · 半血剑意护体";
+                    var rival = new EnemyUnit
+                    {
+                        Id = _nextId++,
+                        Type = EnemyArchetype.BossTreant,
+                        Role = EnemyRole.BossMelee,
+                        Projectile = EnemyProjectileKind.None,
+                        BossMechanic = BossMechanicKind.MoltenShield,
+                        Name = $"玄影剑宗 · 第{tier}阶",
+                        ArtKey = "Enemies/dg_mirror_swordsman",
+                        VisualScale = 1.32f,
+                        IsElite = true,
+                        IsBoss = true,
+                        IsDummy = false,
+                        CrystalStageGatesLeft = 1, // 半血触发「剑意护体」金盾转阶段！
+                        MaxHp = (long)Math.Clamp(Math.Round(7200.0 * Math.Pow(1.58, Math.Min(tier - 1, 35))), 6400.0, 8e12),
+                        Attack = (int)Math.Clamp(Math.Round(46.0 * Math.Pow(1.34, Math.Min(tier - 1, 35))), 18.0, 8_000_000.0),
+                        MoveSpeed = 1.65f,
+                        AttackRange = 1.85f,
+                        AttackInterval = 1.45f,
+                        AttackTimer = 1.05f,
+                        SpecialCooldown = 5.2f,
+                        X = HeroX + 2.65f
+                    };
+                    rival.Hp = rival.MaxHp;
+                    Enemies.Add(rival);
+                }
             }
             else if (mode == BattleMode.DungeonGuildBoss)
             {

@@ -74,6 +74,46 @@ namespace ShadowForge.Platform
         public string clientFingerprint;
     }
 
+    [Serializable]
+    public sealed class ArenaRivalsReqBody
+    {
+        public int power;
+        public int rank;
+        public int score;
+    }
+
+    [Serializable]
+    public sealed class CloudArenaRivalDto
+    {
+        public string mirrorId;
+        public string name;
+        public int realmLevel;
+        public int stage;
+        public int specIndex;
+        public int power;
+        public int score;
+        public int rank;
+        public bool isRealPlayer;
+    }
+
+    [Serializable]
+    public sealed class CloudArenaRivalsData
+    {
+        public CloudArenaRivalDto[] rivals;
+        public int realCount;
+        public int poolSize;
+        public long serverTs;
+    }
+
+    [Serializable]
+    public sealed class CloudArenaRivalsReply
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public CloudArenaRivalsData data;
+    }
+
     /// <summary>
     /// 《刷宝大侠》极薄平台适配层（100% 经工作室唯一统一包 com.gp.publish-sdk 驱动）：
     /// - 统一初始化 PublishSdk（登录、CloudBase 双域容灾 HTTP、经分埋点、旁路 GameManage）；
@@ -253,6 +293,54 @@ namespace ShadowForge.Platform
                     ? reply.error
                     : (status == 0 && !string.IsNullOrEmpty(netErr) ? netErr : "HTTP " + status));
             done?.Invoke(status, reply, desc);
+        }
+
+        /// <summary>拉取云端真实玩家异步镜像（用于演武场 1v1 实机对战；冷启动不足 3 人时由前端以【宗师幻影】透明补位）。</summary>
+        public static IEnumerator FetchArenaRivals(int myPower, int myRank, int myScore, Action<CloudArenaRivalsData, string> done)
+        {
+            string err = null;
+            yield return EnsureToken(e => err = e);
+            if (err != null)
+            {
+                done?.Invoke(null, err);
+                yield break;
+            }
+
+            string json = JsonUtility.ToJson(new ArenaRivalsReqBody
+            {
+                power = Math.Max(1200, myPower),
+                rank = Math.Max(1, myRank),
+                score = Math.Max(1000, myScore),
+            });
+
+            long status = 0;
+            string text = null;
+            string netErr = null;
+            yield return PostJson(CloudConfig.ArenaRivalsPath, json, Token, CloudConfig.RequestTimeoutSec, (s, t, e) => { status = s; text = t; netErr = e; });
+
+            if (status == 401)
+            {
+                ClearToken();
+                yield return EnsureToken(e => err = e, true);
+                if (err != null)
+                {
+                    done?.Invoke(null, err);
+                    yield break;
+                }
+                yield return PostJson(CloudConfig.ArenaRivalsPath, json, Token, CloudConfig.RequestTimeoutSec, (s, t, e) => { status = s; text = t; netErr = e; });
+            }
+
+            CloudArenaRivalsReply reply = null;
+            if (!string.IsNullOrEmpty(text))
+            {
+                try { reply = JsonUtility.FromJson<CloudArenaRivalsReply>(text); }
+                catch (Exception) { reply = null; }
+            }
+
+            if (status == 200 && reply != null && reply.ok && reply.data != null)
+                done?.Invoke(reply.data, null);
+            else
+                done?.Invoke(null, reply != null && !string.IsNullOrEmpty(reply.error) ? reply.error : (netErr ?? $"HTTP {status}"));
         }
 
         /// <summary>统一走 PublishSdk.Http（主备双域容灾），供 mohuo-api 云存档与活服配置复用。</summary>

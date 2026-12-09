@@ -112,11 +112,12 @@ namespace ShadowForge.UI
                     UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), Color.white);
                     UiTokens.AddIcon(card, "Gate", UiTokens.UiSprite("nav_sect"), new Vector2(0f, 0.5f), new Vector2(32f, 0f), new Vector2(154f, 154f));
 
+                    OfflineRewardCalc.CalculateHourlyRates(_session.Profile, out int gPerHr, out int dPerHr, out int sPerHr, out _);
                     string signLine = signed
                         ? $"<color=#145C2B>✓ 今日第 {todayIdx + 1} 日签到已完成（{todayDesc}）</color>\n明日第 {nextIdx + 1} 日预告：{nextDesc}"
                         : $"今日第 {todayIdx + 1} 日签到：{todayDesc}";
                     string info =
-                        $"离线聚灵产率：\n  铜钱 +{Mathf.RoundToInt(390 * (1f + (_session.Profile.StageIndex - 1) * 0.32f))}/小时\n  红晶 +{Mathf.RoundToInt(390 * (1f + (_session.Profile.StageIndex - 1) * 0.32f))}/小时\n\n" +
+                        $"离线聚灵产率（实时含境界加成）：\n  铜钱 +{UiTokens.FormatCompactNum(gPerHr)}/时 · 红晶 +{UiTokens.FormatCompactNum(dPerHr)}/时 · 魂晶 +{sPerHr}/时\n\n" +
                         $"神兵图鉴：已收录 {codex} 件（全属性 +{Mathf.Min(50f, codex * 1.5f):0.#}%）\n" +
                         signLine;
                     var txtRt = UiTokens.MakeRect("Txt", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(204f, 0f), new Vector2(-222f, 386f));
@@ -207,8 +208,9 @@ namespace ShadowForge.UI
                             _dailySevenTab = 0;
                             OpenSectLandmarkModal(2);
                         });
+                    int curAgeDay = Math.Min(7, _session.GetAccountAgeDay());
                     UiTokens.MakeComicButton(body, "TabSeven", new Vector2(0.5f, 1f), new Vector2(222f, -8f), new Vector2(424f, 72f),
-                        "七日冲刺 (14项)", _dailySevenTab == 1 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
+                        $"七日冲刺 (第{curAgeDay}/7日)", _dailySevenTab == 1 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
                         {
                             _dailySevenTab = 1;
                             OpenSectLandmarkModal(2);
@@ -291,6 +293,7 @@ namespace ShadowForge.UI
                             int gid = i;
                             var g = SkillAndTalentConfig.SevenDayTasks[i];
                             int prog = Mathf.Min(_session.GetSevenDayProgress(gid), g.Target);
+                            bool dayUnlocked = _session.IsSevenDayDayUnlocked(gid);
                             bool claimed = _session.IsSevenDayClaimed(gid);
                             bool can = _session.CanClaimSevenDay(gid);
 
@@ -302,8 +305,9 @@ namespace ShadowForge.UI
                             UiTokens.AddText(tRt, $"{g.Title}\n进度 {prog:N0}/{g.Target:N0} · {ShopCurrencyName(g.RewardCur)}×{g.RewardAmt}",
                                 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
+                            string btnLabel = claimed ? "已领取" : (!dayUnlocked ? $"第{g.Day}日开" : (can ? "领 取" : "未达成"));
                             UiTokens.MakeComicButton(row, "Claim", new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(190f, 76f),
-                                claimed ? "已领取" : (can ? "领 取" : "未达成"), can ? UiBtnStyle.Jade : UiBtnStyle.Stone, 30, () =>
+                                btnLabel, can ? UiBtnStyle.Jade : UiBtnStyle.Stone, 30, () =>
                                 {
                                     if (_session.TryClaimSevenDay(gid))
                                     {

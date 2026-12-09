@@ -516,7 +516,12 @@ namespace ShadowForge
                     int dIdx = GameSession.BattleModeToDungeonIndex(_sim.Mode);
                     int tier = Math.Max(1, _sim.DungeonFloor);
                     string title;
-                    if (dIdx >= 0 && dIdx <= 4)
+                    if (_sim.Mode == BattleMode.DungeonArena && _sim.ArenaDuelActive)
+                    {
+                        string tag = _sim.ArenaDuelIsRealPlayer ? "云端真人镜像" : "宗师幻影";
+                        title = $"演武对决 · {_sim.ArenaDuelRivalName} ({tag})";
+                    }
+                    else if (dIdx >= 0 && dIdx <= 4)
                     {
                         var info = GameSession.GetDungeonDisplayInfo(dIdx);
                         string tStr = dIdx == 1 ? $"难度 {tier}" : $"第 {tier} {info.TierUnit}";
@@ -619,9 +624,19 @@ namespace ShadowForge
                     else
                     {
                         if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.gameObject.SetActive(true);
-                        _txtDungeonInfo.text = $"演武剑台 · 第{tier}阶（1v1 决战玄影剑宗）";
-                        if (_dungeonProgFill != null) _dungeonProgFill.color = ArtLib.Hex("B86BFF");
-                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.text = $"宗师镜像压制进度 {Mathf.RoundToInt(prog * 100f)}%";
+                        if (_sim.ArenaDuelActive)
+                        {
+                            string tag = _sim.ArenaDuelIsRealPlayer ? "真人镜像" : "宗师幻影";
+                            _txtDungeonInfo.text = $"演武擂台 · 对决【{_sim.ArenaDuelRivalName}】({tag})";
+                            if (_dungeonProgFill != null) _dungeonProgFill.color = ArtLib.Hex("B86BFF");
+                            if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.text = $"1v1 擂台压制进度 {Mathf.RoundToInt(prog * 100f)}%";
+                        }
+                        else
+                        {
+                            _txtDungeonInfo.text = $"演武剑台 · 第{tier}阶（1v1 决战玄影剑宗）";
+                            if (_dungeonProgFill != null) _dungeonProgFill.color = ArtLib.Hex("B86BFF");
+                            if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.text = $"宗师镜像压制进度 {Mathf.RoundToInt(prog * 100f)}%";
+                        }
                     }
                 }
             }
@@ -1038,7 +1053,7 @@ namespace ShadowForge
                 case CurrencyType.SoulStone: return "魂晶";
                 case CurrencyType.Jade: return "灵玉";
                 case CurrencyType.TalentScroll: return "心法残卷";
-                case CurrencyType.EnhanceStone: return "强化石";
+                case CurrencyType.EnhanceStone: return "强化精铁";
                 case CurrencyType.SpeedupTicket: return "加速符";
                 default: return "秘境令";
             }

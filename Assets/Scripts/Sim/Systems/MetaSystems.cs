@@ -8,6 +8,22 @@ namespace ShadowForge.Sim
     /// </summary>
     public static class OfflineRewardCalc
     {
+        /// <summary>单一真源：计算当前角色每小时离线聚灵实际产率（UI 展示与离线结算 100% 同源，杜绝虚标）。</summary>
+        public static void CalculateHourlyRates(SaveData profile, out int goldPerHr, out int dustPerHr, out int soulPerHr, out int expPerHr)
+        {
+            int stage = profile != null ? Math.Max(1, profile.StageIndex) : 1;
+            int realm = profile != null ? Math.Max(0, profile.RealmLevel) : 0;
+            int ads = profile != null ? profile.TotalAdWatches : 0;
+            double realmBonus = realm >= 6 ? 1.15 : 1.0;
+            double honorBonus = ads >= 30 ? 1.20 : 1.0;
+            double mult = (1.0 + (stage - 1) * 0.32) * (1.0 + realm * 0.12) * realmBonus * honorBonus;
+
+            goldPerHr = Math.Max(10, (int)Math.Round(60.0 * 6.5 * mult));
+            dustPerHr = Math.Max(5, (int)Math.Round(60.0 * 2.6 * mult));
+            soulPerHr = (int)Math.Floor(60.0 * 0.8); // 每小时稳定聚 48 魂晶，8 小时离线 ≈ 384 枚（双倍 ≈ 768）
+            expPerHr = Math.Max(10, (int)Math.Round(60.0 * 10.0 * mult));
+        }
+
         public static OfflineRewardSummary Calculate(SaveData profile, long nowUtcSec)
         {
             var res = new OfflineRewardSummary();

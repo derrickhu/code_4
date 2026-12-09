@@ -217,12 +217,15 @@ namespace ShadowForge.Sim
         public sealed class DungeonSettlementSnapshot
         {
             public BattleMode Mode;
-            public int DungeonIndex; // 0..4 妖窟五大秘境（0红晶矿洞 1妖王悬赏 2无尽剑塔 3演武剑台 4镇魔试炼）
+            public int DungeonIndex; // 0红晶矿洞 1妖王悬赏 2无尽剑塔 3演武场1v1对决 4镇魔试炼
             public string DungeonName;
             public int Tier;
             public string TierUnit;
             public bool Victory;
             public bool IsSweep;
+            public bool IsArenaDuel;
+            public bool RivalIsRealPlayer;
+            public string RivalName;
             public bool FirstClearSweepUnlocked;
             public float ElapsedSec;
             public long DamageDealt;
@@ -232,6 +235,9 @@ namespace ShadowForge.Sim
             public string BonusEquipName;
             public readonly List<DungeonRewardItem> Rewards = new List<DungeonRewardItem>(6);
         }
+
+        /// <summary>妖窟秘境大厅展示的 4 座无重复 PVE 专属秘境索引（演武场已独立至底栏第 5 格真 1v1 擂台）。</summary>
+        public static readonly int[] PveDungeonIndices = { 0, 1, 2, 4 };
 
         public DungeonSettlementSnapshot LastDungeonSettlement { get; private set; }
 
@@ -553,6 +559,7 @@ namespace ShadowForge.Sim
                 ? Math.Clamp(overrideTier, 1, GetDungeonNextTier(dungeonIdx))
                 : GetDungeonNextTier(dungeonIdx);
             LastDungeonSettlement = null;
+            if (dungeonIdx == 3) _hasPendingArenaRival = false;
             bool ok = Battle.EnterDungeon(mode, tierToRun);
             if (ok && dungeonIdx != 3) { Profile.TotalDungeonRuns++; RecordDailyActivityAction("daily_act_dungeons", 1); }
             if (ok && dungeonIdx == 3) { Profile.TotalArenaBattles++; RecordDailyActivityAction("daily_act_shop_arena", 1); }
@@ -617,6 +624,57 @@ namespace ShadowForge.Sim
                 : Battle.Stats.Attack * 80L;
             GrantDungeonRewards(mode, true, sweepDmg, sweptTier, isSweep: true);
             CommitMutation(MutationPresets.MetaProgress);
+            return true;
+        }
+
+        /// <summary>统计当前所有已首通且尚有每日免费次数的 PVE 秘境可一键扫荡总次数（绝不擅自消耗秘境令）。</summary>
+        public int GetSweepableFreeDungeonCount()
+        {
+            int total = 0;
+            for (int i = 0; i < PveDungeonIndices.Length; i++)
+            {
+                int idx = PveDungeonIndices[i];
+                if (idx == 2) continue; // 无尽剑塔为无限爬塔，无扫荡
+                if (GetDungeonClearedTier(idx) <= 0) continue;
+                total += GetDungeonDailyFreeLeft(idx);
+            }
+            return total;
+        }
+
+        /// <summary>轻度减负：一键扫荡全部已首通且仍有每日免费次数的 PVE 秘境（只耗免费次数，绝不误烧秘境令）。</summary>
+        public bool TrySweepAllClearedDungeons(out int totalSweeps, out string summary)
+        {
+            totalSweeps = 0;
+            summary = "";
+            var parts = new List<string>(3);
+
+            for (int i = 0; i < PveDungeonIndices.Length; i++)
+            {
+                int idx = PveDungeonIndices[i];
+                if (idx == 2) continue;
+                if (GetDungeonClearedTier(idx) <= 0) continue;
+
+                int freeLeft = GetDungeonDailyFreeLeft(idx);
+                if (freeLeft <= 0) continue;
+
+                int sweptHere = 0;
+                while (GetDungeonDailyFreeLeft(idx) > 0)
+                {
+                    if (!TrySweepDungeon(idx, out _)) break;
+                    sweptHere++;
+                    totalSweeps++;
+                }
+                if (sweptHere > 0)
+                    parts.Add($"{GetDungeonDisplayInfo(idx).Name}×{sweptHere}");
+            }
+
+            if (totalSweeps <= 0)
+            {
+                summary = "暂无可免费一键扫荡的已通秘境";
+                return false;
+            }
+            summary = $"一键全扫完成（共 {totalSweeps} 次）：{string.Join(" · ", parts)}";
+            PushLog(summary);
             return true;
         }
 
@@ -749,7 +807,42 @@ namespace ShadowForge.Sim
             }
             else if (mode == BattleMode.DungeonArena)
             {
-                if (victory)
+                if (_hasPendingArenaRival)
+                {
+                    var r = _pendingArenaRival;
+                    _hasPendingArenaRival = false;
+                    snap.IsArenaDuel = true;
+                    snap.RivalName = r.Name;
+                    snap.RivalIsRealPlayer = r.IsRealPlayer;
+                    snap.DungeonName = "演武擂台";
+                    snap.Tier = Math.Max(1, r.Rank);
+                    snap.TierUnit = "名";
+                    string tag = r.IsRealPlayer ? "云端真人镜像" : "宗师幻影";
+
+                    if (victory)
+                    {
+                        Profile.ArenaScore += r.RewardScore;
+                        Profile.ArenaRank = Math.Max(1, Math.Min(Profile.ArenaRank - 1, r.Rank));
+                        Profile.ArenaHonor += r.RewardHonor;
+                        AddCurrency(CurrencyType.Jade, 25);
+                        AddCurrency(CurrencyType.SoulStone, 5);
+                        snap.Rewards.Add(new DungeonRewardItem("badge_arena", "演武荣誉", r.RewardHonor, 4));
+                        snap.Rewards.Add(new DungeonRewardItem("ic_jade", "灵玉", 25, 4));
+                        snap.Rewards.Add(new DungeonRewardItem("ic_soul", "魂晶", 5, 3));
+                        snap.SummaryLine = $"实机决胜【{r.Name}】({tag}) · 跃升第 {Profile.ArenaRank} 名！";
+                        EmitMeta(MetaEventType.DungeonCleared, 3, r.RewardHonor,
+                            $"演武大捷！实机击败【{r.Name}】，排名跃升至第 {Profile.ArenaRank} 名，荣誉+{r.RewardHonor}、魂晶+5、灵玉+25");
+                    }
+                    else
+                    {
+                        Profile.ArenaHonor += 20;
+                        snap.Rewards.Add(new DungeonRewardItem("badge_arena", "励志荣誉", 20, 2));
+                        snap.SummaryLine = $"惜败【{r.Name}】({tag}) · 获励志荣誉 +20，强化武学再战！";
+                        EmitMeta(MetaEventType.DungeonCleared, 3, 20,
+                            $"演武切磋惜败【{r.Name}】，获励志荣誉 +20");
+                    }
+                }
+                else if (victory)
                 {
                     bool firstClearUnlock = !isSweep && Profile.DungeonClearedTier[3] <= 0;
                     if (!isSweep && runTier > Profile.DungeonClearedTier[3])

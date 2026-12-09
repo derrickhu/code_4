@@ -839,10 +839,14 @@ namespace ShadowForge
             for (int i = _dungeonResultBody.childCount - 1; i >= 0; i--)
                 Destroy(_dungeonResultBody.GetChild(i).gameObject);
 
-            _txtDungeonResultTitle.text = snap.Victory ? "★ 秘境大捷 ★" : "秘境挑战结束";
+            _txtDungeonResultTitle.text = snap.IsArenaDuel
+                ? (snap.Victory ? "★ 演武大捷 ★" : "演武切磋结束")
+                : (snap.Victory ? "★ 秘境大捷 ★" : "秘境挑战结束");
             _txtDungeonResultTitle.color = snap.Victory ? ArtLib.Hex("FFE98A") : ArtLib.Hex("FFD2C4");
 
-            string tierStr = snap.DungeonIndex == 1 ? $"难度 {snap.Tier}" : $"第 {snap.Tier} {snap.TierUnit}";
+            string tierStr = snap.IsArenaDuel
+                ? $"对决【{snap.RivalName}】"
+                : (snap.DungeonIndex == 1 ? $"难度 {snap.Tier}" : $"第 {snap.Tier} {snap.TierUnit}");
 
             // 1. 战报概况横带（秘境名·层数 + 耗时 + 总伤害）
             var statBar = UiTokens.MakeRect("StatBar", _dungeonResultBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(876f, 76f));
@@ -901,19 +905,43 @@ namespace ShadowForge
                 UiTokens.AddText(emptyRt, "提升装备强化、武学心法或切换克制流派后再来破塔！", 28, UiTokens.TextSub, TextAnchor.MiddleCenter, false, true, false);
             }
 
-            // 4. 底部闭环状态提示与智能双大钮（一键连冲下一层 / 再次挑战 / 前往变强 / 返回秘境 / 返回主线）
+            // 4. 底部闭环状态提示与智能双大钮（演武返回演武场 / 秘境一键连冲下一层 / 战败变强）
             int idx = snap.DungeonIndex;
-            bool canNext = snap.Victory && idx >= 0 && idx <= 3 && _session != null && _session.CanEnterOrSweepDungeon(idx, out _);
+            bool isArenaDuel = snap.IsArenaDuel;
+            bool canNext = !isArenaDuel && snap.Victory && idx >= 0 && idx <= 3 && _session != null && _session.CanEnterOrSweepDungeon(idx, out _);
             int nextTier = (idx >= 0 && idx <= 3 && _session != null) ? _session.GetDungeonNextTier(idx) : snap.Tier + 1;
             string nextStr = idx == 1 ? $"难度{nextTier}" : $"第{nextTier}{snap.TierUnit}";
 
             var footHint = UiTokens.MakeRect("FootHint", _dungeonResultBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 126f), new Vector2(860f, 44f));
             footHint.pivot = new Vector2(0.5f, 0f);
-            UiTokens.AddText(footHint, canNext
-                ? $"可直接连冲【{snap.DungeonName} · {nextStr}】，或点右上关闭返回主线"
-                : "点下方按钮返回秘境大厅或继续主线挂机刷宝", 26, ArtLib.Hex("5B4938"), TextAnchor.MiddleCenter, false, true, false);
+            UiTokens.AddText(footHint, isArenaDuel
+                ? "返回演武场继续切磋冲段，或退回主线挂机刷宝"
+                : (canNext
+                    ? $"可直接连冲【{snap.DungeonName} · {nextStr}】，或点右上关闭返回主线"
+                    : "点下方按钮返回秘境大厅或继续主线挂机刷宝"), 26, ArtLib.Hex("5B4938"), TextAnchor.MiddleCenter, false, true, false);
 
-            if (canNext)
+            if (isArenaDuel)
+            {
+                UiTokens.MakeComicButton(_dungeonResultBody, "BackMainBtn", new Vector2(0.5f, 0f), new Vector2(-216f, 16f), new Vector2(404f, 96f),
+                    "返回主线挂机", UiBtnStyle.Stone, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.5f);
+                        HideDungeonResultModal();
+                        _sim.ReturnFromDungeonResult();
+                        RefreshAll(true);
+                    });
+
+                UiTokens.MakeComicButton(_dungeonResultBody, "BackArenaBtn", new Vector2(0.5f, 0f), new Vector2(216f, 16f), new Vector2(416f, 96f),
+                    "返回演武场", UiBtnStyle.Gold, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.55f);
+                        HideDungeonResultModal();
+                        _sim.ReturnFromDungeonResult();
+                        _router?.OpenDrawer(DrawerKind.Arena);
+                        RefreshAll(true);
+                    });
+            }
+            else if (canNext)
             {
                 UiTokens.MakeComicButton(_dungeonResultBody, "BackHallBtn", new Vector2(0.5f, 0f), new Vector2(-216f, 16f), new Vector2(404f, 96f),
                     "返回秘境大厅", UiBtnStyle.Jade, 30, () =>
