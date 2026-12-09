@@ -162,6 +162,13 @@ namespace ShadowForge
         Outline _soulCountOutline;
         Text _txtSoulCount;
         float _soulOrbPunchTimer;
+        // 微创新 #2A：【墨火剑意 · 一指斩天】悬空蓄能必杀大招章
+        RectTransform _swordIntentRt;
+        Image _swordIntentGlow;
+        Image _swordIntentFill;
+        Image _swordIntentIcon;
+        Image _swordIntentPillBg;
+        Text _txtSwordIntent;
         Image _questBarBg, _questFocusRim, _questRewardIcon, _questRedDot;
         Text _txtQuestTitle, _txtQuestProg, _txtQuestRewardAmt;
         Text _txtRealmBadge, _txtTreeLvBadge;
@@ -381,6 +388,7 @@ namespace ShadowForge
             BuildTopHud(uiRoot);
             BuildBossBar(uiRoot);
             BuildBottomPanel(uiRoot);
+            BuildSwordIntentWidget(uiRoot);
 
             if (_session != null)
             {
@@ -468,6 +476,8 @@ namespace ShadowForge
                 _soulOrbRt.anchoredPosition = new Vector2(0f, 140f + botSafe);
             if (_returnBattleRt != null)
                 _returnBattleRt.anchoredPosition = new Vector2(0f, 82f + botSafe);
+            if (_swordIntentRt != null)
+                _swordIntentRt.anchoredPosition = new Vector2(-18f, baseBottomH + botSafe + 340f);
         }
 
     }

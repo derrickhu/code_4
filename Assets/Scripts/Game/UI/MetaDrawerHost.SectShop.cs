@@ -14,6 +14,18 @@ namespace ShadowForge.UI
     {
         int _codexModalTab = 0;
         int _dailySevenTab = 0; // 0=每日活跃宝箱 1=七日侠客行
+        EquipSlot _wardrobeSlot = EquipSlot.Weapon;
+        string _wardrobeNotice = "";
+        string _shopNotice = "";
+
+        public void OpenTransmogWardrobe(EquipSlot slot)
+        {
+            if (GameSession.IsVisualTransmogSlot(slot))
+                _wardrobeSlot = slot;
+            _codexModalTab = 1;
+            _wardrobeNotice = "";
+            OpenSectLandmarkModal(3);
+        }
 
         static RectTransform MakeVerticalScrollContent(RectTransform parent, string name, float topInset, float bottomInset, float contentHeight)
         {
@@ -141,6 +153,13 @@ namespace ShadowForge.UI
                         canSign ? "立 即 签 到" : "今日已签 ✓",
                         canSign ? UiBtnStyle.Gold : UiBtnStyle.Stone, 36, () =>
                         {
+                            if (!canSign)
+                            {
+                                _signInNotice = $"今日第 {todayIdx + 1} 日俸禄已领取，明日零点再来领第 {nextIdx + 1} 日豪礼！";
+                                ProceduralSfx.I?.Play("click", 0.45f);
+                                OpenSectLandmarkModal(0);
+                                return;
+                            }
                             if (_session.TryClaimDailySignIn())
                             {
                                 GameApp.I?.SaveNow();
@@ -154,7 +173,7 @@ namespace ShadowForge.UI
                                 RebuildContent(DrawerKind.Sect);
                                 OpenSectLandmarkModal(0);
                             }
-                        }, canSign);
+                        }, true);
                 });
             }
             else if (kind == 1) // 演武成就殿（16 项阶梯长线成就 · 可滚动防溢出）
@@ -334,8 +353,9 @@ namespace ShadowForge.UI
                             _codexModalTab = 0;
                             OpenSectLandmarkModal(3);
                         });
+                    _session.GetVisualWardrobeProgress(out int wUnlocked, out int wTotal);
                     UiTokens.MakeComicButton(body, "TabEquipCodex", new Vector2(0.5f, 1f), new Vector2(222f, -8f), new Vector2(424f, 72f),
-                        $"神兵图鉴 ({eqCnt}件)", _codexModalTab == 1 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
+                        $"神兵衣柜 ({wUnlocked}/{wTotal})", _codexModalTab == 1 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
                         {
                             _codexModalTab = 1;
                             OpenSectLandmarkModal(3);
@@ -384,14 +404,132 @@ namespace ShadowForge.UI
                     }
                     else
                     {
-                        var box = UiTokens.MakeRect("CodexBox", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(876f, 864f));
-                        UiTokens.AddImage(box, UiTokens.UiSprite("ui_parchment_card"), Color.white);
-                        string listTxt = $"★ 已点亮神兵图鉴：{eqCnt} 条（全属性 +{Mathf.Min(50f, eqCnt * 1.5f):0.#}%，上限 50%）\n首次穿戴新阶装备自动点亮并赠 +20 灵玉\n\n已收录条目：\n";
-                        for (int i = 0; i < Math.Min(28, eqCnt); i++)
-                            listTxt += (i % 4 == 0 ? "\n  " : "  ·  ") + _session.Profile.UnlockedCodexKeys[i];
-                        UiTokens.AddText(UiTokens.MakeStretch("T", box, 28f, 24f, 28f, 24f), listTxt, 28, UiTokens.TextDark, TextAnchor.UpperLeft, false, true).lineSpacing = 1.28f;
+                        BuildTransmogWardrobeTab(body, eqCnt);
                     }
                 });
+            }
+        }
+
+        /// <summary>微创新 #2B：【神兵衣柜 · 外观自由幻化】7 大可视部位 × 全 36 款手绘国潮神兵自由幻化，0 战力损失！</summary>
+        void BuildTransmogWardrobeTab(RectTransform body, int eqCnt)
+        {
+            // 顶部总加成与幻化即时回执横幅（零静默反馈！）
+            float codexPct = Mathf.Min(50f, eqCnt * 1.5f);
+            int curTm = _session.GetTransmogTier(_wardrobeSlot);
+            string slotCn = SimBalance.SlotNames[(int)_wardrobeSlot];
+            string defaultHint = curTm >= 0
+                ? $"【{slotCn}】幻化中：{GameSession.GetVisualStyleName(_wardrobeSlot, curTm)} · 换高战装不丢造型"
+                : $"已收录神兵 {eqCnt} 件 (全属性 +{codexPct:0.#}%) · 0 成本自由幻化，不降战力";
+            string bannerTxt = !string.IsNullOrEmpty(_wardrobeNotice) ? $"★ {_wardrobeNotice}" : defaultHint;
+
+            var sumBar = UiTokens.MakeRect("WardrobeSum", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -88f), new Vector2(880f, 52f));
+            UiTokens.AddImage(sumBar, UiTokens.UiSprite("ui_res_ribbon"),
+                !string.IsNullOrEmpty(_wardrobeNotice) ? new Color(0.11f, 0.30f, 0.18f, 0.94f) : new Color(0.15f, 0.10f, 0.07f, 0.92f));
+            UiTokens.AddText(UiTokens.MakeStretch("T", sumBar, 12f, 2f, 12f, 2f), bannerTxt, 26,
+                !string.IsNullOrEmpty(_wardrobeNotice) ? ArtLib.Hex("B8FFD0") : ArtLib.Hex("FFE9A0"), TextAnchor.MiddleCenter, true, true);
+
+            // 7 大可视部位快切栏（7 × 118 + 6 × 8 = 874px，精准无重叠、58px 达标热区！）
+            EquipSlot[] visSlots =
+            {
+                EquipSlot.Weapon, EquipSlot.Helmet, EquipSlot.Chest,
+                EquipSlot.Shoulder, EquipSlot.Gloves, EquipSlot.Boots, EquipSlot.Wing
+            };
+            string[] shortSlotNames = { "重剑", "头盔", "胸甲", "护肩", "护手", "战靴", "羽翼" };
+            for (int s = 0; s < visSlots.Length; s++)
+            {
+                var sl = visSlots[s];
+                bool sel = sl == _wardrobeSlot;
+                bool hasTm = _session.GetTransmogTier(sl) >= 0;
+                float sx = -378f + s * 126f;
+                UiTokens.MakeComicButton(body, $"WSlot_{s}", new Vector2(0.5f, 1f), new Vector2(sx, -148f), new Vector2(118f, 58f),
+                    shortSlotNames[s], sel ? UiBtnStyle.Gold : (hasTm ? UiBtnStyle.Jade : UiBtnStyle.Stone), 26, () =>
+                    {
+                        _wardrobeSlot = sl;
+                        _wardrobeNotice = "";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        OpenSectLandmarkModal(3);
+                    });
+            }
+
+            // 3 列 × 2 行手绘外观展示卡（每格 280 × 322，全览当前部位 T0~T5 造型 + 一键幻化/恢复原装！）
+            GameSession.GetVisualTierRange(_wardrobeSlot, out int minT, out int maxT);
+            int cardIdx = 0;
+            for (int t = minT; t <= maxT; t++)
+            {
+                int tier = t;
+                bool unlocked = _session.IsVisualStyleUnlocked(_wardrobeSlot, tier);
+                bool activeTm = curTm == tier;
+                var eq = _session.Battle.Equipped[(int)_wardrobeSlot];
+                bool isEquippedNatural = eq != null && eq.VisualTier == tier && curTm < 0;
+                string styleName = GameSession.GetVisualStyleName(_wardrobeSlot, tier);
+                int rColorIdx = Mathf.Clamp(tier, 0, UiTokens.RaritySlotColors.Length - 1);
+
+                int col = cardIdx % 3;
+                int row = cardIdx / 3;
+                cardIdx++;
+                float cx = -294f + col * 294f;
+                float cy = -218f - row * 336f;
+
+                var card = UiTokens.MakeRect($"WStyle_{tier}", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(cx, cy), new Vector2(280f, 322f));
+                card.pivot = new Vector2(0.5f, 1f);
+                Color bgTint = activeTm ? ArtLib.Hex("FAF0CE") : (unlocked ? Color.white : ArtLib.Hex("E5DDD0"));
+                UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), bgTint);
+
+                var icBox = UiTokens.MakeRect("Ic", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(126f, 126f));
+                UiTokens.AddImage(UiTokens.MakeStretch("Bg", icBox), UiTokens.UiSprite("ui_slot_equipped"),
+                    unlocked ? UiTokens.RaritySlotColors[rColorIdx] : new Color(0.45f, 0.42f, 0.38f, 0.88f));
+                var artSp = ArtLib.Load(SimBalance.GetArtKey(_wardrobeSlot, tier));
+                if (artSp != null)
+                {
+                    var artImg = UiTokens.AddIcon(icBox, "Art", artSp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(102f, 102f),
+                        unlocked ? Color.white : new Color(0.22f, 0.20f, 0.18f, 0.80f));
+                    artImg.preserveAspect = true;
+                }
+                UiTokens.AddImage(UiTokens.MakeStretch("Fr", icBox), UiTokens.UiSprite("ui_slot_frame"), Color.white);
+
+                string stateLine = activeTm ? "<color=#145C2B>★ 幻化生效中</color>"
+                    : (isEquippedNatural ? "<color=#8B5A12>当前原装</color>"
+                    : (unlocked ? "<color=#2D5C88>已收集 · 可幻化</color>" : "<color=#6E5D4B>穿戴一次解锁</color>"));
+                UiTokens.AddText(UiTokens.MakeRect("Nm", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -146f), new Vector2(262f, 78f)),
+                    $"{styleName}\n{stateLine}", 26, unlocked ? UiTokens.TextDark : UiTokens.TextSub, TextAnchor.MiddleCenter, false, true).lineSpacing = 1.15f;
+
+                string btnLbl = activeTm ? "恢复原装" : (unlocked ? "幻化穿戴" : "未收集");
+                UiBtnStyle btnStyle = activeTm ? UiBtnStyle.Crimson : (unlocked ? UiBtnStyle.Gold : UiBtnStyle.Stone);
+                UiTokens.MakeComicButton(card, "ApplyTm", new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(236f, 68f),
+                    btnLbl, btnStyle, 28, () =>
+                    {
+                        if (!unlocked)
+                        {
+                            _wardrobeNotice = $"穿戴一次【{styleName}】即可永久解锁并赠 +20 灵玉！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            OpenSectLandmarkModal(3);
+                            return;
+                        }
+                        int targetTier = activeTm ? -1 : tier;
+                        if (_session.TrySetTransmogTier(_wardrobeSlot, targetTier, out string msg))
+                        {
+                            _wardrobeNotice = msg;
+                            ProceduralSfx.I?.Play(activeTm ? "click" : "equip", 0.78f);
+                            _onChanged?.Invoke();
+                            OpenSectLandmarkModal(3);
+                        }
+                    }, true);
+            }
+
+            // 底部一键恢复原装条（当本部位已幻化时快捷复位）
+            if (curTm >= 0)
+            {
+                UiTokens.MakeComicButton(body, "ResetSlotTm", new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(420f, 64f),
+                    $"恢复【{slotCn}】原装外观", UiBtnStyle.Stone, 26, () =>
+                    {
+                        if (_session.TrySetTransmogTier(_wardrobeSlot, -1, out string msg))
+                        {
+                            _wardrobeNotice = msg;
+                            ProceduralSfx.I?.Play("click", 0.55f);
+                            _onChanged?.Invoke();
+                            OpenSectLandmarkModal(3);
+                        }
+                    });
             }
         }
 
@@ -408,6 +546,7 @@ namespace ShadowForge.UI
             BuildBottomHexTabs(tabs, _shopTab, idx =>
             {
                 _shopTab = idx;
+                _shopNotice = "";
                 RebuildContent(DrawerKind.Shop);
             }, shopDots);
 
@@ -415,10 +554,14 @@ namespace ShadowForge.UI
             var banner = UiTokens.MakeRect("ShopBanner", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(1024f, 356f));
             UiTokens.AddImage(banner, UiTokens.UiSprite("ui_shopkeeper_banner"), Color.white, true, Image.Type.Simple);
 
-            // 右侧掌柜招牌语录（纯武侠味，去 AI 自夸词！）
-            var bubble = UiTokens.MakeRect("Greeting", banner, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-22f, 24f), new Vector2(394f, 156f));
+            // 右侧掌柜招牌语录 / 零静默交互实时回执（差额与获取路径一眼清晰！）
+            var bubble = UiTokens.MakeRect("Greeting", banner, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-22f, 24f), new Vector2(416f, 168f));
             UiTokens.AddImage(bubble, UiTokens.UiSprite("ui_plaque_wood"), Color.white);
-            UiTokens.AddText(bubble, "★ 大侠珍宝坊 ★\n江湖百宝 · 每日上新", 28, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true).lineSpacing = 1.24f;
+            string bubbleText = !string.IsNullOrEmpty(_shopNotice)
+                ? _shopNotice
+                : "★ 大侠珍宝坊 ★\n江湖百宝 · 每日上新";
+            UiTokens.AddText(UiTokens.MakeStretch("BT", bubble, 22f, 18f, 22f, 18f),
+                bubbleText, 26, !string.IsNullOrEmpty(_shopNotice) ? ArtLib.Hex("FFF6C8") : ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true).lineSpacing = 1.18f;
 
             // 2. 下半宣纸陈列区
             var deck = UiTokens.MakeStretch("ShopDeck", _fullBody, 0f, 0f, 0f, 368f);
@@ -455,13 +598,28 @@ namespace ShadowForge.UI
             UiTokens.MakeComicButton(feat, "ClaimMp", new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(264f, 94f),
                 mpClaimed ? "已领取" : "免费领取", mpCan ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () =>
                 {
+                    if (mpClaimed)
+                    {
+                        _shopNotice = "此档通关特惠礼已领取！\n切【每日特惠】看更多高关秘宝";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Shop);
+                        return;
+                    }
+                    if (!mpCan)
+                    {
+                        _shopNotice = $"需通关第 {mp.ReqStage} 关解锁！\n击败关底首领即可免费领取";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Shop);
+                        return;
+                    }
                     if (_session.TryClaimMilestonePack(0))
                     {
+                        _shopNotice = $"★ 领取成功！得 魂晶×{mp.Amount1} + 唤灵符×{mp.Amount2}";
                         ProceduralSfx.I?.Play("levelup", 0.9f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Shop);
                     }
-                }, mpCan);
+                }, true);
 
             // 下方 3×2 大号每日福利折扣货架（316×370，大图标 + 27px 名称 + 82px 高大钮，彻底消灭底部空白！）
             for (int i = 0; i < GameSession.DailyFreeGifts.Length; i++)
@@ -545,13 +703,35 @@ namespace ShadowForge.UI
                 UiTokens.MakeComicButton(card, "Buy", new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(248f, 88f),
                     btnLbl, can ? UiBtnStyle.Gold : UiBtnStyle.Stone, 30, () =>
                     {
+                        if (claimed)
+                        {
+                            _shopNotice = $"【{mp.Title}】已领取！\n继续推关解锁下一档秘宝";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Shop);
+                            return;
+                        }
+                        if (_session.Profile.HighestStageCleared < mp.ReqStage)
+                        {
+                            _shopNotice = $"需先通关第 {mp.ReqStage} 关！\n当前最高第 {_session.Profile.HighestStageCleared} 关";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Shop);
+                            return;
+                        }
+                        if (mp.JadeCost > 0 && jade < mp.JadeCost)
+                        {
+                            _shopNotice = $"灵玉差 {mp.JadeCost - jade:N0}！\n去【无尽剑塔/成就】免费赚灵玉";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Shop);
+                            return;
+                        }
                         if (_session.TryClaimMilestonePack(id))
                         {
+                            _shopNotice = $"★ 已兑换【{mp.Title}】！";
                             ProceduralSfx.I?.Play("levelup", 0.88f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Shop);
                         }
-                    }, can);
+                    }, true);
             }
         }
 
@@ -585,13 +765,30 @@ namespace ShadowForge.UI
                     soldOut ? "已售罄" : $"{offer.CostAmt}{costName}",
                     canAfford ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
                     {
+                        if (soldOut)
+                        {
+                            _shopNotice = $"【{offerTitle}】今日已售罄！\n点下方刷新或明日零点补货";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Shop);
+                            return;
+                        }
+                        if (!canAfford)
+                        {
+                            int diff = offer.CostAmt - _session.GetCurrency(offer.CostCur);
+                            string src = offer.CostCur == CurrencyType.Gold ? "去【红晶矿洞/主线】立赚铜钱" : "去【无尽剑塔/活跃】免费赚灵玉";
+                            _shopNotice = $"{costName}不足（差 {diff:N0}）！\n{src}";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Shop);
+                            return;
+                        }
                         if (_session.TryBuyShopOffer(slotIdx))
                         {
+                            _shopNotice = $"★ 购入【{offerTitle}】成功！";
                             ProceduralSfx.I?.Play("loot", 0.72f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Shop);
                         }
-                    }, canAfford);
+                    }, true);
             }
 
             int refLeft = _session.Profile.DailyShopRefreshLeft;
@@ -599,15 +796,22 @@ namespace ShadowForge.UI
                 refLeft > 0 ? $"▶ 免费刷新（剩 {refLeft} 次）" : "今日免费刷新已用尽",
                 refLeft > 0 ? UiBtnStyle.Crimson : UiBtnStyle.Stone, 32, () =>
                 {
-                    if (refLeft <= 0) return;
+                    if (refLeft <= 0)
+                    {
+                        _shopNotice = "今日免费刷新已用尽\n明日零点自动重置全部货架！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Shop);
+                        return;
+                    }
                     RewardGate.RequestReward("shop_refresh", () =>
                     {
                         _session.TryRefreshShopByAd();
+                        _shopNotice = "★ 坊市货架已焕新，速来选购！";
                         ProceduralSfx.I?.Play("levelup", 0.7f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Shop);
                     });
-                }, refLeft > 0);
+                }, true);
         }
 
         void BuildShopPrivilegeDeck(RectTransform deck)
@@ -640,13 +844,29 @@ namespace ShadowForge.UI
                     claimed ? "已领取" : (can ? "领 取" : $"{_session.TodayAdWatches}/{m.ReqTodayAds}"),
                     can ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
                     {
+                        if (claimed)
+                        {
+                            _shopNotice = $"【{m.Title}】今日已领取！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Shop);
+                            return;
+                        }
+                        if (!can)
+                        {
+                            int lack = Math.Max(1, m.ReqTodayAds - _session.TodayAdWatches);
+                            _shopNotice = $"今日再观影 {lack} 次即可领【{m.Title}】\n免费领福利/补魂晶均计入！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Shop);
+                            return;
+                        }
                         if (_session.TryClaimDailyAdMilestone(mid))
                         {
+                            _shopNotice = $"★ 已领【{m.Title}】阶梯豪礼！";
                             ProceduralSfx.I?.Play("levelup", 0.82f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Shop);
                         }
-                    }, can);
+                    }, true);
             }
 
             var hdr = UiTokens.MakeRect("PrivHdr", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -358f), new Vector2(964f, 56f));

@@ -280,6 +280,13 @@ namespace ShadowForge.UI
         void BuildArenaShopTab()
         {
             var p = _session.Profile;
+            string shopMsg = !string.IsNullOrEmpty(_arenaNotice)
+                ? $"★ {_arenaNotice}"
+                : $"★ 实机切磋演武得荣誉，每日限量兑换高价值珍材（当前荣誉：{p.ArenaHonor:N0}）";
+            var nBar = UiTokens.MakeRect("AShopNotice", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -214f), new Vector2(986f, 64f));
+            UiTokens.AddImage(nBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.09f, 0.06f, 0.92f));
+            UiTokens.AddText(nBar, shopMsg, 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+
             for (int i = 0; i < GameSession.ArenaShopOffers.Length; i++)
             {
                 int idx = i;
@@ -291,27 +298,43 @@ namespace ShadowForge.UI
                 int col = i % 2;
                 int row = i / 2;
                 var card = UiTokens.MakeRect($"AShop_{i}", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2(col == 0 ? -248f : 248f, -226f - row * 348f), new Vector2(476f, 328f));
+                    new Vector2(col == 0 ? -248f : 248f, -290f - row * 340f), new Vector2(476f, 322f));
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_panel"), Color.white, true);
 
-                var icBox = UiTokens.MakeRect("Ic", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(114f, 114f));
+                var icBox = UiTokens.MakeRect("Ic", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(114f, 114f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Bg", icBox), UiTokens.UiSprite("ui_slot_equipped"), UiTokens.RaritySlotColors[i + 2]);
                 UiTokens.AddIcon(icBox, "Art", UiTokens.UiSprite(UiTokens.CurrencyIconKey(of.Cur)), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(84f, 84f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Fr", icBox), UiTokens.UiSprite("ui_slot_frame"), Color.white);
 
-                UiTokens.AddText(UiTokens.MakeRect("Nm", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -152f), new Vector2(440f, 76f)),
+                UiTokens.AddText(UiTokens.MakeRect("Nm", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -148f), new Vector2(440f, 74f)),
                     $"{of.Name}\n<size=26><color=#6D5B47>限购 {bought}/{of.Limit}</color></size>", 28, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
-                UiTokens.MakeComicButton(card, "Buy", new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(354f, 86f),
+                UiTokens.MakeComicButton(card, "Buy", new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(354f, 84f),
                     soldOut ? "已兑罄" : $"{of.HonorCost} 荣誉", can ? UiBtnStyle.Gold : UiBtnStyle.Stone, 32, () =>
                     {
+                        if (soldOut)
+                        {
+                            _arenaNotice = $"【{of.Name}】今日已兑罄，明日零点刷新限购！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Arena);
+                            return;
+                        }
+                        if (!can)
+                        {
+                            int diff = of.HonorCost - p.ArenaHonor;
+                            _arenaNotice = $"演武荣誉不足（差 {diff} 荣誉）· 切【演武排行】实机切磋立赚！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Arena);
+                            return;
+                        }
                         if (_session.TryBuyArenaShopOffer(idx))
                         {
+                            _arenaNotice = $"已兑换【{of.Name}】！";
                             ProceduralSfx.I?.Play("loot", 0.80f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Arena);
                         }
-                    }, can);
+                    }, true);
             }
         }
 
@@ -361,12 +384,25 @@ namespace ShadowForge.UI
                 if (sp != null) UiTokens.AddIcon(icBox, "Art", sp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(114f, 114f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Fr", icBox), UiTokens.UiSprite("ui_slot_frame"), Color.white);
 
-                var hdrRt = UiTokens.MakeRect("Hdr", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(184f, -16f), new Vector2(-202f, 158f));
+                bool isVisualSlot = GameSession.IsVisualTransmogSlot(slot);
+                int transmogTier = isVisualSlot ? _session.GetTransmogTier(slot) : -1;
+
+                var hdrRt = UiTokens.MakeRect("Hdr", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(184f, -16f), new Vector2(isVisualSlot ? -388f : -202f, 158f));
                 hdrRt.pivot = new Vector2(0f, 1f);
                 var hdrTxt = UiTokens.AddText(hdrRt,
                     $"{it.Name}  +{enhLv}\n[{SimBalance.RarityNames[rIdx]}] · Lv.{it.Level} · 战力 {it.Power:N0}\n攻 +{it.Attack}  防 +{it.Defense}  血 +{it.MaxHp}",
                     27, UiTokens.RarityTextOnPaper[rIdx], TextAnchor.MiddleLeft, false, true);
                 hdrTxt.lineSpacing = 1.20f;
+
+                if (isVisualSlot)
+                {
+                    UiTokens.MakeComicButton(card, "TransmogBtn", new Vector2(1f, 1f), new Vector2(-18f, -54f), new Vector2(178f, 76f),
+                        transmogTier >= 0 ? "幻化中" : "外观幻化", transmogTier >= 0 ? UiBtnStyle.Gold : UiBtnStyle.Jade, 26, () =>
+                        {
+                            ProceduralSfx.I?.Play("click", 0.52f);
+                            OpenTransmogWardrobe(slot);
+                        });
+                }
 
                 var setBanner = UiTokens.MakeRect("SetLine", card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(842f, 66f));
                 UiTokens.AddImage(setBanner, UiTokens.UiSprite("ui_parchment_card"), new Color(0.96f, 0.92f, 0.84f, 0.98f));
@@ -374,11 +410,12 @@ namespace ShadowForge.UI
                     string.IsNullOrEmpty(setLine) ? "史诗紫装及以上自带 2/4/6 件套装羁绊" : $"★ {setLine}",
                     26, string.IsNullOrEmpty(setLine) ? UiTokens.TextDark : ArtLib.Hex("3B1106"), TextAnchor.MiddleLeft, false, true);
 
-                // 中段：词缀洗炼工作台（对标《无尽宝藏》词缀洗炼 · 专属神装！）
+                // 中段：词缀洗炼工作台（对标《无尽宝藏》词缀洗炼 + 流派推荐锁高亮！）
+                int activeSpec = Mathf.Clamp(_session.Profile.ActiveSpecIndex, 0, 2);
                 var rfPanel = UiTokens.MakeRect("ReforgePanel", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -286f), new Vector2(880f, 540f));
                 UiTokens.AddImage(rfPanel, UiTokens.UiSprite("ui_parchment_card"), new Color(0.95f, 0.91f, 0.82f, 0.95f));
                 UiTokens.AddText(UiTokens.MakeRect("RfHdr", rfPanel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(842f, 44f)),
-                    $"【词缀洗炼】锁极品追毕业 · 今日免费 {_session.Profile.DailyFreeReforgeLeft}/2",
+                    $"{GameSession.GetSpecReforgeTip(activeSpec)} · 免费 {_session.Profile.DailyFreeReforgeLeft}/2",
                     26, ArtLib.Hex("4B331E"), TextAnchor.MiddleCenter, false, true);
 
                 int affixCnt = it.Affixes != null ? it.Affixes.Count : 0;
@@ -397,6 +434,7 @@ namespace ShadowForge.UI
                         int afIdx = k;
                         var af = it.Affixes[k];
                         bool locked = (_reforgeLockMask & (1 << afIdx)) != 0;
+                        bool recommended = GameSession.IsAffixRecommendedForSpec(activeSpec, af.Type);
                         string afName = af.Type switch
                         {
                             AffixType.CritRate => "暴击几率",
@@ -408,14 +446,16 @@ namespace ShadowForge.UI
                         };
 
                         var row = UiTokens.MakeRect($"AfRow_{k}", rfPanel, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -60f - k * 76f), new Vector2(836f, 70f));
-                        UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), locked ? ArtLib.Hex("F7E5B8") : Color.white);
+                        UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), locked ? ArtLib.Hex("F7E5B8") : (recommended ? ArtLib.Hex("EEF8EE") : Color.white));
                         var afTxtRt = UiTokens.MakeRect("Txt", row, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(20f, 0f), new Vector2(-216f, 52f));
                         afTxtRt.pivot = new Vector2(0f, 0.5f);
-                        UiTokens.AddText(afTxtRt, $"词缀 {k + 1}：{afName}  +{(af.Value * 100f):0.#}%", 28,
+                        string recTag = recommended ? "  <color=#147A38>[推荐锁]</color>" : "";
+                        UiTokens.AddText(afTxtRt, $"词缀 {k + 1}：{afName} +{(af.Value * 100f):0.#}%{recTag}", 27,
                             locked ? ArtLib.Hex("A84214") : ArtLib.Hex("5A2D91"), TextAnchor.MiddleLeft, false, true);
 
                         UiTokens.MakeComicButton(row, "LockBtn", new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(174f, 60f),
-                            locked ? "已锁定" : "锁词条", locked ? UiBtnStyle.Gold : UiBtnStyle.Stone, 26, () =>
+                            locked ? "已锁定" : (recommended ? "推荐锁" : "锁词条"),
+                            locked ? UiBtnStyle.Gold : (recommended ? UiBtnStyle.Jade : UiBtnStyle.Stone), 26, () =>
                             {
                                 ProceduralSfx.I?.Play("click", 0.45f);
                                 _reforgeLockMask ^= (1 << afIdx);
@@ -449,16 +489,23 @@ namespace ShadowForge.UI
                         else
                         {
                             _reforgeNotice = msg;
+                            ProceduralSfx.I?.Play("click", 0.45f);
                             OpenEquippedSlotInspect(slot);
                         }
-                    }, canReforgeRarity);
+                    }, true);
 
                 int freeLeft = _session.Profile.DailyFreeReforgeLeft;
                 string freeLbl = freeLeft > 0 ? $"免费洗炼 ({freeLeft})" : "▶ 观影洗炼";
                 UiTokens.MakeComicButton(rfPanel, "FreeReforgeBtn", new Vector2(0.5f, 0f), new Vector2(208f, 16f), new Vector2(396f, 88f),
                     freeLbl, canReforgeRarity ? UiBtnStyle.Jade : UiBtnStyle.Stone, 30, () =>
                     {
-                        if (!canReforgeRarity) return;
+                        if (!canReforgeRarity)
+                        {
+                            _reforgeNotice = "普通白装无法洗炼，请穿戴精良及以上装备！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            OpenEquippedSlotInspect(slot);
+                            return;
+                        }
                         if (freeLeft > 0)
                         {
                             _session.TryReforgeEquipAffixes(slot, _reforgeLockMask, true, out string msg);
@@ -478,20 +525,32 @@ namespace ShadowForge.UI
                                 OpenEquippedSlotInspect(slot);
                             });
                         }
-                    }, canReforgeRarity);
+                    }, true);
 
-                // 底部快捷槽位强化 + 全身强化跳转
+                // 底部快捷槽位强化 + 全身强化跳转（零静默按钮：资源不足点击明确提示缺口！）
                 string costStr = sCost > 0 ? $"{gCost}铜+{sCost}铁" : $"{gCost}铜";
                 UiTokens.MakeComicButton(body, "QuickEnh", new Vector2(0.5f, 0f), new Vector2(-216f, 16f), new Vector2(414f, 92f),
                     $"强化槽位 ({costStr})", canEnh ? UiBtnStyle.Gold : UiBtnStyle.Stone, 30, () =>
                     {
+                        if (!canEnh)
+                        {
+                            int curG = _session.GetCurrency(CurrencyType.Gold);
+                            int curS = _session.GetCurrency(CurrencyType.EnhanceStone);
+                            _reforgeNotice = curG < gCost
+                                ? $"铜钱不足（差 {gCost - curG:N0} · 去红晶矿洞/主线立赚）"
+                                : $"精铁不足（差 {sCost - curS:N0} · 去妖王悬赏/坊市获取）";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            OpenEquippedSlotInspect(slot);
+                            return;
+                        }
                         if (_session.TryEnhanceSlot(slot))
                         {
+                            _reforgeNotice = $"【{SimBalance.SlotNames[idx]}】槽位强化至 +{enhLv + 1}！";
                             ProceduralSfx.I?.Play("levelup", 0.75f);
                             _onChanged?.Invoke();
                             OpenEquippedSlotInspect(slot);
                         }
-                    }, canEnh);
+                    }, true);
 
                 UiTokens.MakeComicButton(body, "AllEnh", new Vector2(0.5f, 0f), new Vector2(216f, 16f), new Vector2(414f, 92f),
                     "全身强化", UiBtnStyle.Crimson, 34, () =>

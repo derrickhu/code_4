@@ -269,5 +269,136 @@ namespace ShadowForge.Sim
             }
             CommitMutation(MutationFlags.Stats | MutationFlags.Save);
         }
+
+        // ==================== 微创新 #2A：墨火剑意 · 一指斩天接口 ====================
+
+        public bool TryCastSwordIntentUltimate(bool manualTap = true)
+        {
+            bool ok = Battle.TryCastSwordIntentUltimate(manualTap);
+            if (ok)
+                CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
+            return ok;
+        }
+
+        // ==================== 微创新 #2B：神兵衣柜 · 外观自由幻化（0 战力损失 · 云存档同步） ====================
+
+        public static bool IsVisualTransmogSlot(EquipSlot slot)
+            => (int)slot >= 0 && (int)slot <= (int)EquipSlot.Wing;
+
+        public static void GetVisualTierRange(EquipSlot slot, out int minTier, out int maxTier)
+        {
+            switch (slot)
+            {
+                case EquipSlot.Helmet:
+                case EquipSlot.Shoulder:
+                    minTier = 1; maxTier = 5; break;
+                case EquipSlot.Wing:
+                    minTier = 4; maxTier = 5; break;
+                default:
+                    minTier = 0; maxTier = 5; break;
+            }
+        }
+
+        public static string FormatVisualCodexKey(EquipSlot slot, int tier)
+            => $"{slot}_{Math.Clamp(tier, 0, 5)}";
+
+        public static string GetVisualStyleName(EquipSlot slot, int tier)
+            => $"{SimBalance.SetPrefixes[Math.Clamp(tier, 0, 5)]}{SimBalance.SlotNames[(int)slot]}";
+
+        /// <summary>某可视部位的外观造型是否已收集解锁（已入图鉴或当前正穿戴均视为已解锁，且基础 T0 重剑默认拥有）。</summary>
+        public bool IsVisualStyleUnlocked(EquipSlot slot, int tier)
+        {
+            if (!IsVisualTransmogSlot(slot)) return false;
+            GetVisualTierRange(slot, out int minT, out int maxT);
+            if (tier < minT || tier > maxT) return false;
+            if (slot == EquipSlot.Weapon && tier == 0) return true;
+            var eq = Battle.Equipped[(int)slot];
+            if (eq != null && eq.VisualTier == tier) return true;
+            return Profile.UnlockedCodexKeys.Contains(FormatVisualCodexKey(slot, tier));
+        }
+
+        /// <summary>返回当前某部位锁定的幻化外观阶位；-1 表示跟随实穿装备原貌。</summary>
+        public int GetTransmogTier(EquipSlot slot)
+        {
+            if (!IsVisualTransmogSlot(slot)) return -1;
+            string raw = Profile.GetExtString("transmog_tier_" + (int)slot, "");
+            if (string.IsNullOrEmpty(raw)) return -1;
+            if (!int.TryParse(raw, out int t)) return -1;
+            GetVisualTierRange(slot, out int minT, out int maxT);
+            if (t < minT || t > maxT) return -1;
+            return t;
+        }
+
+        /// <summary>自由锁定或解除某部位的外观幻化（纯外观 0 成本、绝不影响任何属性与战力，换高战新装自动保持心仪造型！）。</summary>
+        public bool TrySetTransmogTier(EquipSlot slot, int tier, out string message)
+        {
+            message = "";
+            if (!IsVisualTransmogSlot(slot))
+            {
+                message = "仅 7 大可视部位（武器/头/胸/肩/手/靴/羽翼）支持外观幻化";
+                return false;
+            }
+            string key = "transmog_tier_" + (int)slot;
+            if (tier < 0)
+            {
+                Profile.SetExtString(key, "");
+                Battle.BumpEquipVisualRevision();
+                CommitMutation(MutationFlags.Save);
+                message = $"已恢复【{SimBalance.SlotNames[(int)slot]}】原装外观";
+                return true;
+            }
+            GetVisualTierRange(slot, out int minT, out int maxT);
+            if (tier < minT || tier > maxT)
+            {
+                message = "该部位不存在此阶外观";
+                return false;
+            }
+            if (!IsVisualStyleUnlocked(slot, tier))
+            {
+                message = $"需先获得一次【{GetVisualStyleName(slot, tier)}】解锁外观";
+                return false;
+            }
+            Profile.SetExtString(key, tier.ToString());
+            Battle.BumpEquipVisualRevision();
+            CommitMutation(MutationFlags.Save);
+            message = $"已幻化为【{GetVisualStyleName(slot, tier)}】（保留现装全部属性！）";
+            return true;
+        }
+
+        /// <summary>统计全部 7 大可视部位的已收集外观数 / 总外观数（36 款全手绘国潮装备）。</summary>
+        public void GetVisualWardrobeProgress(out int unlockedCount, out int totalCount)
+        {
+            unlockedCount = 0;
+            totalCount = 0;
+            for (int s = 0; s <= (int)EquipSlot.Wing; s++)
+            {
+                var slot = (EquipSlot)s;
+                GetVisualTierRange(slot, out int minT, out int maxT);
+                for (int t = minT; t <= maxT; t++)
+                {
+                    totalCount++;
+                    if (IsVisualStyleUnlocked(slot, t)) unlockedCount++;
+                }
+            }
+        }
+
+        /// <summary>解析主角某可视部位当前应渲染的最终外观（有幻化锁定时优先使用幻化模型并保留现装品阶流光，无幻化则直显现装）。</summary>
+        public EquipItem GetEffectiveVisualItem(EquipSlot slot)
+        {
+            int idx = (int)slot;
+            var equipped = (idx >= 0 && idx < Battle.Equipped.Length) ? Battle.Equipped[idx] : null;
+            int tmTier = GetTransmogTier(slot);
+            if (tmTier < 0) return equipped;
+            return new EquipItem
+            {
+                Id = equipped != null ? equipped.Id : -100 - idx,
+                Slot = slot,
+                Rarity = equipped != null ? equipped.Rarity : (Rarity)Math.Clamp(tmTier, 0, 5),
+                Level = equipped != null ? equipped.Level : 1,
+                VisualTier = tmTier,
+                Name = GetVisualStyleName(slot, tmTier),
+                ArtKey = SimBalance.GetArtKey(slot, tmTier)
+            };
+        }
     }
 }

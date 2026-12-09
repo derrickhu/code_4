@@ -295,6 +295,7 @@ namespace ShadowForge.UI
                 {
                     bool changed = _selectedSpiritId != sid;
                     _selectedSpiritId = sid;
+                    _spiritNotice = "";
                     if (changed)
                     {
                         _triggerSpiritCastOnNextBuild = owned;
@@ -329,11 +330,13 @@ namespace ShadowForge.UI
             StatAggregator.CalcSpiritContribution(sid, lv, Math.Max(1, star), isEq, out int curAtk, out int curHp, out float curAura, out _);
             string roleTag = def.Role == SpiritRole.Burst ? "爆发" : (def.Role == SpiritRole.Heal ? "治愈" : "护盾");
 
-            UiTokens.AddText(UiTokens.MakeRect("Summary", bar, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(968f, 44f)),
-                owned
-                    ? $"{def.Name} · {roleTag} · 攻+{curAtk:N0} · 血+{curHp:N0} · 光环+{curAura * 100f:0.#}%"
-                    : $"{def.Name} · {roleTag} · 基础 攻+{def.BaseAtk} · 血+{def.BaseHp} · 全队光环",
-                26, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+            var sumTxt = UiTokens.AddText(UiTokens.MakeRect("Summary", bar, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(968f, 44f)),
+                !string.IsNullOrEmpty(_spiritNotice)
+                    ? $"★ {_spiritNotice}"
+                    : (owned
+                        ? $"{def.Name} · {roleTag} · 攻+{curAtk:N0} · 血+{curHp:N0} · 光环+{curAura * 100f:0.#}%"
+                        : $"{def.Name} · {roleTag} · 基础 攻+{def.BaseAtk} · 血+{def.BaseHp} · 全队光环"),
+                26, !string.IsNullOrEmpty(_spiritNotice) ? ArtLib.Hex("A83A10") : UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
             if (!owned)
             {
@@ -373,6 +376,23 @@ namespace ShadowForge.UI
             var qLvBtn = UiTokens.MakeComicButton(bar, "QuickLvBtn", new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(326f, 98f),
                 lvLabel, canLv ? UiBtnStyle.Gold : UiBtnStyle.Stone, 29, () =>
                 {
+                    if (lv >= 60)
+                    {
+                        _spiritNotice = $"【{def.Name}】已达满级 Lv.60！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Spirit);
+                        return;
+                    }
+                    if (!canLv)
+                    {
+                        _spiritNotice = dust < dCost
+                            ? $"红晶差 {dCost - dust:N0} · 去【红晶矿洞/分解装备】立赚！"
+                            : $"铜钱差 {gCost - gold:N0} · 去【红晶矿洞/主线刷怪】立赚！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Spirit);
+                        return;
+                    }
+                    _spiritNotice = "";
                     int pwBefore = _session.Battle.Stats.TotalPower;
                     if (_session.TryLevelUpSpirit(sid))
                     {
@@ -384,11 +404,11 @@ namespace ShadowForge.UI
                         StatAggregator.CalcSpiritContribution(sid, Math.Min(60, lv + 1), star, isEq, out int nAtk, out int nHp, out _, out _);
                         _spiritStageAnim?.ShowPowerGainPop(pwGain, nAtk - curAtk, nHp - curHp);
                     }
-                }, canLv);
+                }, true);
             var qLvT = qLvBtn.GetComponentInChildren<Text>();
             if (qLvT != null) qLvT.lineSpacing = 1.04f;
 
-            // 按钮 3：升星突破（可突破时直显预期暴涨战力！）
+            // 按钮 3：升星突破（可突破时直显预期暴涨战力；碎片不足时零静默提示差额！）
             int needShards = _session.GetSpiritStarUpNeed(star);
             bool canStar = star < 5 && shards >= needShards;
             int starPwDelta = star < 5 ? _session.PreviewSpiritStarUpPowerDelta(sid) : 0;
@@ -398,6 +418,21 @@ namespace ShadowForge.UI
             var qStBtn = UiTokens.MakeComicButton(bar, "QuickStarBtn", new Vector2(0.5f, 0f), new Vector2(326f, 18f), new Vector2(292f, 98f),
                 starLabel, canStar ? UiBtnStyle.Jade : UiBtnStyle.Stone, 29, () =>
                 {
+                    if (star >= 5)
+                    {
+                        _spiritNotice = $"【{def.Name}】已满 5 星圆满！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Spirit);
+                        return;
+                    }
+                    if (!canStar)
+                    {
+                        _spiritNotice = $"同名碎片还差 {needShards - shards} 片 · 切【唤灵】页获取重复剑灵转化！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Spirit);
+                        return;
+                    }
+                    _spiritNotice = "";
                     int pwBefore = _session.Battle.Stats.TotalPower;
                     if (_session.TryStarUpSpirit(sid))
                     {
@@ -409,7 +444,7 @@ namespace ShadowForge.UI
                         StatAggregator.CalcSpiritContribution(sid, lv, Math.Min(5, star + 1), isEq, out int nAtk, out int nHp, out _, out _);
                         _spiritStageAnim?.ShowPowerGainPop(pwGain, nAtk - curAtk, nHp - curHp);
                     }
-                }, canStar);
+                }, true);
             var qStT = qStBtn.GetComponentInChildren<Text>();
             if (qStT != null) qStT.lineSpacing = 1.04f;
         }
@@ -568,9 +603,22 @@ namespace ShadowForge.UI
             UiTokens.AddText(shTrack, star >= 5 ? "已满 5 星" : $"同名碎片 {shards}/{needShards}", 26, Color.white, TextAnchor.MiddleCenter, true, true, false);
 
             UiTokens.MakeComicButton(starCard, "StarBtn", new Vector2(1f, 0.5f), new Vector2(-28f, 0f), new Vector2(314f, 102f),
-                star >= 5 ? "已满5星" : (canStar ? $"突破 {star + 1}★" : "碎片不足"),
-                canStar ? UiBtnStyle.Jade : UiBtnStyle.Stone, 32, () =>
+                star >= 5 ? "已满5星" : (canStar ? $"突破 {star + 1}★" : "去唤灵凑片"),
+                canStar ? UiBtnStyle.Jade : (star >= 5 ? UiBtnStyle.Stone : UiBtnStyle.Gold), 30, () =>
                 {
+                    if (star >= 5)
+                    {
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        return;
+                    }
+                    if (!canStar)
+                    {
+                        _spiritTab = 2;
+                        _spiritNotice = $"同名碎片还差 {needShards - shards} 片，抽到重复【{def.Name}】自动转碎片！";
+                        ProceduralSfx.I?.Play("click", 0.52f);
+                        RebuildContent(DrawerKind.Spirit);
+                        return;
+                    }
                     int beforePw = _session.Battle.Stats.TotalPower;
                     StatAggregator.CalcSpiritContribution(sid, lv, star, isEqSp, out int bAtk, out int bHp, out _, out _);
                     if (_session.TryStarUpSpirit(sid))
@@ -583,7 +631,7 @@ namespace ShadowForge.UI
                         RebuildContent(DrawerKind.Spirit);
                         _spiritStageAnim?.ShowPowerGainPop(afterPw - beforePw, aAtk - bAtk, aHp - bHp);
                     }
-                }, canStar);
+                }, true);
         }
 
         void RefreshSpiritCultivateInPlace()

@@ -257,6 +257,7 @@ namespace ShadowForge
                 _questBtnRt.localScale = Vector3.one * qScale;
             }
 
+            TickSwordIntentWidget(dt);
             TickBanners(dt);
             TickFtueGuide(dt);
             RefreshBossBar(dt);
@@ -294,6 +295,56 @@ namespace ShadowForge
             RefreshAll(false);
         }
 
+        void TickSwordIntentWidget(float dt)
+        {
+            if (_swordIntentRt == null || _sim == null) return;
+            bool inDrawer = _router != null && _router.CurrentDrawer != DrawerKind.None;
+            bool inOverlay = _sim.IsPaused
+                || _sim.Phase == BattlePhase.DungeonIntro
+                || _sim.Phase == BattlePhase.DungeonResult
+                || (_dungeonResultDim != null && _dungeonResultDim.activeSelf)
+                || (_liveOpsModal != null && _liveOpsModal.activeSelf)
+                || (_bossRescueModal != null && _bossRescueModal.activeSelf)
+                || (_drawerHost != null && _drawerHost.IsSubModalOpen);
+            bool hasStartedCharge = _sim.SwordIntent >= 1f || _sim.Phase == BattlePhase.BossFight || _sim.Mode != BattleMode.MainCampaign;
+            bool show = !inDrawer && !inOverlay && hasStartedCharge;
+            if (_swordIntentRt.gameObject.activeSelf != show)
+                _swordIntentRt.gameObject.SetActive(show);
+            if (!show) return;
+
+            float ratio = Mathf.Clamp01(_sim.SwordIntent / BattleSim.SwordIntentMax);
+            bool ready = _sim.IsSwordIntentReady;
+            if (_swordIntentFill != null)
+            {
+                _swordIntentFill.fillAmount = ratio;
+                _swordIntentFill.color = ready ? ArtLib.Hex("FFE24A") : ArtLib.Hex("FF8C24");
+            }
+            if (_swordIntentGlow != null)
+            {
+                float a = ready ? (0.62f + 0.34f * Mathf.Sin(Time.time * 9.5f)) : (ratio * 0.22f);
+                _swordIntentGlow.color = ready
+                    ? new Color(1f, 0.46f, 0.14f, a)
+                    : new Color(1f, 0.72f, 0.22f, a);
+            }
+            if (_swordIntentIcon != null)
+            {
+                _swordIntentIcon.color = ready ? Color.white : new Color(0.95f, 0.88f, 0.78f, 0.92f);
+            }
+            if (_swordIntentPillBg != null)
+            {
+                _swordIntentPillBg.color = ready
+                    ? new Color(0.76f, 0.18f, 0.10f, 0.96f)
+                    : new Color(0.20f, 0.14f, 0.10f, 0.94f);
+            }
+            if (_txtSwordIntent != null)
+            {
+                _txtSwordIntent.text = ready ? "斩 天!" : $"剑意{Mathf.FloorToInt(ratio * 100f)}%";
+                _txtSwordIntent.color = ready ? ArtLib.Hex("FFF9C8") : ArtLib.Hex("FFE9A6");
+            }
+            float sc = ready ? (1.03f + 0.045f * Mathf.Sin(Time.time * 8.5f)) : 1f;
+            _swordIntentRt.localScale = Vector3.one * sc;
+        }
+
         void TickBanners(float dt)
         {
             if (_powerBannerTimer > 0f && _powerBannerRt != null)
@@ -311,7 +362,7 @@ namespace ShadowForge
                     || (_victoryOverlayRt != null && _victoryOverlayRt.gameObject.activeSelf)
                     || (_dungeonIntroBannerRt != null && _dungeonIntroBannerRt.gameObject.activeSelf)
                     || (_dungeonResultDim != null && _dungeonResultDim.activeSelf)
-                    || (_drawerHost != null && _drawerHost.IsCeremonyActive);
+                    || (_drawerHost != null && (_drawerHost.IsCeremonyActive || _drawerHost.IsSubModalOpen));
                 bool inDrawer = dk != DrawerKind.None;
                 bool hasTopBar = !inDrawer && ((_bossBarPanel != null && _bossBarPanel.activeSelf)
                     || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf));

@@ -289,8 +289,8 @@ namespace ShadowForge.Sim
                     "清妖潮充能 · 斩悬赏大妖爆神装",
                     "限时45秒！先击溃精锐妖潮将裂隙充能至100%，召唤章节大妖王现身，斩杀必得强化精铁、唤灵符与高品神装。",
                     "难度", true,
-                    new[] { "ic_soul", "ic_dust", "ic_jade" },
-                    new[] { "强化精铁", "红晶", "神装/唤灵符" },
+                    new[] { "ic_enhance_iron", "ic_dust", "ic_summon_ticket" },
+                    new[] { "强化精铁", "红晶", "唤灵符/神装" },
                     new[] { "妖潮充能", "首领降临", "必掉神装" }),
                 2 => new DungeonMetaInfo(
                     2, "无尽剑塔", "产残卷 · 产灵玉 · 不限次数",
@@ -378,9 +378,9 @@ namespace ShadowForge.Sim
             {
                 int stones = Math.Max(4, (int)Math.Round((4 + (t - 1)) * (1f + Math.Min(3.0f, (stScale - 1f) * 0.35f)) * honorScale));
                 int dust = (int)Math.Round(160 * totalScale);
-                list.Add(new DungeonRewardItem("ic_soul", "精铁", stones, 4));
+                list.Add(new DungeonRewardItem("ic_enhance_iron", "精铁", stones, 4));
                 list.Add(new DungeonRewardItem("ic_dust", "红晶", dust, 3));
-                list.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                list.Add(new DungeonRewardItem("ic_summon_ticket", "唤灵符", 1, 4));
                 list.Add(new DungeonRewardItem("ic_chest_gold", "高品神装", 1, 5));
             }
             else if (dungeonIdx == 2)
@@ -389,7 +389,7 @@ namespace ShadowForge.Sim
                 int scrolls = 3 + Math.Min(18, t / 2);
                 list.Add(new DungeonRewardItem("ic_jade", "灵玉", jade, 4));
                 list.Add(new DungeonRewardItem("ic_scroll", "残卷", scrolls, 3));
-                list.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                list.Add(new DungeonRewardItem("ic_summon_ticket", "唤灵符", 1, 4));
             }
             else if (dungeonIdx == 3)
             {
@@ -397,7 +397,7 @@ namespace ShadowForge.Sim
                 int gold = (int)Math.Round(260 * totalScale);
                 list.Add(new DungeonRewardItem("ic_jade", "灵玉", jade, 4));
                 list.Add(new DungeonRewardItem("ic_gold", "铜钱", gold, 3));
-                list.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                list.Add(new DungeonRewardItem("ic_summon_ticket", "唤灵符", 1, 4));
             }
             else
             {
@@ -758,9 +758,9 @@ namespace ShadowForge.Sim
                         Battle.SalvageItem(loot, true);
                     snap.FirstClearSweepUnlocked = firstClearUnlock;
                     snap.BonusEquipName = equippedLoot ? $"已直穿 [{loot.Name}]" : $"[{loot.Name}] 已化红晶";
-                    snap.Rewards.Add(new DungeonRewardItem("ic_soul", "强化精铁", stones, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_enhance_iron", "强化精铁", stones, 4));
                     snap.Rewards.Add(new DungeonRewardItem("ic_dust", "红晶", dust, 3));
-                    snap.Rewards.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_summon_ticket", "唤灵符", 1, 4));
                     snap.Rewards.Add(new DungeonRewardItem("ic_chest_gold", loot.Name, 1, Math.Clamp((int)loot.Rarity, 3, 5)));
                     string suffix = firstClearUnlock ? " · 已解锁一键扫荡!" : "";
                     snap.SummaryLine = $"悬赏妖王伏诛 · {snap.BonusEquipName}{suffix}";
@@ -793,7 +793,7 @@ namespace ShadowForge.Sim
                     AddCurrency(CurrencyType.SummonTicket, 1);
                     snap.Rewards.Add(new DungeonRewardItem("ic_jade", "灵玉", jade, 4));
                     snap.Rewards.Add(new DungeonRewardItem("ic_scroll", "武学残卷", scrolls, 3));
-                    snap.Rewards.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_summon_ticket", "唤灵符", 1, 4));
                     snap.SummaryLine = runTier % 5 == 0
                         ? $"剑塔第 {runTier} 层大妖伏诛！解锁第 {runTier + 1} 层"
                         : $"无尽剑塔第 {runTier} 层突破！可一键连冲第 {runTier + 1} 层";
@@ -855,7 +855,7 @@ namespace ShadowForge.Sim
                     snap.FirstClearSweepUnlocked = firstClearUnlock;
                     snap.Rewards.Add(new DungeonRewardItem("ic_jade", "灵玉", jade, 4));
                     snap.Rewards.Add(new DungeonRewardItem("ic_gold", "铜钱", gold, 3));
-                    snap.Rewards.Add(new DungeonRewardItem("acc_charm", "唤灵符", 1, 4));
+                    snap.Rewards.Add(new DungeonRewardItem("ic_summon_ticket", "唤灵符", 1, 4));
                     string suffix = firstClearUnlock ? " · 已解锁一键扫荡!" : "";
                     snap.SummaryLine = $"剑台决战胜出 · 击破玄影剑宗第 {runTier} 阶{suffix}";
                     EmitMeta(MetaEventType.DungeonCleared, 3, jade, $"演武剑台获胜！灵玉+{jade} 铜钱+{gold:N0} 唤灵符+1{suffix}");

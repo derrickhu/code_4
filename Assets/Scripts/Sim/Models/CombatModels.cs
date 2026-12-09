@@ -234,6 +234,7 @@ namespace ShadowForge.Sim
         DungeonIntroStarted,// 秘境入场开场仪式开始（IntParam: BattleMode, IntParam2: tier, FloatParam: introDur）
         DungeonMilestone,   // 秘境阶段里程碑爆发（红晶矿渊 1..4 阶爆晶喷泉 / 悬赏妖潮充能 100% / 剑宗半血剑盾）
         DungeonWavePhase,   // 秘境多段推进（IntParam: curPhase, IntParam2: totalPhases, BoolParam: isBossWave）
+        SwordIntentUltimate,// 墨火剑意·一指斩天全屏大招（IntParam: totalDmg, IntParam2: hitCount, FloatParam: shieldStripped, BoolParam: manualTap, BoolParam2: anyKillOrBreak）
     }
 
     public struct BattleEvent

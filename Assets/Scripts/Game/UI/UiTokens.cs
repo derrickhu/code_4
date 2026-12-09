@@ -329,7 +329,9 @@ namespace ShadowForge.UI
                 case CurrencyType.ArcaneDust: return "ic_dust";
                 case CurrencyType.SoulStone: return "ic_soul";
                 case CurrencyType.TalentScroll: return "ic_scroll";
-                case CurrencyType.EnhanceStone: return "ic_dust";
+                case CurrencyType.EnhanceStone: return "ic_enhance_iron";
+                case CurrencyType.SummonTicket: return "ic_summon_ticket";
+                case CurrencyType.DungeonTicket: return "ic_dungeon_ticket";
                 case CurrencyType.SpeedupTicket: return "ic_hourglass";
                 default: return "ic_soul";
             }

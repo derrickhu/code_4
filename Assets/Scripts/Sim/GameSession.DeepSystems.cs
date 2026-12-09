@@ -1105,6 +1105,28 @@ namespace ShadowForge.Sim
             return locked * 20;
         }
 
+        /// <summary>按当前启用流派标注【推荐锁】极品词缀，让洗炼不再凭感觉猜词条。</summary>
+        public static bool IsAffixRecommendedForSpec(int specIndex, AffixType affix)
+        {
+            int spec = Math.Clamp(specIndex, 0, 2);
+            return spec switch
+            {
+                0 => affix == AffixType.CritRate || affix == AffixType.CritDamage || affix == AffixType.BossDamage, // 狂刃：暴击/暴伤/首领破盾爆发
+                1 => affix == AffixType.AttackSpeed || affix == AffixType.SkillDamage || affix == AffixType.CritRate, // 墨风：高攻速叠墨焰 + 技能引爆
+                _ => affix == AffixType.Lifesteal || affix == AffixType.CritRate || affix == AffixType.BossDamage, // 霸体：吸血续命 + 压血反斩首领
+            };
+        }
+
+        public static string GetSpecReforgeTip(int specIndex)
+        {
+            return Math.Clamp(specIndex, 0, 2) switch
+            {
+                0 => "狂刃推荐锁：暴击几率 · 暴击伤害 · 首领增伤",
+                1 => "墨风推荐锁：攻击速度 · 技能增伤 · 暴击几率",
+                _ => "霸体推荐锁：攻击吸血 · 暴击几率 · 首领增伤",
+            };
+        }
+
         public bool TryReforgeEquipAffixes(EquipSlot slot, int lockMask, bool useFreeOrAd, out string summary)
         {
             summary = "";

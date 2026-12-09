@@ -818,6 +818,64 @@ namespace ShadowForge
             retBtn.gameObject.SetActive(false);
         }
 
+        // ==================== 3.5 微创新 #2A：墨火剑意 · 一指斩天悬空大招章 ====================
+
+        void BuildSwordIntentWidget(RectTransform root)
+        {
+            var rt = UiTokens.MakeRect("SwordIntentBtn", root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-18f, 1212f), new Vector2(142f, 166f));
+            rt.pivot = new Vector2(1f, 0f);
+            _swordIntentRt = rt;
+
+            var glowRt = UiTokens.MakeRect("IntentGlow", rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -59f), new Vector2(142f, 142f));
+            glowRt.pivot = new Vector2(0.5f, 0.5f);
+            _swordIntentGlow = UiTokens.AddImage(glowRt, ArtLib.CircleSoft, new Color(1f, 0.56f, 0.14f, 0f), false, Image.Type.Simple);
+
+            var sockRt = UiTokens.MakeRect("IntentSocket", rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(114f, 114f));
+            sockRt.pivot = new Vector2(0.5f, 1f);
+            UiTokens.AddImage(sockRt, UiTokens.UiSprite("ui_skill_socket"), Color.white, true, Image.Type.Simple);
+
+            // 径向 360° 墨火剑意蓄能光环
+            var fillRt = UiTokens.MakeRect("IntentFill", sockRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(106f, 106f));
+            _swordIntentFill = UiTokens.AddImage(fillRt, ArtLib.CircleRing, ArtLib.Hex("FF9E2C"), false, Image.Type.Filled);
+            _swordIntentFill.fillMethod = Image.FillMethod.Radial360;
+            _swordIntentFill.fillOrigin = (int)Image.Origin360.Top;
+            _swordIntentFill.fillClockwise = true;
+            _swordIntentFill.fillAmount = 0f;
+
+            _swordIntentIcon = UiTokens.AddIcon(sockRt, "IntentIcon", UiTokens.UiSprite("ic_power_swords"), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(64f, 64f));
+
+            var pillRt = UiTokens.MakeRect("IntentPill", rt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(142f, 40f));
+            pillRt.pivot = new Vector2(0.5f, 0f);
+            _swordIntentPillBg = UiTokens.AddImage(pillRt, UiTokens.UiSprite("ui_bar_frame"), new Color(0.22f, 0.14f, 0.10f, 0.94f), true);
+            _txtSwordIntent = UiTokens.AddText(pillRt, "剑意 0%", 26, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
+
+            rt.gameObject.AddComponent<UiPressScale>();
+            rt.gameObject.AddComponent<Button>().onClick.AddListener(OnClickSwordIntentUltimate);
+            rt.gameObject.SetActive(false);
+        }
+
+        void OnClickSwordIntentUltimate()
+        {
+            if (_sim == null) return;
+            if (_sim.IsSwordIntentReady)
+            {
+                bool cast = _session != null
+                    ? _session.TryCastSwordIntentUltimate(manualTap: true)
+                    : _sim.TryCastSwordIntentUltimate(manualTap: true);
+                if (cast)
+                {
+                    RefreshAll(false);
+                    return;
+                }
+                ProceduralSfx.I?.Play("click", 0.48f);
+                TriggerForgeFeed("妖魔赶来瞬间即可释放【墨火斩天】！");
+                return;
+            }
+            int pct = Mathf.FloorToInt(Mathf.Clamp01(_sim.SwordIntent / BattleSim.SwordIntentMax) * 100f);
+            ProceduralSfx.I?.Play("click", 0.45f);
+            TriggerForgeFeed($"墨火剑意蓄能 {pct}%（普攻/暴击/放技攒满，手点斩天享×1.25爆发！）");
+        }
+
         void OnClickSoulCrystalOrb()
         {
             if (_session == null) return;

@@ -165,7 +165,7 @@ namespace ShadowForge
             Hero = HeroRigView.Create(transform, new Vector3(BattleSim.HeroX, GroundY, 0f));
             BuildHeroBuffAuras();
             Hero.OnFootstepDust += pos => SpawnDustPuff(pos, 1, 0.55f);
-            Hero.SyncAllEquipment(_sim.Equipped, false);
+            SyncHeroVisualEquipment(false);
             _spiritRig = SpiritRigView.Create(transform);
             _spiritRig.SyncEquipped(_sim.ActiveSpiritIds);
             _lastVisualRevision = _sim.EquipVisualRevision;
@@ -783,11 +783,11 @@ namespace ShadowForge
                 ConsumeMetaEvents();
                 UpdateStageThemeIfNeeded();
 
-                // 双保险换装一致性校对：确保任何途径改过 Equipped 都 100% 同步到主角身上
+                // 双保险换装一致性校对：确保任何途径改过 Equipped 或外观幻化都 100% 同步到主角身上
                 if (_lastVisualRevision != _sim.EquipVisualRevision)
                 {
                     _lastVisualRevision = _sim.EquipVisualRevision;
-                    Hero.SyncAllEquipment(_sim.Equipped, false);
+                    SyncHeroVisualEquipment(false);
                 }
 
                 // 暂停期间定格战场卷轴、主角与怪物动画，仅保留界面/换装同步！
@@ -1381,6 +1381,17 @@ namespace ShadowForge
                     case BattleEventType.LootDropped:
                         SpawnLootBeam(ev.Item, ev.FloatParam, ev.IntParam >= 2);
                         ProceduralSfx.I?.PlayLootByRarity(ev.Item.Rarity);
+                        if (ev.Item.Rarity >= Rarity.Mythic)
+                        {
+                            Vector3 mythPos = new Vector3(Mathf.Clamp(ev.FloatParam, -1.6f, 2.6f), GroundY + 0.55f, 0f);
+                            Color mythCol = ev.Item.Rarity >= Rarity.Ancient ? ArtLib.Hex("FFE26A") : ArtLib.Hex("FF4E6A");
+                            SpawnShockwave(mythPos, mythCol, 2.9f);
+                            SpawnHitSparks(mythPos + Vector3.up * 0.45f, ArtLib.Hex("FFE99A"), 12);
+                            TriggerScreenFlash(mythCol, 0.20f, 0.20f);
+                            AddShake(0.24f);
+                            string mythBanner = ev.Item.Rarity >= Rarity.Ancient ? "★ 太古神兵降世!" : "★ 神话神装出世!";
+                            SpawnFloatingText(mythBanner, new Vector3(mythPos.x, GroundY + 2.35f, 0f), ArtLib.Hex("FFE678"), 1.24f, true);
+                        }
                         if (ev.IntParam >= 2)
                         {
                             Vector3 catPos = new Vector3(Mathf.Clamp(ev.FloatParam, -1.6f, 2.6f), GroundY + 0.95f, 0f);
@@ -1392,6 +1403,24 @@ namespace ShadowForge
                             SpawnFloatingText(catTxt, new Vector3(catPos.x, GroundY + 1.52f, 0f), ArtLib.Hex("7CE8FF"), 0.90f, false);
                         }
                         break;
+
+                    case BattleEventType.SwordIntentUltimate:
+                    {
+                        Hero.PlayAnim(HeroAnimState.EarthCleave);
+                        SpawnSwordIntentDragonSlash(ev.BoolParam);
+                        TriggerHitStop(0.14f);
+                        AddSlamPunch(0.28f);
+                        AddShake(0.88f);
+                        TriggerScreenFlash(ArtLib.Hex("FF8C24"), 0.32f, 0.28f);
+                        string ultTxt = ev.FloatParam > 0f
+                            ? (ev.BoolParam ? "★ 墨火斩天×1.25 · 破盾!" : "★ 墨火斩天 · 破盾!")
+                            : (ev.BoolParam ? "★ 墨火斩天 · 手动×1.25!" : "★ 墨火斩天!");
+                        SpawnFloatingText(ultTxt, new Vector3(BattleSim.HeroX + 1.15f, GroundY + 2.55f, 0f), ArtLib.Hex("FFE26A"), 1.42f, true);
+                        ProceduralSfx.I?.Play("cleave", 1.0f);
+                        ProceduralSfx.I?.Play("crit", 0.85f);
+                        ProceduralSfx.I?.DuckBgm(1.1f, 0.40f);
+                        break;
+                    }
 
                     case BattleEventType.EquipChanged:
                         OnHeroEquipChanged(ev.Item, ev.IntParam);
@@ -1834,12 +1863,59 @@ namespace ShadowForge
             }
         }
 
+        void SyncHeroVisualEquipment(bool playPopFx = false)
+        {
+            if (Hero == null || _sim == null) return;
+            for (int i = 0; i <= (int)EquipSlot.Wing; i++)
+            {
+                var slot = (EquipSlot)i;
+                var vis = _session != null ? _session.GetEffectiveVisualItem(slot) : _sim.Equipped[i];
+                Hero.ApplySlot(slot, vis, playPopFx);
+            }
+        }
+
+        void SpawnSwordIntentDragonSlash(bool manualTap)
+        {
+            Color fireGold = ArtLib.Hex("FF9824");
+            Color crimsonCore = ArtLib.Hex("FF3D22");
+            Color brightGold = ArtLib.Hex("FFE87A");
+
+            SpawnHeavySlashWave();
+            SpawnEarthCleaveEruption();
+
+            for (int k = 0; k < 3; k++)
+            {
+                float sx = BattleSim.HeroX + 1.15f + k * 1.15f;
+                Vector3 pos = new Vector3(sx, GroundY + 0.95f + (k % 2) * 0.25f, 0f);
+                SpawnShockwave(pos, k == 1 ? brightGold : fireGold, (manualTap ? 3.2f : 2.6f) + k * 0.35f);
+                SpawnHitSparks(pos, k == 0 ? crimsonCore : brightGold, manualTap ? 9 : 6);
+                SpawnDustPuff(new Vector3(sx, GroundY + 0.04f, 0f), 3, 1.15f, k * 0.05f);
+            }
+
+            // 横贯全屏的炽金墨火斩天剑罡弧波
+            Vector3 sweepPos = new Vector3(BattleSim.HeroX + 2.0f, GroundY + 1.18f, 0f);
+            var sr = CreateFxObj("SwordIntentSweep", sweepPos, -8f, ArtLib.SlashArc ?? ArtLib.SparkStar, 166, brightGold, FxMatKind.Additive);
+            _fxList.Add(new TransientFx
+            {
+                Go = sr.gameObject,
+                Sr = sr,
+                Life = 0.42f,
+                Vel = new Vector3(3.6f, 0.25f, 0f),
+                StartScale = new Vector3(2.8f, 1.85f, 1f),
+                EndScale = new Vector3(5.6f, 2.65f, 1f),
+                ScalePower = 4f,
+                FadeStartU = 0.45f,
+                BaseCol = manualTap ? brightGold : fireGold
+            });
+        }
+
         /// <summary>业界顶级实时换装完整演出：立刻上身 + 部位星尘爆发 + 底部槽位流光飞入 + 战力飘字 + 底部格同步高亮。</summary>
         void OnHeroEquipChanged(EquipItem item, int powerDelta)
         {
             if (item == null) return;
             _lastVisualRevision = _sim.EquipVisualRevision;
-            Hero.ApplySlot(item.Slot, item, true);
+            var vis = _session != null ? _session.GetEffectiveVisualItem(item.Slot) : item;
+            Hero.ApplySlot(item.Slot, vis, true);
             _onSlotVisualEquipped?.Invoke(item.Slot);
 
             Color rc = ArtLib.Hex(SimBalance.RarityHex[(int)item.Rarity]);
@@ -1931,7 +2007,7 @@ namespace ShadowForge
             if (_sim != null && Hero != null)
             {
                 _lastVisualRevision = _sim.EquipVisualRevision;
-                Hero.SyncAllEquipment(_sim.Equipped, false);
+                SyncHeroVisualEquipment(false);
                 Hero.PlayAnim(HeroAnimState.Idle);
             }
             _heroShieldWasActive = false;
@@ -2772,8 +2848,9 @@ namespace ShadowForge
             bSr.sprite = ArtLib.LootBeam;
             bSr.color = col;
             bSr.sortingOrder = 115;
-            float beamH = (0.75f + (int)item.Rarity * 0.30f) * (soulCatalyzed ? 1.24f : 1f);
-            float beamW = (0.55f + (int)item.Rarity * 0.12f) * (soulCatalyzed ? 1.22f : 1f);
+            bool isTopTier = item.Rarity >= Rarity.Mythic;
+            float beamH = (0.75f + (int)item.Rarity * 0.30f) * (soulCatalyzed ? 1.24f : 1f) * (isTopTier ? 1.52f : 1f);
+            float beamW = (0.55f + (int)item.Rarity * 0.12f) * (soulCatalyzed ? 1.22f : 1f) * (isTopTier ? 1.36f : 1f);
             beamGo.transform.localScale = new Vector3(beamW, beamH, 1f);
 
             var iconGo = new GameObject("Icon");
@@ -2790,7 +2867,7 @@ namespace ShadowForge
                 BeamSr = bSr,
                 IconSr = iSr,
                 Age = 0f,
-                Life = 0.85f,
+                Life = isTopTier ? 1.45f : 0.85f,
                 BasePos = basePos,
                 Col = col
             });

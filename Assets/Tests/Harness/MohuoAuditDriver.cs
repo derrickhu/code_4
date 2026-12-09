@@ -546,7 +546,7 @@ namespace Mohuo.TestHarness
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Dungeon, 3, false),
             },
-            // 17. 宗门仙山
+            // 17. 宗门仙山 + 17b. 神兵衣柜 · 外观自由幻化
             new AuditScenario
             {
                 Id = "17_sect_courtyard",
@@ -554,6 +554,15 @@ namespace Mohuo.TestHarness
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Sect, 0, false),
+            },
+            new AuditScenario
+            {
+                Id = "17b_transmog_wardrobe",
+                Label = "神兵衣柜·外观幻化",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => OpenTransmogWardrobePreview(),
+                ExitRoutine = () => CloseTransmogWardrobePreview(),
             },
             // 18. 江湖坊市全部 4 个子页签
             new AuditScenario
@@ -1532,6 +1541,28 @@ namespace Mohuo.TestHarness
             yield return null;
         }
 
+        private IEnumerator OpenTransmogWardrobePreview()
+        {
+            ClearLootPopups();
+            for (int t = 0; t <= 4; t++)
+            {
+                string key = GameSession.FormatVisualCodexKey(EquipSlot.Weapon, t);
+                if (!Session.Profile.UnlockedCodexKeys.Contains(key))
+                    Session.Profile.UnlockedCodexKeys.Add(key);
+            }
+            Session.TrySetTransmogTier(EquipSlot.Weapon, 4, out _);
+            Hud.OpenDrawerForInspect(DrawerKind.Sect);
+            Hud.AuditDrawerHost?.OpenTransmogWardrobe(EquipSlot.Weapon);
+            yield return null;
+        }
+
+        private IEnumerator CloseTransmogWardrobePreview()
+        {
+            Session.TrySetTransmogTier(EquipSlot.Weapon, -1, out _);
+            Hud.AuditDrawerHost?.HideSubModal();
+            yield return null;
+        }
+
         private IEnumerator EnterDungeonIntroPreview()
         {
             ClearLootPopups();
@@ -1700,11 +1731,12 @@ namespace Mohuo.TestHarness
                 Sim.Enemies[0].MaxHp = demoHp;
                 Sim.Enemies[0].Hp = demoHp;
             }
-            // 同步激活主角 5 层立体金钟护盾（让 22_boss_battle 实机截图同时展示主角与妖王的双立体护盾表现！）
+            // 同步激活主角 5 层立体金钟护盾 + 满能【墨火剑意 · 斩天!】大招章（双分辨率同屏验收无重叠！）
             if (spec == 0)
             {
                 Sim.Skills[(int)SkillId.IronShield].CooldownLeft = 0f;
                 Sim.TryCastSkill(SkillId.IronShield, true);
+                Sim.DebugSetSwordIntent(BattleSim.SwordIntentMax);
             }
             Hud.SyncStageIndexSilently();
             Hud.RefreshAll(true);

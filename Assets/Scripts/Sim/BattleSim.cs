@@ -64,6 +64,27 @@ namespace ShadowForge.Sim
         public int TotalDrops { get; private set; } = 0;
         public int TotalModalPopups { get; private set; } = 0;
         public int EquipVisualRevision { get; private set; } = 0;
+        public void BumpEquipVisualRevision() => EquipVisualRevision++;
+
+        // 微创新 #2A：【墨火剑意 · 一指斩天】全屏无双必杀槽（0..100，攻击/暴击/放技攒满，手点 ×1.25 爆发或自动智能释放，0 魂晶消耗！）
+        public const float SwordIntentMax = 100f;
+        public float SwordIntent { get; private set; } = 0f;
+        public bool IsSwordIntentReady => SwordIntent >= SwordIntentMax;
+        public int TotalSwordIntentCasts { get; private set; } = 0;
+        public bool AutoCastSwordIntent { get; set; } = true;
+        float _swordIntentReadyHoldTimer = 0f;
+
+        public void AddSwordIntent(float delta)
+        {
+            if (delta <= 0f) return;
+            SwordIntent = Math.Min(SwordIntentMax, SwordIntent + delta);
+        }
+
+        public void DebugSetSwordIntent(float value)
+        {
+            SwordIntent = Math.Clamp(value, 0f, SwordIntentMax);
+            if (!IsSwordIntentReady) _swordIntentReadyHoldTimer = 0f;
+        }
 
         public bool AutoCastSkills { get; set; } = true;
         public bool IsPaused { get; set; } = false;
@@ -699,6 +720,7 @@ namespace ShadowForge.Sim
                         maxTargets: s.MaxTargets > 0 ? s.MaxTargets : 99,
                         minReach: s.MinReach,
                         specificTargetId: s.SpecificTargetId);
+                    if (!s.IsSkill) AddSwordIntent(s.Heavy ? 6.5f : 4.5f);
                     if (s.RageGain > 0f) AddRage(s.RageGain);
                 }
                 else
@@ -1620,6 +1642,21 @@ namespace ShadowForge.Sim
 
             if (!HasEnemyInRange(MeleeReach + 0.18f)) return;
 
+            // 【墨火剑意 · 一指斩天】蓄满后留出 1.8s 手点爆发窗（手动 ×1.25 增幅），未手点则由自动战斗智能引爆，挂机绝不浪费大招！
+            if (IsSwordIntentReady)
+            {
+                if (AutoCastSkills && AutoCastSwordIntent && _skillLockTimer <= 0f)
+                {
+                    _swordIntentReadyHoldTimer += dt;
+                    if (_swordIntentReadyHoldTimer >= 1.8f && TryCastSwordIntentUltimate(manualTap: false))
+                        return;
+                }
+            }
+            else
+            {
+                _swordIntentReadyHoldTimer = 0f;
+            }
+
             // 自动技能循环（受 AutoCastSkills 与主线魂晶余额控制；主线 0 魂晶时技能自动停放并无缝降级为下方免费普攻平 A，绝不卡死罚站！）
             if (AutoCastSkills && !IsSkillStarvedOfSoul && _skillLockTimer <= 0f && _autoSkillGcd <= 0f)
             {
@@ -1754,6 +1791,7 @@ namespace ShadowForge.Sim
             sk.CooldownLeft = cd;
 
             float levelMult = (1f + (sk.Level - 1) * 0.14f) * rageOverdrive;
+            AddSwordIntent(12f);
             Emit(new BattleEvent { Type = BattleEventType.HeroSkill, IntParam = idx, IntParam2 = soulSpent });
 
             if (id == SkillId.HeavySlash)
@@ -1874,6 +1912,7 @@ namespace ShadowForge.Sim
         {
             int totalDealt = 0;
             int hitCount = 0;
+            int critCount = 0;
             float skillFactor = isSkill ? (1f + Stats.SkillDamageBonus) : 1f;
             float missingHpRatio = Stats.MaxHp > 0 ? Math.Clamp(1f - (float)HeroHp / Stats.MaxHp, 0f, 0.85f) : 0f;
             float bulwarkDmgBoost = ActiveSpecIndex == 2 ? (1f + missingHpRatio * 0.55f) : 1f;
@@ -1897,6 +1936,7 @@ namespace ShadowForge.Sim
 
                 float effCritRate = ActiveSpecIndex == 0 ? Math.Min(0.95f, Stats.CritRate + 0.14f) : Stats.CritRate;
                 bool isCrit = _rng.NextDouble() < effCritRate;
+                if (isCrit) critCount++;
                 float variance = 0.92f + (float)_rng.NextDouble() * 0.16f;
                 float bossFactor = (e.IsBoss || e.IsElite) ? (1f + Stats.BossDamageBonus + (bonusBossDmg ? 0.35f : 0f)) : 1f;
                 float vulnFactor = e.VulnerableTimer > 0f ? 1.25f : 1f;
@@ -1975,6 +2015,9 @@ namespace ShadowForge.Sim
                 }
             }
 
+            if (critCount > 0)
+                AddSwordIntent(Math.Min(5f, critCount * 1.8f));
+
             if (totalDealt > 0 && HeroHp < Stats.MaxHp)
             {
                 float bulwarkLs = ActiveSpecIndex == 2 ? missingHpRatio * 0.14f : 0f;
@@ -1985,6 +2028,125 @@ namespace ShadowForge.Sim
                 if (HeroHp > before)
                     Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = HeroHp - before });
             }
+        }
+
+        /// <summary>
+        /// 施放【墨火剑意 · 一指斩天】全屏无双必杀（0 魂晶消耗！）：
+        /// - 手动点按触发 ×1.25 爆发倍率（900% 攻击全屏必暴斩击 + 削减 20% 首领最大护盾），自动战斗施放 720% + 削盾 15%；
+        /// - 可直接打断正在咏唱的可打断首领技，震退眩晕全场小怪，并回复侠客 10% 最大生命！
+        /// </summary>
+        public bool TryCastSwordIntentUltimate(bool manualTap = false)
+        {
+            if (IsPaused || !IsSwordIntentReady) return false;
+            if (!HasEnemyInRange(6.8f)) return false;
+
+            SwordIntent = 0f;
+            _swordIntentReadyHoldTimer = 0f;
+            TotalSwordIntentCasts++;
+            _skillLockTimer = Math.Max(_skillLockTimer, 0.34f);
+
+            float manualMult = manualTap ? 1.25f : 1.0f;
+            float shieldChunkRatio = manualTap ? 0.20f : 0.15f;
+            float skillFactor = 1f + Stats.SkillDamageBonus;
+            long totalDealt = 0;
+            int hitCount = 0;
+            long totalShieldStripped = 0;
+            bool anyKillOrBreak = false;
+
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                var e = Enemies[i];
+                if (e.Dead || e.X > MaxVisibleCombatX + 1.2f) continue;
+                hitCount++;
+
+                // 优先斩裂首领/精英护盾（手动 20% / 自动 15% 最大盾值）
+                if (e.Shield > 0 && e.ShieldMax > 0)
+                {
+                    long strip = Math.Max(1L, (long)Math.Round(e.ShieldMax * shieldChunkRatio));
+                    long actualStrip = Math.Min(e.Shield, strip);
+                    e.Shield = Math.Max(0L, e.Shield - actualStrip);
+                    totalShieldStripped += actualStrip;
+                    if (e.Shield <= 0)
+                    {
+                        anyKillOrBreak = true;
+                        e.IsTelegraphing = false;
+                        e.BossSkillInterruptible = false;
+                        e.ActiveBossSkill = BossSkillKind.None;
+                        e.StunTimer = Math.Max(e.StunTimer, 1.35f);
+                        e.ShieldBreakWeakTimer = Math.Max(e.ShieldBreakWeakTimer, 3.6f);
+                        e.SpecialCooldown = Math.Max(e.SpecialCooldown, 5.8f);
+                        LastBossShieldBreaks++;
+                        Emit(new BattleEvent
+                        {
+                            Type = BattleEventType.BossMechanicState,
+                            TargetId = e.Id,
+                            IntParam = 1,
+                            FloatParam = e.ShieldBreakWeakTimer
+                        });
+                    }
+                }
+
+                float bossFactor = (e.IsBoss || e.IsElite) ? (1f + Stats.BossDamageBonus + 0.20f) : 1f;
+                float vulnFactor = e.VulnerableTimer > 0f ? 1.25f : 1f;
+                double raw = (double)Stats.Attack * 7.2 * manualMult * skillFactor * bossFactor * vulnFactor * Stats.CritMult;
+                int clampedRaw = (int)Math.Clamp(Math.Round(raw), 1.0, int.MaxValue / 2.0);
+                int dmg = ApplyDamageToEnemy(e, clampedRaw, isCrit: true, isTrueDot: false, shieldShredMult: 2.2f, emitDamageEvent: true);
+                totalDealt += dmg;
+
+                if (e.Dead)
+                {
+                    anyKillOrBreak = true;
+                }
+                else
+                {
+                    if (e.IsBoss && e.IsTelegraphing && e.BossSkillInterruptible)
+                    {
+                        var brokenSkill = e.ActiveBossSkill;
+                        e.IsTelegraphing = false;
+                        e.BossSkillInterruptible = false;
+                        e.ActiveBossSkill = BossSkillKind.None;
+                        e.SpecialTelegraphTimer = 0f;
+                        e.SpecialCooldown = Math.Max(e.SpecialCooldown, 5.8f);
+                        e.VulnerableTimer = Math.Max(e.VulnerableTimer, 4.0f);
+                        anyKillOrBreak = true;
+                        Emit(new BattleEvent
+                        {
+                            Type = BattleEventType.BossSkillCast,
+                            TargetId = e.Id,
+                            IntParam = (int)brokenSkill,
+                            FloatParam = 0f,
+                            BoolParam = true
+                        });
+                    }
+                    else if (!e.IsBoss && !e.IsDummy)
+                    {
+                        e.StunTimer = Math.Max(e.StunTimer, 0.85f);
+                        if (e.MoveSpeed > 0.01f)
+                            e.X = Math.Min(MaxKnockbackX, e.X + 0.65f);
+                    }
+                }
+            }
+
+            // 战意回气：立即恢复 10% 最大生命
+            if (HeroHp > 0 && HeroHp < Stats.MaxHp)
+            {
+                int heal = Math.Max(1, (int)Math.Round(Stats.MaxHp * 0.10f));
+                int before = HeroHp;
+                HeroHp = Math.Min(Stats.MaxHp, HeroHp + heal);
+                if (HeroHp > before)
+                    Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = HeroHp - before });
+            }
+
+            Emit(new BattleEvent
+            {
+                Type = BattleEventType.SwordIntentUltimate,
+                IntParam = (int)Math.Min(int.MaxValue, totalDealt),
+                IntParam2 = hitCount,
+                FloatParam = totalShieldStripped,
+                BoolParam = manualTap,
+                BoolParam2 = anyKillOrBreak
+            });
+            return true;
         }
 
         int ApplyDamageToEnemy(EnemyUnit e, int rawDmg, bool isCrit, bool isTrueDot, float shieldShredMult, bool emitDamageEvent)

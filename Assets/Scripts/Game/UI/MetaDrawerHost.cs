@@ -89,6 +89,7 @@ namespace ShadowForge.UI
         Material _altarFeaturedMat;
 
         public bool IsCeremonyActive => _gachaCeremony != null && _gachaCeremony.IsShowing;
+        public bool IsSubModalOpen => _subModalDim != null && _subModalDim.activeSelf;
 
         public void Init(GameSession session, PageRouter router, RectTransform uiRoot, Action onChanged)
         {
