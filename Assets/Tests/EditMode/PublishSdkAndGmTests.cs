@@ -666,7 +666,7 @@ namespace ShadowForge.Tests
             var ok2 = GmCommandService.UnlockAllFeatures(session, p => p == GmCommandService.PermSkipStage);
             Assert.IsTrue(ok2.Ok);
             Assert.IsTrue(session.IsFeatureUnlocked(FeatureId.Shop));
-            Assert.IsTrue(session.IsFeatureUnlocked(FeatureId.Guild));
+            Assert.IsTrue(session.IsFeatureUnlocked(FeatureId.SectHall));
             Assert.IsTrue(session.IsFeatureUnlocked(FeatureId.Arena));
         }
 

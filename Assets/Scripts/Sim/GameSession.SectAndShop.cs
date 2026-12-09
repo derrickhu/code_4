@@ -281,9 +281,9 @@ namespace ShadowForge.Sim
                     break;
                 case GuideTopic.Dungeon:
                     headline = "妖窟秘境";
-                    pitch = "点任意秘境看规则与掉落，首通第 1 层解锁扫荡！";
-                    actionTip = "先手动首通各秘境，后续可一键扫荡";
-                    exploreDetail = "· 红晶矿洞：限时击碎赤晶巨矿，爆海量红晶与铜钱。\n· 妖王悬赏：限时斩悬赏妖王，必掉强化精铁与高品装备。\n· 无尽剑塔：不限次数逐层爬塔，首通狂送残卷与灵玉。";
+                    pitch = "五大专属秘境：首通第 1 层解扫荡，含 30 秒镇魔试炼！";
+                    actionTip = "点任意秘境自由选层挑战，镇魔试炼稳产魂晶";
+                    exploreDetail = "· 红晶矿洞：限时击碎赤晶巨矿，爆海量红晶与铜钱。\n· 妖王悬赏：斩悬赏妖王，必掉精铁、唤灵符与神装。\n· 无尽剑塔 / 演武剑台 / 镇魔试炼：爬塔冲层、单挑剑宗、30秒打魔尊赢魂晶与灵玉。";
                     break;
                 case GuideTopic.Cavern:
                     headline = "灵脉洞穴";
@@ -304,10 +304,10 @@ namespace ShadowForge.Sim
                     exploreDetail = "· 铜钱坊每日以铜钱/灵玉换残卷、精铁、魂晶。\n· 累计观影可永久解锁 2× 倍速等侠客特权。";
                     break;
                 case GuideTopic.Guild:
-                    headline = "仙盟";
-                    pitch = "捐献攒盟贡，研习四系科技与讨伐魔尊。";
-                    actionTip = "每日香火捐献并研习科技";
-                    exploreDetail = "· 仙盟科技永久加攻击、气血、暴击与爆率。\n· 每日 2 次讨伐魔尊得魂晶、盟贡与红晶。";
+                    headline = "镇魔试炼";
+                    pitch = "限时 30 秒迎战九幽焚天魔尊，伤害越高分红越厚。";
+                    actionTip = "每日 2 次免费挑战，稳赚魂晶、红晶与灵玉";
+                    exploreDetail = "· 镇魔试炼已并入【妖窟秘境】第 5 座秘境。\n· 每日免费 2 次，首战留档后支持一键扫荡。";
                     break;
                 case GuideTopic.Arena:
                     headline = "演武场";

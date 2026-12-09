@@ -98,6 +98,7 @@ namespace ShadowForge.Sim
             p.SetExtInt("daily_act_caverns", 0, monotonicMax: false);
             p.SetExtInt("daily_act_spirits", 0, monotonicMax: false);
             p.SetExtInt("daily_act_donates", 0, monotonicMax: false);
+            p.SetExtInt("daily_act_demon_trial", 0, monotonicMax: false);
             p.SetExtInt("daily_act_shop_arena", 0, monotonicMax: false);
             p.SetExtInt("daily_soul_ad_used", 0, monotonicMax: false);
             p.SetExtInt("daily_soul_spent", 0, monotonicMax: false);
@@ -134,7 +135,7 @@ namespace ShadowForge.Sim
             {
                 MainQuest = session.CanClaimCurrentQuest(),
                 WorldTree = FeatureRegistry.EvaluateRedDot(session, FeatureId.Furnace),
-                Guild = FeatureRegistry.EvaluateRedDot(session, FeatureId.Guild),
+                Guild = false,
                 Arena = FeatureRegistry.EvaluateRedDot(session, FeatureId.Arena),
                 Realm = FeatureRegistry.EvaluateRedDot(session, FeatureId.Realm),
                 MartialHall = FeatureRegistry.EvaluateRedDot(session, FeatureId.MartialHall),

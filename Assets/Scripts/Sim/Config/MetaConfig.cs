@@ -63,11 +63,11 @@ namespace ShadowForge.Sim
             new QuestDef { Id = 31, Title = "强化装备槽 12 次",     GoalType = QuestGoalType.EnhanceAnySlot,    TargetValue = 12,  CumulativeFromProfile = true, RewardCurrency = CurrencyType.EnhanceStone, RewardAmount = 16,   BonusCurrency = CurrencyType.Gold,          BonusAmount = 900 },
             new QuestDef { Id = 32, Title = "晋升境界至炼气中期",   GoalType = QuestGoalType.RealmBreakthrough, TargetValue = 4,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.Jade,         RewardAmount = 240,  BonusCurrency = CurrencyType.TalentScroll,  BonusAmount = 24 },
             new QuestDef { Id = 33, Title = "世界之树升至 6 级",    GoalType = QuestGoalType.UpgradeForgeLevel, TargetValue = 6,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.ArcaneDust,   RewardAmount = 680,  BonusCurrency = CurrencyType.SpeedupTicket, BonusAmount = 3 },
-            new QuestDef { Id = 34, Title = "击败第 6 关首领",      GoalType = QuestGoalType.ClearStage,        TargetValue = 6,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.Jade,         RewardAmount = 280,  BonusCurrency = CurrencyType.SoulStone,     BonusAmount = 18, UnlockFeatureId = (int)FeatureId.Guild },
+            new QuestDef { Id = 34, Title = "击败第 6 关首领",      GoalType = QuestGoalType.ClearStage,        TargetValue = 6,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.Jade,         RewardAmount = 280,  BonusCurrency = CurrencyType.SoulStone,     BonusAmount = 18 },
 
-            // ---- 第七章：仙盟共修 · 七关克敌（Q35~Q39，严格衔接仙盟、R5 与第 7 关）----
-            new QuestDef { Id = 35, Title = "仙盟香火捐献 1 次",    GoalType = QuestGoalType.GuildDonate,       TargetValue = 1,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.Gold,         RewardAmount = 1200, BonusCurrency = CurrencyType.Jade,          BonusAmount = 180 },
-            new QuestDef { Id = 36, Title = "研习仙盟科技 1 级",    GoalType = QuestGoalType.GuildTech,         TargetValue = 1,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.ArcaneDust,   RewardAmount = 800,  BonusCurrency = CurrencyType.TalentScroll,  BonusAmount = 25 },
+            // ---- 第七章：镇魔试炼 · 七关克敌（Q35~Q39，严格衔接镇魔试炼、心法精进、R5 与第 7 关）----
+            new QuestDef { Id = 35, Title = "挑战镇魔试炼 1 次",    GoalType = QuestGoalType.DemonTrial,        TargetValue = 1,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.Gold,         RewardAmount = 1200, BonusCurrency = CurrencyType.Jade,          BonusAmount = 180 },
+            new QuestDef { Id = 36, Title = "研习武学心法 8 次",    GoalType = QuestGoalType.StudyTalent,       TargetValue = 8,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.ArcaneDust,   RewardAmount = 800,  BonusCurrency = CurrencyType.TalentScroll,  BonusAmount = 25 },
             new QuestDef { Id = 37, Title = "升级剑灵 6 次",        GoalType = QuestGoalType.UpgradeSpirit,     TargetValue = 6,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.SummonTicket, RewardAmount = 2,    BonusCurrency = CurrencyType.SoulStone,     BonusAmount = 18 },
             new QuestDef { Id = 38, Title = "晋升境界至炼气圆满",   GoalType = QuestGoalType.RealmBreakthrough, TargetValue = 5,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.Jade,         RewardAmount = 280,  BonusCurrency = CurrencyType.EnhanceStone,  BonusAmount = 20 },
             new QuestDef { Id = 39, Title = "击败第 7 关首领",      GoalType = QuestGoalType.ClearStage,        TargetValue = 7,   CumulativeFromProfile = true, RewardCurrency = CurrencyType.Jade,         RewardAmount = 320,  BonusCurrency = CurrencyType.SoulStone,     BonusAmount = 20 },
@@ -201,7 +201,7 @@ namespace ShadowForge.Sim
                     int rot = cycle % 3;
                     if (rot == 0)
                     {
-                        int talGoal = 8 + (cycle / 3) * 6;
+                        int talGoal = 12 + (cycle / 3) * 6;
                         return new QuestDef
                         {
                             Id = id,
@@ -217,13 +217,13 @@ namespace ShadowForge.Sim
                     }
                     if (rot == 1)
                     {
-                        int gtGoal = 3 + (cycle / 3) * 3;
+                        int cavGoal = 6 + (cycle / 3) * 4;
                         return new QuestDef
                         {
                             Id = id,
-                            Title = $"研习盟科技 {gtGoal} 级",
-                            GoalType = QuestGoalType.GuildTech,
-                            TargetValue = gtGoal,
+                            Title = $"灵脉探矿 {cavGoal} 次",
+                            GoalType = QuestGoalType.ExploreCavern,
+                            TargetValue = cavGoal,
                             CumulativeFromProfile = true,
                             RewardCurrency = CurrencyType.Jade,
                             RewardAmount = jadeScaled,
@@ -381,14 +381,14 @@ namespace ShadowForge.Sim
             return (currentLevel > 0 && currentLevel % 10 == 0) ? (currentLevel / 10) * 3 : 0;
         }
 
-        /// <summary>7 日循环签到奖励表。</summary>
+        /// <summary>7 日循环签到奖励表（统一使用魂晶/红晶/强化精铁现行术语，与 500 魂晶基准对齐）。</summary>
         public static readonly (CurrencyType Cur, int Amount, string Label)[] SignInRewards =
         {
-            (CurrencyType.SoulStone,     12,  "灵火 ×12"),
+            (CurrencyType.SoulStone,     60,  "魂晶 ×60"),
             (CurrencyType.Gold,          600, "铜钱 ×600"),
-            (CurrencyType.ArcaneDust,    240, "灵尘 ×240"),
+            (CurrencyType.ArcaneDust,    240, "红晶 ×240"),
             (CurrencyType.Jade,          150, "灵玉 ×150"),
-            (CurrencyType.EnhanceStone,  15,  "强化石 ×15"),
+            (CurrencyType.EnhanceStone,  15,  "强化精铁 ×15"),
             (CurrencyType.TalentScroll,  20,  "心法残卷 ×20"),
             (CurrencyType.Jade,          360, "灵玉 ×360")
         };

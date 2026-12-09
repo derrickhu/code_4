@@ -334,10 +334,26 @@ namespace ShadowForge.Sim
                 winner = cloud.HighestPower > local.HighestPower ? cloud : local;
                 other = ReferenceEquals(winner, cloud) ? local : cloud;
             }
+            else if (cloud.TotalKills != local.TotalKills)
+            {
+                winner = cloud.TotalKills > local.TotalKills ? cloud : local;
+                other = ReferenceEquals(winner, cloud) ? local : cloud;
+            }
+            else if (cloud.CurrentQuestIndex != local.CurrentQuestIndex)
+            {
+                winner = cloud.CurrentQuestIndex > local.CurrentQuestIndex ? cloud : local;
+                other = ReferenceEquals(winner, cloud) ? local : cloud;
+            }
+            else if (cloud.SignInDaysClaimed != local.SignInDaysClaimed)
+            {
+                winner = cloud.SignInDaysClaimed > local.SignInDaysClaimed ? cloud : local;
+                other = ReferenceEquals(winner, cloud) ? local : cloud;
+            }
             else
             {
-                winner = cloud.TotalKills >= local.TotalKills ? cloud : local;
-                other = ReferenceEquals(winner, cloud) ? local : cloud;
+                // 关键防回滚：全部主进度指标相同时默认保留本地最新实时态，绝不让旧云快照覆盖刚完成的签到/任务！
+                winner = local.LastSaveUtcSec >= cloud.LastSaveUtcSec ? local : cloud;
+                other = ReferenceEquals(winner, local) ? cloud : local;
             }
 
             if (other.ForgeLevel > winner.ForgeLevel)
@@ -352,6 +368,32 @@ namespace ShadowForge.Sim
                 else if (winner.ForgeUpgradeFinishUtcSec > 0 && other.ForgeUpgradeFinishUtcSec > 0)
                     winner.ForgeUpgradeFinishUtcSec = Math.Min(winner.ForgeUpgradeFinishUtcSec, other.ForgeUpgradeFinishUtcSec);
             }
+
+            // 防签到/主线任务被云同步旧快照静默回滚（彻底根治“宗门签到要签两次才生效”Bug！）
+            winner.SignInDaysClaimed = Math.Max(winner.SignInDaysClaimed, other.SignInDaysClaimed);
+            if (winner.LastDailyResetDay == other.LastDailyResetDay)
+            {
+                winner.SignedInToday = winner.SignedInToday || other.SignedInToday;
+            }
+            else if (other.LastDailyResetDay > winner.LastDailyResetDay)
+            {
+                winner.LastDailyResetDay = other.LastDailyResetDay;
+                winner.SignedInToday = other.SignedInToday;
+            }
+            if (other.CurrentQuestIndex > winner.CurrentQuestIndex)
+            {
+                winner.CurrentQuestIndex = other.CurrentQuestIndex;
+                winner.CurrentQuestProgress = other.CurrentQuestProgress;
+            }
+            else if (other.CurrentQuestIndex == winner.CurrentQuestIndex)
+            {
+                winner.CurrentQuestProgress = Math.Max(winner.CurrentQuestProgress, other.CurrentQuestProgress);
+            }
+            winner.TotalKills = Math.Max(winner.TotalKills, other.TotalKills);
+            winner.TotalDrops = Math.Max(winner.TotalDrops, other.TotalDrops);
+            winner.TotalSalvages = Math.Max(winner.TotalSalvages, other.TotalSalvages);
+            winner.TotalCrafts = Math.Max(winner.TotalCrafts, other.TotalCrafts);
+            winner.TotalEnhances = Math.Max(winner.TotalEnhances, other.TotalEnhances);
 
             winner.UnlockedFeatureMask |= other.UnlockedFeatureMask;
             winner.SeenGuidesMask |= other.SeenGuidesMask;

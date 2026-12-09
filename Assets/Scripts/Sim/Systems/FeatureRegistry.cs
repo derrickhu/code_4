@@ -192,20 +192,6 @@ namespace ShadowForge.Sim
                     TargetDrawerId = 10,
                     UnlockCondition = s => s.Profile.CurrentQuestIndex >= 29 || s.Profile.HighestStageCleared >= 5,
                     RedDotEvaluator = s => s.Profile.ArenaHonor >= 120
-                },
-                new FeatureDescriptor
-                {
-                    Id = FeatureId.Guild,
-                    Key = "guild",
-                    Name = "仙盟",
-                    ShortLockTag = "6关",
-                    UnlockHint = "通关第 6 关",
-                    IconKey = "nav_guild",
-                    Bullet1 = "香火捐献攒盟贡，研习四系科技",
-                    Bullet2 = "共讨赤焰魔皇，同享魂晶与红晶",
-                    TargetDrawerId = 9,
-                    UnlockCondition = s => s.Profile.CurrentQuestIndex >= 34 || s.Profile.HighestStageCleared >= 6,
-                    RedDotEvaluator = s => s.Profile.DailyGuildDonateLeft >= 3 || s.Profile.GuildContrib >= s.GetGuildTechCost(0)
                 }
             };
 
@@ -235,8 +221,7 @@ namespace ShadowForge.Sim
         public static bool EvaluateRedDot(GameSession session, FeatureId id)
         {
             if (session == null) return false;
-            var d = Get(id);
-            if (d.RedDotEvaluator == null) return false;
+            if (!ById.TryGetValue(id, out var d) || d.RedDotEvaluator == null) return false;
             // 自动战斗中心允许在未全解前（如开局自动分解模块）按策略求值；其余功能严格遵循“未解锁不亮红点”
             if (id != FeatureId.AutoBattle && !session.IsFeatureUnlocked(id))
                 return false;

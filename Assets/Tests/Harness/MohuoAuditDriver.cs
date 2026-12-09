@@ -122,7 +122,6 @@ namespace Mohuo.TestHarness
             Session.TryRefillCavernStamina(true);
             Session.TryPolishCrystal(0, true, out _, out _);
             Session.TryPolishCrystal(1, true, out _, out _);
-            Session.TryGuildDonate(0, out _);
             ClearLootPopups();
             Hud.OpenDrawerForInspect(DrawerKind.None);
             Hud.RefreshAll(true);
@@ -570,38 +569,33 @@ namespace Mohuo.TestHarness
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Shop, 3, false),
             },
-            // 19. 仙盟大殿全部 4 个子页签
+            // 19. 镇魔试炼（原假仙盟 30s 魔尊已并入妖窟秘境）+ 宗门聚灵宝殿签到前后态双检
             new AuditScenario
             {
-                Id = "19_guild_hall",
-                Label = "仙盟大殿",
+                Id = "19_demon_trial_detail",
+                Label = "妖窟秘境·镇魔试炼备战",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Guild, 0, false),
+                EnterRoutine = () => OpenDemonTrialDetail(),
+                ExitRoutine = () => HideSubModalOnly(),
             },
             new AuditScenario
             {
-                Id = "19b_guild_tech",
-                Label = "仙盟·仙盟科技",
+                Id = "19b_sect_signin_ready",
+                Label = "宗门·聚灵宝殿待签到",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Guild, 1, false),
+                EnterRoutine = () => OpenSectSignInPreview(claimed: false),
+                ExitRoutine = () => HideSubModalOnly(),
             },
             new AuditScenario
             {
-                Id = "19c_guild_boss",
-                Label = "仙盟·讨伐魔尊",
+                Id = "19c_sect_signin_done",
+                Label = "宗门·聚灵宝殿已签到",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Guild, 2, false),
-            },
-            new AuditScenario
-            {
-                Id = "19d_guild_shop",
-                Label = "仙盟·仙盟宝阁",
-                SettleFrames = 6,
-                ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Guild, 3, false),
+                EnterRoutine = () => OpenSectSignInPreview(claimed: true),
+                ExitRoutine = () => HideSubModalOnly(),
             },
             // 20. 演武场全部 2 个子页签 + 境界渡劫 + 江湖传音
             new AuditScenario
@@ -1466,6 +1460,26 @@ namespace Mohuo.TestHarness
             Hud.InspectDrawerTab(DrawerKind.Dungeon, 0, false);
             yield return null;
             Hud.AuditDrawerHost?.OpenDungeonDetailModal(0);
+            yield return null;
+        }
+
+        private IEnumerator OpenDemonTrialDetail()
+        {
+            ClearLootPopups();
+            Hud.InspectDrawerTab(DrawerKind.Dungeon, 0, false);
+            yield return null;
+            Hud.AuditDrawerHost?.OpenDungeonDetailModal(4);
+            yield return null;
+        }
+
+        private IEnumerator OpenSectSignInPreview(bool claimed)
+        {
+            ClearLootPopups();
+            Session.Profile.SignedInToday = false;
+            Session.Profile.SignInDaysClaimed = 0;
+            if (claimed)
+                Session.TryClaimDailySignIn();
+            Hud.InspectDrawerTab(DrawerKind.Sect, 0, true);
             yield return null;
         }
 

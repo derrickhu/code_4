@@ -429,7 +429,7 @@ namespace ShadowForge.Sim
             int sp0 = Profile.EquippedSpiritIds[0];
             int sp1 = Profile.EquippedSpiritIds[1];
             Battle.SetActiveSpec(Profile.ActiveSpecIndex);
-            Battle.ForgeLuckBoost = Math.Clamp(Profile.GuildTechLevels[3], 0, 20) * 0.03f;
+            Battle.ForgeLuckBoost = 0f;
             Battle.SyncSkillsAndSpirits(
                 Profile.SkillLevels, Profile.SkillRunes,
                 sp0, GetSpiritStar(sp0),

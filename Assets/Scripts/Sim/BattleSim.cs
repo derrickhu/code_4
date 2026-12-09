@@ -955,7 +955,7 @@ namespace ShadowForge.Sim
                 DungeonSubWaveTotal = 1;
                 DungeonActiveAffix = "限时30秒 · 累计伤害分红";
                 var raidBoss = CreateEnemy(EnemyArchetype.BossInfernoLord, scale, HeroX + 2.95f, overrideMech: BossMechanicKind.InfernoPhase);
-                raidBoss.Name = $"仙盟魔尊·九幽焚天 (Lv.{tier * 10})";
+                raidBoss.Name = $"九幽焚天魔尊 (第{tier}阶)";
                 raidBoss.MaxHp = int.MaxValue / 4;
                 raidBoss.Hp = raidBoss.MaxHp;
                 raidBoss.Attack = Math.Max(14, (int)Math.Round(Stats.MaxHp * 0.06f));

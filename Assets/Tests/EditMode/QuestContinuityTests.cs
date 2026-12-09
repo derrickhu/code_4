@@ -86,9 +86,11 @@ namespace ShadowForge.Tests
                 }
             }
 
-            // 1. 10 大系统全部有明确主线解锁节点 + 完整说明卡信息
+            // 1. 9 大现行真实系统全部有明确主线解锁节点 + 完整说明卡信息（已移除纯单机假仙盟 Guild）
+            Assert.IsFalse(unlockIdxByFeature.ContainsKey(FeatureId.Guild), "纯单机假仙盟已移除，主线不得再解锁 Guild");
             foreach (FeatureId f in Enum.GetValues(typeof(FeatureId)))
             {
+                if (f == FeatureId.Guild) continue;
                 Assert.IsTrue(unlockIdxByFeature.ContainsKey(f), $"主线任务链缺少系统 {f} 的明确解锁节点");
                 GameSession.GetFeatureDetailInfo(f, out string nm, out string hint, out string ic,
                     out string b1, out string b2, out int targetDrawer);
@@ -122,7 +124,7 @@ namespace ShadowForge.Tests
             {
                 FeatureId.Furnace, FeatureId.MartialHall, FeatureId.Realm,
                 FeatureId.Shop, FeatureId.Dungeon, FeatureId.SpiritCabinet,
-                FeatureId.SectHall, FeatureId.Arena, FeatureId.Guild
+                FeatureId.SectHall, FeatureId.Arena
             };
             foreach (var f in requiredHandsOn)
             {
@@ -212,29 +214,28 @@ namespace ShadowForge.Tests
             AssertQuestActionCompletes(session, QuestGoalType.UpgradeSpirit, () => Assert.IsTrue(session.TryLevelUpSpirit(0)));
             AssertQuestActionCompletes(session, QuestGoalType.SectSignIn, () => Assert.IsTrue(session.TryClaimDailySignIn()));
             AssertQuestActionCompletes(session, QuestGoalType.ArenaChallenge, () => Assert.IsTrue(session.TryChallengeArenaRival(0, out _, out _, out _)));
-            AssertQuestActionCompletes(session, QuestGoalType.GuildDonate, () => Assert.IsTrue(session.TryGuildDonate(0, out _)));
-            AssertQuestActionCompletes(session, QuestGoalType.GuildTech, () => Assert.IsTrue(session.TryUpgradeGuildTech(0)));
+            AssertQuestActionCompletes(session, QuestGoalType.DemonTrial, () => Assert.IsTrue(session.TryChallengeGuildBoss(out _, out _, out _)));
             AssertQuestActionCompletes(session, QuestGoalType.UpgradeRuneTotal, () => Assert.IsTrue(session.TryUpgradeRune(SkillId.Whirlwind, 0)));
 
-            // 校验 6 个新增累计计数均已 > 0，且双端合档 SaveData.MergeConflict 严格单调取大不回退
+            // 校验累计计数均已 > 0，且双端合档 SaveData.MergeConflict 严格单调取大不回退
             Assert.GreaterOrEqual(session.Profile.TotalShopClaims, 1);
             Assert.GreaterOrEqual(session.Profile.TotalDungeonRuns, 1);
             Assert.GreaterOrEqual(session.Profile.TotalCavernExplores, 1);
             Assert.GreaterOrEqual(session.Profile.TotalSpiritSummons, 1);
             Assert.GreaterOrEqual(session.Profile.TotalArenaBattles, 1);
-            Assert.GreaterOrEqual(session.Profile.TotalGuildDonates, 1);
+            Assert.GreaterOrEqual(session.Profile.GetExtInt("total_demon_trials", 0), 1);
 
             var local = session.ExportSave();
             var olderCloud = SaveData.CreateFresh(clock.UtcNowSeconds, 20261206);
             olderCloud.TotalShopClaims = 5;
-            olderCloud.TotalGuildDonates = 4;
+            olderCloud.SetExtInt("total_demon_trials", 4, monotonicMax: true);
             var merged = SaveData.MergeConflict(local, olderCloud);
             Assert.AreEqual(5, merged.TotalShopClaims);
             Assert.AreEqual(local.TotalDungeonRuns, merged.TotalDungeonRuns);
             Assert.AreEqual(local.TotalCavernExplores, merged.TotalCavernExplores);
             Assert.AreEqual(local.TotalSpiritSummons, merged.TotalSpiritSummons);
             Assert.AreEqual(local.TotalArenaBattles, merged.TotalArenaBattles);
-            Assert.AreEqual(4, merged.TotalGuildDonates);
+            Assert.AreEqual(4, merged.GetExtInt("total_demon_trials", 0));
         }
 
         [Test]
@@ -268,7 +269,7 @@ namespace ShadowForge.Tests
             legacy.DailyFreeShopClaimedMask = 1;
             legacy.EndlessTowerFloor = 4;
             legacy.CavernLevel = 2;
-            legacy.GuildLevel = 2;
+            legacy.GuildBossBestDamage = 12000;
             legacy.ArenaScore = 1060;
             legacy.OwnedSpiritIds.Add(0);
             legacy.OwnedSpiritLevels.Add(5);
@@ -277,8 +278,7 @@ namespace ShadowForge.Tests
             legacy.OwnedSpiritLevels.Add(3);
             legacy.OwnedSpiritShards.Add(0);
             legacy.StarterSpiritGifted = true;
-            legacy.TalentNodeLevels[0] = 6;
-            legacy.GuildTechLevels[0] = 3;
+            legacy.TalentNodeLevels[0] = 8;
             legacy.RuneLevels[0] = 4;
             legacy.BlessingPoints[0] = 4;
 
@@ -292,6 +292,55 @@ namespace ShadowForge.Tests
             }
             Assert.GreaterOrEqual(claimed, 15, "老存档已有进度应通过累计兜底顺畅连领，不卡死在任一新增联动任务");
             Assert.IsNotNull(restored.CurrentQuest, "领取完主线后应无缝衔接无尽递进任务链");
+        }
+
+        [Test]
+        public void SectSignIn_OneTapCompletesQuest_And_SurvivesStaleCloudMerge_NeverRequiresTwice()
+        {
+            var clock = new ManualSimClock(1760000000L);
+            int dayKey = clock.LocalDayKeyUtc8;
+
+            // 1. 主线【宗门每日签到 1 次】必须直达宗门聚灵宝殿子弹窗（drawerId=1, subTab=0）
+            Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.SectSignIn, out var route));
+            Assert.AreEqual(1, route.DrawerId);
+            Assert.AreEqual(0, route.SubTab, "点击宗门签到主线应直接弹出聚灵宝殿（subTab=0）");
+
+            // 2. 构造玩家位于 Q24（宗门每日签到 1 次），并先拍一份「签到前云端旧快照」（同关卡/战力/击杀数）
+            var session = new GameSession(null, clock, 20261209);
+            session.UnlockAllFeaturesForInspect();
+            session.Profile.HighestStageCleared = 4;
+            session.Profile.CurrentQuestIndex = 23; // Q24: 宗门每日签到 1 次
+            session.Profile.SignedInToday = false;
+            session.Profile.SignInDaysClaimed = 0;
+
+            var staleCloudBeforeSignIn = SaveData.CreateFresh(clock.UtcNowSeconds, dayKey);
+            staleCloudBeforeSignIn.HighestStageCleared = session.Profile.HighestStageCleared;
+            staleCloudBeforeSignIn.RealmLevel = session.Profile.RealmLevel;
+            staleCloudBeforeSignIn.ForgeLevel = session.Profile.ForgeLevel;
+            staleCloudBeforeSignIn.HighestPower = session.Profile.HighestPower;
+            staleCloudBeforeSignIn.TotalKills = session.Profile.TotalKills;
+            staleCloudBeforeSignIn.CurrentQuestIndex = 23;
+            staleCloudBeforeSignIn.SignedInToday = false;
+            staleCloudBeforeSignIn.SignInDaysClaimed = 0;
+
+            // 3. 玩家只签 1 次：主线任务与每日活跃任务必须立刻同步达成，且不可重复签到
+            Assert.IsFalse(session.CanClaimCurrentQuest());
+            Assert.IsTrue(session.TryClaimDailySignIn(), "首次宗门签到必须成功");
+            Assert.IsFalse(session.TryClaimDailySignIn(), "同一天不得再次重复签到");
+            Assert.IsTrue(session.CanClaimCurrentQuest(), "签 1 次后 Q24 主线必须立即可领奖");
+            Assert.IsTrue(session.CanClaimDailyActivityTask(0), "签 1 次后每日活跃任务 0 必须立即可领奖");
+
+            // 4. 模拟签到后立刻收到云端旧快照（409 STALE_UPDATE / 启动慢回包）：绝不得把 SignedInToday 刷回 false！
+            session.SoftMergeFromCloud(staleCloudBeforeSignIn);
+            Assert.IsTrue(session.Profile.SignedInToday, "云端旧档合档绝不可把今日已签状态回滚为 false");
+            Assert.AreEqual(1, session.Profile.SignInDaysClaimed, "累计签到天数必须单调保留");
+            Assert.IsTrue(session.CanClaimCurrentQuest(), "云合并后 Q24 主线仍须保持已完成可领奖状态");
+
+            // 5. 领奖推进至 Q25 后再次遇到旧云档（CurrentQuestIndex=23），任务索引亦绝不可回退！
+            Assert.IsTrue(session.ClaimCurrentQuest());
+            Assert.AreEqual(24, session.Profile.CurrentQuestIndex);
+            session.SoftMergeFromCloud(staleCloudBeforeSignIn);
+            Assert.AreEqual(24, session.Profile.CurrentQuestIndex, "云端旧档绝不可把已领奖推进的主线索引回滚");
         }
 
         static void AssertQuestActionCompletes(GameSession session, QuestGoalType goalType, Action performAction)

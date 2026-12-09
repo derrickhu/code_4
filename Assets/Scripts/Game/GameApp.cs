@@ -665,15 +665,10 @@ namespace ShadowForge
             yield return WaitSimSeconds(0.22f);
             yield return Capture("16_shopkeeper_market.png");
 
-            // 19. 仙盟大殿 & 仙盟科技（新增《无尽宝藏》完整公会系统！）
-            _session.TryGuildDonate(0, out _);
-            _hud.InspectDrawerTab(ShadowForge.UI.DrawerKind.Guild, 0, false);
+            // 19. 妖窟秘境 · 镇魔试炼（原假仙盟已彻底移除，30s 魔尊讨伐已并入妖窟秘境）
+            _hud.InspectDrawerTab(ShadowForge.UI.DrawerKind.Dungeon, 0, false);
             yield return WaitSimSeconds(0.22f);
-            yield return Capture("19_guild_hall.png");
-
-            _hud.InspectDrawerTab(ShadowForge.UI.DrawerKind.Guild, 1, false);
-            yield return WaitSimSeconds(0.20f);
-            yield return Capture("19b_guild_tech.png");
+            yield return Capture("19_dungeon_with_demon_trial.png");
 
             // 19c. 远程活服限时活动微牌与活动豪礼弹窗验收（使用标准活服配置注入）
             var inspectLiveOps = new LiveOpsConfigPayload

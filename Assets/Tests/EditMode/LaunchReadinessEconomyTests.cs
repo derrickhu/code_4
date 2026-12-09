@@ -146,8 +146,9 @@ namespace ShadowForge.Tests
             }
             Assert.Less(MetaConfig.Realms[35].StatMultiplier, 40f, "终局 35 境倍率须控制在安全区间，严防 int32 溢出");
 
-            // 2. 零公式/文案漂移校验
-            StringAssert.Contains("+1.0%", GameSession.GuildTechDescs[2], "仙盟科技[2] 描述必须与真实 +1.0%/级 公式 100% 一致");
+            // 2. 零公式/文案漂移校验（已彻底移除假仙盟，校验灵脉共鸣与签到术语统一）
+            StringAssert.Contains("魂晶", MetaConfig.SignInRewards[0].Label, "第 1 日签到必须统一使用现行术语【魂晶】");
+            StringAssert.Contains("红晶", MetaConfig.SignInRewards[2].Label, "第 3 日签到必须统一使用现行术语【红晶】");
 
             var clock = new ManualSimClock(1760000000L);
             var session = new GameSession(null, clock, 1003);
@@ -191,7 +192,7 @@ namespace ShadowForge.Tests
             Assert.IsTrue(session.TrySweepDungeon(0));                         // Task 3: 秘境1次 (20)
             Assert.IsTrue(session.TryExploreCavern(false, out _, out _));      // Task 4: 灵脉1次 (15)
             Assert.IsTrue(session.TrySummonSpirit(false, out _));              // Task 5: 剑灵1次 (15)
-            Assert.IsTrue(session.TryGuildDonate(0, out _));                   // Task 6: 仙盟捐献 (20)
+            Assert.IsTrue(session.TryChallengeGuildBoss(out _, out _, out _)); // Task 6: 镇魔试炼 1 次 (20)
             Assert.IsTrue(session.TryClaimDailyFreeGift(0));                   // Task 7: 坊市/演武 (20)
 
             Assert.IsTrue(session.HasAnyDailyActivityReward());
@@ -539,14 +540,10 @@ namespace ShadowForge.Tests
                 session.TryBuyArenaShopOffer(0);
             }
 
-            if (session.IsFeatureUnlocked(FeatureId.Guild))
+            if (session.IsFeatureUnlocked(FeatureId.Dungeon))
             {
-                session.TryGuildDonate(0, out _);
-                session.TryGuildDonate(1, out _);
                 while (session.Profile.DailyGuildBossLeft > 0)
                     session.TryChallengeGuildBoss(out _, out _, out _);
-                for (int t = 0; t < 4; t++) session.TryUpgradeGuildTech(t);
-                session.TryBuyGuildShopOffer(0);
             }
 
             if (session.IsFeatureUnlocked(FeatureId.MartialHall))

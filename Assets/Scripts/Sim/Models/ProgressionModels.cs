@@ -128,7 +128,8 @@ namespace ShadowForge.Sim
         ArenaChallenge = 18,
         GuildDonate = 19,
         GuildTech = 20,
-        UpgradeRuneTotal = 21
+        UpgradeRuneTotal = 21,
+        DemonTrial = 22
     }
 
     public sealed class QuestDef

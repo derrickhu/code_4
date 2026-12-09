@@ -54,8 +54,10 @@ namespace ShadowForge.Tests
                 Assert.IsNotNull(d.RedDotEvaluator, $"{d.Id} 必须声明 RedDotEvaluator");
             }
 
+            Assert.IsFalse(seenIds.Contains(FeatureId.Guild), "纯单机假仙盟已彻底移除，FeatureRegistry 不得再注册 FeatureId.Guild");
             foreach (FeatureId f in Enum.GetValues(typeof(FeatureId)))
             {
+                if (f == FeatureId.Guild) continue;
                 Assert.IsTrue(seenIds.Contains(f), $"枚举 FeatureId.{f} 尚未注册到 FeatureRegistry");
                 var d = FeatureRegistry.Get(f);
                 GameSession.GetFeatureDetailInfo(f, out string nm, out string hint, out string ic,
@@ -82,11 +84,14 @@ namespace ShadowForge.Tests
         [Test]
         public void StatAggregator_ModularContributors_LiveCustomSystemExtension_And_PowerBreakdown()
         {
-            // 1. 内置 11 大贡献器 ID 唯一且完备（含首领破壁宗师护佑）
-            Assert.AreEqual(11, StatAggregator.BuiltIns.Count);
+            // 1. 内置 10 大贡献器 ID 唯一且完备（已彻底移除假仙盟 GuildTechStatContributor！）
+            Assert.AreEqual(10, StatAggregator.BuiltIns.Count);
             var ids = new HashSet<string>();
             foreach (var c in StatAggregator.BuiltIns)
+            {
+                Assert.AreNotEqual("guild_tech", c.Id, "假仙盟科技贡献器必须已移除");
                 Assert.IsTrue(ids.Add(c.Id), $"重复贡献器 ID: {c.Id}");
+            }
 
             var clock = new ManualSimClock(1760000000L);
             var session = new GameSession(null, clock, 20261206);
@@ -97,7 +102,7 @@ namespace ShadowForge.Tests
 
             int basePower = session.Battle.Stats.TotalPower;
             var baseBreakdown = session.GetPowerBreakdown();
-            Assert.GreaterOrEqual(baseBreakdown.Count, 12); // equip_base + 11 built-ins
+            Assert.GreaterOrEqual(baseBreakdown.Count, 11); // equip_base + 10 built-ins
 
             // 2. 仅 1 行注册自定义第 11 套系统（法宝扩展），零改动任何核心类即可自动接入战力/预览/事件/拆解审计！
             int powerEventCalls = 0;
@@ -246,10 +251,10 @@ namespace ShadowForge.Tests
             // 4. LiveOps 远程功能 1 分钟热熔断护栏
             var liveSess = new GameSession(null, clock, 20261206);
             var cfg = LiveOpsConfigPayload.CreateSafeDefault();
-            cfg.disabledFeatures = new[] { "arena", "guild" };
+            cfg.disabledFeatures = new[] { "arena", "dungeon" };
             liveSess.ApplyLiveOpsConfig(cfg, clock.UtcNowSeconds, "1.0.22");
             Assert.IsTrue(liveSess.IsFeatureDisabledRemotely(FeatureId.Arena));
-            Assert.IsTrue(liveSess.IsFeatureDisabledRemotely(FeatureId.Guild));
+            Assert.IsTrue(liveSess.IsFeatureDisabledRemotely(FeatureId.Dungeon));
             Assert.IsFalse(liveSess.IsFeatureDisabledRemotely(FeatureId.MartialHall));
             cfg.killSwitch = true;
             liveSess.ApplyLiveOpsConfig(cfg, clock.UtcNowSeconds, "1.0.22");

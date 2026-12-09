@@ -90,33 +90,64 @@ namespace ShadowForge.UI
 
         void OpenSectLandmarkModal(int kind)
         {
-            if (kind == 0) // 聚灵宝殿（签到 + 离线收益）
+            if (kind == 0) // 聚灵宝殿（签到 + 离线收益：即时落盘 + 清晰完成态 + 绝不误跳次日！）
             {
-                ShowSubModal("聚灵宝殿 · 宗门俸禄", 940f, 780f, body =>
+                ShowSubModal("聚灵宝殿 · 宗门俸禄", 940f, 820f, body =>
                 {
                     int codex = _session.Profile.UnlockedCodexKeys.Count;
-                    int dayIdx = _session.Profile.SignInDaysClaimed % MetaConfig.SignInRewards.Length;
-                    var todayReward = MetaConfig.SignInRewards[dayIdx];
+                    int totalDays = MetaConfig.SignInRewards.Length;
+                    bool signed = _session.Profile.SignedInToday;
+                    int todayIdx = signed
+                        ? (Math.Max(0, _session.Profile.SignInDaysClaimed - 1) % totalDays)
+                        : (_session.Profile.SignInDaysClaimed % totalDays);
+                    int nextIdx = _session.Profile.SignInDaysClaimed % totalDays;
+                    var todayReward = MetaConfig.SignInRewards[todayIdx];
+                    var nextReward = MetaConfig.SignInRewards[nextIdx];
+                    int todayScaled = _session.ScaleDailyCurrencyIfNeeded(todayReward.Cur, todayReward.Amount);
+                    int nextScaled = _session.ScaleDailyCurrencyIfNeeded(nextReward.Cur, nextReward.Amount);
+                    string todayDesc = $"{ShopCurrencyName(todayReward.Cur)} ×{todayScaled:N0}";
+                    string nextDesc = $"{ShopCurrencyName(nextReward.Cur)} ×{nextScaled:N0}";
 
-                    var card = UiTokens.MakeRect("Info", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(864f, 456f));
+                    var card = UiTokens.MakeRect("Info", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(864f, 438f));
                     UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), Color.white);
                     UiTokens.AddIcon(card, "Gate", UiTokens.UiSprite("nav_sect"), new Vector2(0f, 0.5f), new Vector2(32f, 0f), new Vector2(154f, 154f));
 
+                    string signLine = signed
+                        ? $"<color=#145C2B>✓ 今日第 {todayIdx + 1} 日签到已完成（{todayDesc}）</color>\n明日第 {nextIdx + 1} 日预告：{nextDesc}"
+                        : $"今日第 {todayIdx + 1} 日签到：{todayDesc}";
                     string info =
                         $"离线聚灵产率：\n  铜钱 +{Mathf.RoundToInt(390 * (1f + (_session.Profile.StageIndex - 1) * 0.32f))}/小时\n  红晶 +{Mathf.RoundToInt(390 * (1f + (_session.Profile.StageIndex - 1) * 0.32f))}/小时\n\n" +
-                        $"神兵图鉴：已收录 {codex} 件（全属性 +{Mathf.Min(60f, codex * 1.5f):0.#}%）\n" +
-                        $"第 {dayIdx + 1} 日签到：{todayReward.Label}";
-                    var txtRt = UiTokens.MakeRect("Txt", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(204f, 0f), new Vector2(-222f, 400f));
+                        $"神兵图鉴：已收录 {codex} 件（全属性 +{Mathf.Min(50f, codex * 1.5f):0.#}%）\n" +
+                        signLine;
+                    var txtRt = UiTokens.MakeRect("Txt", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(204f, 0f), new Vector2(-222f, 386f));
                     txtRt.pivot = new Vector2(0f, 0.5f);
-                    UiTokens.AddText(txtRt, info, 28, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.26f;
+                    UiTokens.AddText(txtRt, info, 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.24f;
 
-                    bool canSign = !_session.Profile.SignedInToday;
-                    UiTokens.MakeComicButton(body, "SignBtn", new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(540f, 100f),
-                        canSign ? "立 即 签 到" : "今日已签",
+                    // 签到回执横幅（签完立即明确展示获得与主线任务达成状态，绝不静音无感！）
+                    string bannerMsg = !string.IsNullOrEmpty(_signInNotice)
+                        ? _signInNotice
+                        : (signed
+                            ? "✓ 今日宗门俸禄已入囊，明日零点刷新下一日豪礼"
+                            : "点击下方【立即签到】，每日领取宗门俸禄与主线进度");
+                    var noticeBar = UiTokens.MakeRect("SignNotice", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 146f), new Vector2(864f, 76f));
+                    UiTokens.AddImage(noticeBar, UiTokens.UiSprite("ui_res_ribbon"),
+                        signed ? new Color(0.11f, 0.30f, 0.18f, 0.94f) : new Color(0.16f, 0.11f, 0.08f, 0.90f));
+                    UiTokens.AddText(noticeBar, bannerMsg, 26,
+                        signed ? ArtLib.Hex("B8FFD0") : ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+
+                    bool canSign = !signed;
+                    UiTokens.MakeComicButton(body, "SignBtn", new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(540f, 100f),
+                        canSign ? "立 即 签 到" : "今日已签 ✓",
                         canSign ? UiBtnStyle.Gold : UiBtnStyle.Stone, 36, () =>
                         {
                             if (_session.TryClaimDailySignIn())
                             {
+                                GameApp.I?.SaveNow();
+                                var curQ = _session.CurrentQuest;
+                                bool questDone = curQ != null && curQ.GoalType == QuestGoalType.SectSignIn && _session.CanClaimCurrentQuest();
+                                _signInNotice = questDone
+                                    ? $"★ 签到成功！得 {todayDesc} · 主线任务已达成可领奖！"
+                                    : $"★ 签到成功！已领取 {todayDesc}";
                                 ProceduralSfx.I?.Play("loot", 0.8f);
                                 _onChanged?.Invoke();
                                 RebuildContent(DrawerKind.Sect);

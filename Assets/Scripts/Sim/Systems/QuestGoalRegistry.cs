@@ -96,21 +96,27 @@ namespace ShadowForge.Sim
                 return sum;
             }, new QuestRoute(FeatureId.SpiritCabinet, 2, 1));
             Register(QuestGoalType.SectSignIn, s => Math.Max(s.Profile.SignInDaysClaimed, s.Profile.SignedInToday ? 1 : 0),
-                new QuestRoute(FeatureId.SectHall, 1));
+                new QuestRoute(FeatureId.SectHall, 1, 0));
             Register(QuestGoalType.ArenaChallenge, s =>
             {
                 var p = s.Profile;
                 int fallback = Math.Max(0, 5 - p.DailyDungeonLeft[3]) + (p.ArenaScore != 1000 ? 1 : 0);
                 return Math.Max(p.TotalArenaBattles, fallback);
             }, new QuestRoute(FeatureId.Arena, 10, 0));
+            Register(QuestGoalType.DemonTrial, s =>
+            {
+                var p = s.Profile;
+                int fallback = Math.Max(p.GuildBossBestDamage > 0 ? 1 : 0, Math.Max(0, 2 - p.DailyGuildBossLeft));
+                return Math.Max(p.GetExtInt("total_demon_trials", 0), fallback);
+            }, new QuestRoute(FeatureId.Dungeon, 5, 0));
             Register(QuestGoalType.GuildDonate, s =>
             {
                 var p = s.Profile;
-                int fallback = Math.Max(0, 3 - p.DailyGuildDonateLeft) + (p.GuildLevel > 1 || p.GuildExp > 0 ? 1 : 0);
-                return Math.Max(p.TotalGuildDonates, fallback);
-            }, new QuestRoute(FeatureId.Guild, 9, 0));
-            Register(QuestGoalType.GuildTech, s => SumArray(s.Profile.GuildTechLevels),
-                new QuestRoute(FeatureId.Guild, 9, 1));
+                int fallback = Math.Max(p.GuildBossBestDamage > 0 ? 1 : 0, Math.Max(0, 2 - p.DailyGuildBossLeft));
+                return Math.Max(p.GetExtInt("total_demon_trials", 0), fallback);
+            }, new QuestRoute(FeatureId.Dungeon, 5, 0));
+            Register(QuestGoalType.GuildTech, s => SumArray(s.Profile.TalentNodeLevels),
+                new QuestRoute(FeatureId.MartialHall, 3, 0));
         }
 
         public static void Register(QuestGoalType goalType, Func<GameSession, int> reader, QuestRoute route = default)

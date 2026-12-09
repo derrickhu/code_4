@@ -99,7 +99,7 @@ namespace ShadowForge
 
         void UpdateNavHighlight(DrawerKind active)
         {
-            DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Guild, DrawerKind.Shop };
+            DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Arena, DrawerKind.Shop };
             for (int i = 0; i < 6; i++)
             {
                 bool on = navKinds[i] == active;

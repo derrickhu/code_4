@@ -516,7 +516,7 @@ namespace ShadowForge
                     int dIdx = GameSession.BattleModeToDungeonIndex(_sim.Mode);
                     int tier = Math.Max(1, _sim.DungeonFloor);
                     string title;
-                    if (dIdx >= 0 && dIdx <= 3)
+                    if (dIdx >= 0 && dIdx <= 4)
                     {
                         var info = GameSession.GetDungeonDisplayInfo(dIdx);
                         string tStr = dIdx == 1 ? $"难度 {tier}" : $"第 {tier} {info.TierUnit}";
@@ -526,7 +526,7 @@ namespace ShadowForge
                     }
                     else
                     {
-                        title = $"仙盟魔尊 · 九幽焚天 (Lv.{tier * 10})";
+                        title = $"镇魔试炼 · 第 {tier} 阶";
                     }
                     _txtDungeonIntroTitle.text = title;
                     _txtDungeonIntroSub.text = string.IsNullOrEmpty(_sim.DungeonActiveAffix) ? "限时破关 · 赢取海量珍宝" : _sim.DungeonActiveAffix;
@@ -612,9 +612,9 @@ namespace ShadowForge
                     else if (_sim.Mode == BattleMode.DungeonGuildBoss)
                     {
                         if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.gameObject.SetActive(true);
-                        _txtDungeonInfo.text = $"仙盟魔尊 · 九幽焚天 | 累计伤害 {FormatHudNum((int)Math.Min(int.MaxValue, _sim.DungeonDamageDealt))}";
+                        _txtDungeonInfo.text = $"镇魔试炼 · 九幽魔尊 | 伤害 {FormatHudNum((int)Math.Min(int.MaxValue, _sim.DungeonDamageDealt))}";
                         if (_dungeonProgFill != null) _dungeonProgFill.color = ArtLib.Hex("FF5238");
-                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.text = $"限时讨伐输出中 · 伤害越高分红越丰厚";
+                        if (_txtDungeonProgLabel != null) _txtDungeonProgLabel.text = $"30秒限时测伤 · 伤害越高魂晶分红越厚";
                     }
                     else
                     {
@@ -972,38 +972,32 @@ namespace ShadowForge
                 }
 
                 var rd = _session.RedDots;
-                bool uArena = _session.IsFeatureUnlocked(FeatureId.Arena);
                 bool uRealm = _session.IsFeatureUnlocked(FeatureId.Realm);
                 bool uTree = _session.IsFeatureUnlocked(FeatureId.Furnace);
-                bool uAuto = _session.IsFeatureUnlocked(FeatureId.AutoBattle);
                 Color lockTint = new Color(0.62f, 0.58f, 0.52f, 0.86f);
 
-                if (_arenaCrest != null) _arenaCrest.color = uArena ? Color.white : lockTint;
                 if (_realmCrest != null) _realmCrest.color = uRealm ? Color.white : lockTint;
                 if (_treeCrest != null) _treeCrest.color = uTree ? Color.white : lockTint;
                 if (_autoWheelIcon != null) _autoWheelIcon.color = Color.white;
-                if (_arenaLock != null) _arenaLock.SetActive(!uArena);
                 if (_realmLock != null) _realmLock.SetActive(!uRealm);
                 if (_treeLock != null) _treeLock.SetActive(!uTree);
                 if (_autoLock != null) _autoLock.SetActive(false);
 
-                // 右侧 3 枚纹章采用单焦点红点克制（优先级：世界之树 > 境界渡劫 > 演武场），杜绝三红点齐亮分散视线！
+                // 右侧 2 枚纹章采用单焦点红点克制（优先级：世界之树 > 境界渡劫），杜绝红点噪声！
                 bool treeReady = uTree && rd.WorldTree;
                 bool realmReady = uRealm && rd.Realm;
-                bool arenaReady = uArena && rd.Arena;
                 if (_treeBadgeDot != null) _treeBadgeDot.gameObject.SetActive(treeReady);
                 if (_realmBadgeDot != null) _realmBadgeDot.gameObject.SetActive(!treeReady && realmReady);
-                if (_arenaBadgeDot != null) _arenaBadgeDot.gameObject.SetActive(!treeReady && !realmReady && arenaReady);
 
                 if (_soulNavDot != null) _soulNavDot.gameObject.SetActive(needRefill);
                 if (_autoWheelDot != null) _autoWheelDot.gameObject.SetActive(rd.AutoBattle);
 
-                DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Guild, DrawerKind.Shop };
-                FeatureId[] navFeats = { FeatureId.SectHall, FeatureId.SpiritCabinet, FeatureId.MartialHall, FeatureId.Dungeon, FeatureId.Guild, FeatureId.Shop };
-                bool[] navFlags = { rd.SectHall, rd.SpiritCabinet, rd.MartialHall, rd.Dungeon, rd.Guild, rd.Shop };
+                DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Arena, DrawerKind.Shop };
+                FeatureId[] navFeats = { FeatureId.SectHall, FeatureId.SpiritCabinet, FeatureId.MartialHall, FeatureId.Dungeon, FeatureId.Arena, FeatureId.Shop };
+                bool[] navFlags = { rd.SectHall, rd.SpiritCabinet, rd.MartialHall, rd.Dungeon, rd.Arena, rd.Shop };
                 bool anyDrawerOpen = _router != null && _router.CurrentDrawer != DrawerKind.None;
 
-                // 底部 6 导航采用 Top-2 焦点红点配额（优先突出战力提升核心：武学 > 剑灵 > 秘境 > 坊市 > 宗门 > 仙盟），彻底消灭满屏红点噪声！
+                // 底部 6 导航采用 Top-2 焦点红点配额（优先突出战力提升核心：武学 > 剑灵 > 秘境 > 坊市 > 宗门 > 演武），彻底消灭满屏红点噪声！
                 int[] priorityOrder = { 2, 1, 3, 5, 0, 4 };
                 bool[] showDot = new bool[6];
                 int dotBudget = anyDrawerOpen ? 0 : 2;

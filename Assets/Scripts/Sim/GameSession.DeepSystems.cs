@@ -705,22 +705,7 @@ namespace ShadowForge.Sim
 
         public bool TryEnterGuildBossBattle(out string failReason)
         {
-            failReason = "";
-            if (Profile.DailyGuildBossLeft <= 0)
-            {
-                failReason = "今日仙盟魔尊讨伐次数已耗尽";
-                return false;
-            }
-            if (Battle.Mode != BattleMode.MainCampaign)
-            {
-                failReason = "当前已在秘境战斗中";
-                return false;
-            }
-            Profile.DailyGuildBossLeft--;
-            Battle.EnterDungeon(BattleMode.DungeonGuildBoss, Math.Max(1, Profile.GuildLevel));
-            PushLog($"踏入仙盟镇魔坛，30 秒实机讨伐【九幽焚天魔尊】！");
-            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
-            return true;
+            return TryEnterDungeon(4, out failReason);
         }
 
         public bool TryChallengeGuildBoss(out int dmgDealt, out int contribGain, out int soulGain)
@@ -731,17 +716,23 @@ namespace ShadowForge.Sim
             if (Profile.DailyGuildBossLeft <= 0) return false;
 
             Profile.DailyGuildBossLeft--;
+            Profile.AddExtInt("total_demon_trials", 1, monotonicMax: true);
+            RecordDailyActivityAction("daily_act_demon_trial", 1);
             dmgDealt = Math.Max(3500, Battle.Stats.TotalPower * 3 + _metaRng.Next(400, 1600));
             if (dmgDealt > Profile.GuildBossBestDamage) Profile.GuildBossBestDamage = dmgDealt;
-            contribGain = 90 + Profile.GuildLevel * 20;
-            soulGain = 40 + Profile.GuildLevel * 8;
-            int dustGain = 140 + Profile.GuildLevel * 30;
+            if (GetDungeonClearedTier(4) <= 0)
+                Profile.SetExtInt("demon_trial_cleared_tier", 1, monotonicMax: true);
+            int tier = Math.Max(1, GetDungeonClearedTier(4));
+            soulGain = 24 + Math.Min(36, tier * 3) + Math.Min(24, dmgDealt / 15000);
+            int dustGain = 180 + tier * 25;
+            int jadeGain = 35 + Math.Min(55, tier * 4 + dmgDealt / 50000);
+            contribGain = jadeGain;
 
-            Profile.GuildContrib += contribGain;
             AddCurrency(CurrencyType.SoulStone, soulGain);
             AddCurrency(CurrencyType.ArcaneDust, dustGain);
-            PushLog($"讨伐仙盟魔尊造成 {dmgDealt:N0} 伤害！获魂晶+{soulGain} 盟贡+{contribGain}");
-            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
+            AddCurrency(CurrencyType.Jade, jadeGain);
+            PushLog($"镇魔试炼大捷，造成 {dmgDealt:N0} 伤害！获魂晶+{soulGain} 红晶+{dustGain} 灵玉+{jadeGain}");
+            CommitMutation(MutationPresets.MetaProgress);
             return true;
         }
 

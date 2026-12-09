@@ -1326,14 +1326,10 @@ namespace ShadowForge.Tests
                 session.TryBuyArenaShopOffer(0);
             }
 
-            if (session.IsFeatureUnlocked(FeatureId.Guild))
+            if (session.IsFeatureUnlocked(FeatureId.Dungeon))
             {
-                session.TryGuildDonate(0, out _);
-                session.TryGuildDonate(1, out _);
                 while (session.Profile.DailyGuildBossLeft > 0)
                     session.TryChallengeGuildBoss(out _, out _, out _);
-                for (int t = 0; t < 4; t++) session.TryUpgradeGuildTech(t);
-                session.TryBuyGuildShopOffer(0);
             }
 
             if (session.IsFeatureUnlocked(FeatureId.MartialHall))

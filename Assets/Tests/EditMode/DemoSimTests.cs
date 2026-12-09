@@ -669,16 +669,11 @@ namespace ShadowForge.Tests
             Assert.AreEqual(soul0 - 3, session.GetCurrency(CurrencyType.SoulStone));
             Assert.Greater(session.GetCurrency(CurrencyType.ArcaneDust), dust0, "Extra 2x rolls should auto-salvage into ArcaneDust");
 
-            // 3. 仙盟（公会）捐献、科技升级涨战力、讨伐仙盟魔尊、宝阁兑换
-            int pBeforeGuild = sim.Stats.TotalPower;
-            Assert.IsTrue(session.TryGuildDonate(0, out int cg));
-            Assert.Greater(cg, 0);
-            Assert.IsTrue(session.TryUpgradeGuildTech(0));
-            Assert.Greater(sim.Stats.TotalPower, pBeforeGuild, "Guild tech upgrade must boost hero power");
-            Assert.IsTrue(session.TryChallengeGuildBoss(out int gbDmg, out int gbC, out int gbSoul));
+            // 3. 镇魔试炼（已并入妖窟秘境 idx=4，零虚假仙盟）
+            Assert.IsTrue(session.TryChallengeGuildBoss(out int gbDmg, out int gbJade, out int gbSoul));
             Assert.Greater(gbDmg, 0);
+            Assert.Greater(gbJade, 0);
             Assert.Greater(gbSoul, 0);
-            Assert.IsTrue(session.TryBuyGuildShopOffer(0));
 
             // 4. 演武场（竞技场）挑战对手与荣誉兑换
             sim.DebugEquipFullSet(3);

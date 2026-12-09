@@ -261,24 +261,27 @@ namespace ShadowForge.Tests
             session.Battle.DebugEquipFullSet(2);
             session.Battle.RecalcStats(true);
 
-            // 1. 仙盟魔尊 30 秒实机战
+            // 1. 镇魔试炼（九幽焚天魔尊 30 秒实机战，已并入妖窟秘境 idx=4，零虚假仙盟贡献！）
             int soulBefore = session.GetCurrency(CurrencyType.SoulStone);
+            int jadeBefore = session.GetCurrency(CurrencyType.Jade);
             int contribBefore = session.Profile.GuildContrib;
-            Assert.IsTrue(session.TryEnterGuildBossBattle(out string fail), fail);
+            Assert.IsTrue(session.TryEnterDungeon(4, out string fail), fail);
             Assert.AreEqual(BattleMode.DungeonGuildBoss, session.Battle.Mode);
             Assert.AreEqual(1, session.Battle.Enemies.Count);
             Assert.AreEqual(EnemyArchetype.BossInfernoLord, session.Battle.Enemies[0].Type);
 
-            // 跑完 30s 实机战斗，确认结算回到主线并记录最高伤与发奖
+            // 跑完 30s 实机战斗，确认结算记录最高伤、发放魂晶+灵玉并解锁一键扫荡（且不产虚假仙盟贡献）
             for (int f = 0; f < 640; f++)
             {
                 session.Tick(0.05f);
                 if (session.Battle.Mode == BattleMode.MainCampaign) break;
             }
-            Assert.AreEqual(BattleMode.MainCampaign, session.Battle.Mode, "仙盟魔尊 30s 结束后应自动返回主线");
-            Assert.Greater(session.Profile.GuildBossBestDamage, 0, "实机讨伐后必须记录仙盟魔尊历史最高伤害");
+            Assert.AreEqual(BattleMode.MainCampaign, session.Battle.Mode, "镇魔试炼 30s 结束后应自动返回主线");
+            Assert.Greater(session.Profile.GuildBossBestDamage, 0, "实机讨伐后必须记录镇魔试炼历史最高伤害");
             Assert.Greater(session.GetCurrency(CurrencyType.SoulStone), soulBefore);
-            Assert.Greater(session.Profile.GuildContrib, contribBefore);
+            Assert.Greater(session.GetCurrency(CurrencyType.Jade), jadeBefore);
+            Assert.AreEqual(contribBefore, session.Profile.GuildContrib, "移除假仙盟后镇魔试炼不应再发虚假仙盟贡献");
+            Assert.IsTrue(session.CanSweepDungeon(4, out _, out _), "首战镇魔试炼留档后应解锁一键扫荡");
 
             // 2. 无尽剑塔第 5 层与第 10 层必出独立章节首领
             Assert.IsTrue(session.Battle.EnterDungeon(BattleMode.DungeonEndlessTower, 5));

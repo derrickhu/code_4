@@ -69,12 +69,13 @@ namespace ShadowForge.UI
         int _dungeonTab = 0;         // 0秘境副本 1灵脉探矿 2灵晶打磨 3灵阵共鸣
         int _selectedCrystalSlot = 0;
         int _shopTab = 0;            // 0每日福利 1每日特惠 2铜钱灵玉坊 3侠客特权
-        int _guildTab = 0;           // 0仙盟大殿 1仙盟科技 2讨伐魔尊 3仙盟宝阁
         int _arenaTab = 0;           // 0演武排行 1荣誉宝阁
+        int _pendingSectLandmarkModal = -1; // 主线/每日活跃直达宗门签到等子殿弹窗（打开宗门后 1 步直弹！）
+        string _signInNotice = "";
+        bool _realmRenderedCanBreak;
         string _spiritNotice = "";
         string _dungeonFeedbackMsg = "";
         string _cavernNotice = "";
-        string _guildNotice = "";
         string _arenaNotice = "";
         readonly int[] _pendingBless = new int[8];
         List<EngravingDrop> _lastEngravingDrops;
@@ -163,7 +164,6 @@ namespace ShadowForge.UI
             else if (kind == DrawerKind.Spirit) _spiritTab = subTab;
             else if (kind == DrawerKind.Dungeon) _dungeonTab = subTab;
             else if (kind == DrawerKind.Shop) _shopTab = subTab;
-            else if (kind == DrawerKind.Guild) _guildTab = subTab;
             else if (kind == DrawerKind.Arena) _arenaTab = subTab;
 
             HideSubModal();
@@ -437,7 +437,6 @@ namespace ShadowForge.UI
                 case DrawerKind.Dungeon: topic = _dungeonTab == 0 ? GuideTopic.Dungeon : GuideTopic.Cavern; return true;
                 case DrawerKind.Sect: topic = GuideTopic.Sect; return true;
                 case DrawerKind.Shop: topic = GuideTopic.Shop; return true;
-                case DrawerKind.Guild: topic = GuideTopic.Guild; return true;
                 case DrawerKind.Arena: topic = GuideTopic.Arena; return true;
                 default: topic = GuideTopic.WorldTree; return false;
             }
@@ -616,37 +615,88 @@ namespace ShadowForge.UI
                 return;
             }
 
-            // 剑灵阁原地更新顶栏货币，绝不每 0.75s 销毁重建导致活体剑灵舞台动画重置卡顿！
-            if (_router.CurrentDrawer == DrawerKind.Spirit)
+            // 全部全屏殿堂采用「原地更新顶栏数值」策略，严禁每 0.75s 销毁重建按钮导致宗门/坊市/武学/秘境/演武吞掉玩家点击！
+            if (_router.CurrentDrawer == DrawerKind.Spirit
+                || _router.CurrentDrawer == DrawerKind.Dungeon
+                || _router.CurrentDrawer == DrawerKind.Sect
+                || _router.CurrentDrawer == DrawerKind.Shop
+                || _router.CurrentDrawer == DrawerKind.Martial
+                || _router.CurrentDrawer == DrawerKind.Arena)
             {
                 _refreshTimer += dt;
                 if (_refreshTimer >= 0.45f)
                 {
                     _refreshTimer = 0f;
+                    UpdateFullDrawerLiveHeader(_router.CurrentDrawer);
+                }
+                return;
+            }
+
+            // 境界弹窗仅在“能否渡劫”状态变化时重绘，平时静默不销毁按钮；其余静态中心弹窗（自动战斗/首领预览/补充魂晶）绝不轮询重建！
+            if (_router.CurrentDrawer == DrawerKind.Realm)
+            {
+                _refreshTimer += dt;
+                if (_refreshTimer >= 0.55f)
+                {
+                    _refreshTimer = 0f;
+                    bool canBreak = _session.CanRealmBreakthrough();
+                    if (canBreak != _realmRenderedCanBreak)
+                    {
+                        _realmRenderedCanBreak = canBreak;
+                        _suppressWelcomeOnTick = true;
+                        RebuildContent(DrawerKind.Realm);
+                        _suppressWelcomeOnTick = false;
+                    }
+                }
+            }
+        }
+
+        void UpdateFullDrawerLiveHeader(DrawerKind kind)
+        {
+            if (_session == null || _txtFullRes == null) return;
+            switch (kind)
+            {
+                case DrawerKind.Spirit:
                     UpdateSpiritLiveHeader();
-                }
-                return;
-            }
-
-            // 妖窟秘境大厅原地更新顶栏货币，严禁每 0.75s 销毁重建卡片按钮吞掉玩家【开始挑战】点击！
-            if (_router.CurrentDrawer == DrawerKind.Dungeon)
-            {
-                _refreshTimer += dt;
-                if (_refreshTimer >= 0.45f)
-                {
-                    _refreshTimer = 0f;
+                    break;
+                case DrawerKind.Dungeon:
                     UpdateDungeonLiveHeader();
+                    break;
+                case DrawerKind.Sect:
+                {
+                    int codex = _session.Profile.UnlockedCodexKeys.Count;
+                    float codexPct = Mathf.Min(50f, codex * 1.5f);
+                    int bestiary = _session.UnlockedBestiaryCount;
+                    float bestiaryPct = _session.GetBestiaryBonusPct() * 100f;
+                    _txtFullRes.text = $"神兵 {codex}件(+{codexPct:0.#}%) · 妖魔 {bestiary}/18(+{bestiaryPct:0.#}%)";
+                    break;
                 }
-                return;
-            }
-
-            _refreshTimer += dt;
-            if (_refreshTimer >= 0.75f)
-            {
-                _refreshTimer = 0f;
-                _suppressWelcomeOnTick = true;
-                RebuildContent(_router.CurrentDrawer);
-                _suppressWelcomeOnTick = false;
+                case DrawerKind.Shop:
+                {
+                    int jade = _session.GetCurrency(CurrencyType.Jade);
+                    int gold = _session.GetCurrency(CurrencyType.Gold);
+                    _txtFullRes.text = $"灵玉 {UiTokens.FormatCompactNum(jade)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  观影 {_session.Profile.TotalAdWatches}次";
+                    break;
+                }
+                case DrawerKind.Martial:
+                {
+                    int gold = _session.GetCurrency(CurrencyType.Gold);
+                    int stones = _session.GetCurrency(CurrencyType.EnhanceStone);
+                    int scrolls = _session.GetCurrency(CurrencyType.TalentScroll);
+                    int jade = _session.GetCurrency(CurrencyType.Jade);
+                    _txtFullRes.text = _martialTab == 2
+                        ? $"残卷 {UiTokens.FormatCompactNum(scrolls)}  |  灵玉 {UiTokens.FormatCompactNum(jade)}  |  今日免费 {_session.Profile.DailyFreeEngravingLeft}"
+                        : _martialTab == 3
+                            ? $"可用赐福点 {_session.GetFreeBlessingPoints()} / {_session.GetTotalBlessingPoints()}"
+                            : $"残卷 {UiTokens.FormatCompactNum(scrolls)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  精铁 {UiTokens.FormatCompactNum(stones)}";
+                    break;
+                }
+                case DrawerKind.Arena:
+                {
+                    var p = _session.Profile;
+                    _txtFullRes.text = $"排名 第{p.ArenaRank}名  |  荣誉 {p.ArenaHonor}  |  挑战次数 {p.DailyDungeonLeft[3]}";
+                    break;
+                }
             }
         }
 
@@ -670,6 +720,9 @@ namespace ShadowForge.UI
 
             if (kind == DrawerKind.None) return;
 
+            if (kind == DrawerKind.Guild)
+                kind = DrawerKind.Dungeon; // 兼容老入口：原假仙盟已移除，魔尊试炼并入妖窟秘境
+
             if (IsCenterModal(kind))
             {
                 _modalDimRoot.SetActive(true);
@@ -680,6 +733,17 @@ namespace ShadowForge.UI
 
             RebuildContent(kind);
             MaybeShowFirstEntryWelcome(kind);
+
+            if (kind == DrawerKind.Sect && _pendingSectLandmarkModal >= 0)
+            {
+                int modalIdx = _pendingSectLandmarkModal;
+                _pendingSectLandmarkModal = -1;
+                OpenSectLandmarkModal(modalIdx);
+            }
+            else
+            {
+                _pendingSectLandmarkModal = -1;
+            }
         }
 
         static void ClearChildren(RectTransform rt)
@@ -774,11 +838,11 @@ namespace ShadowForge.UI
             }
             if (kind == DrawerKind.Dungeon && questSubTab >= 0) { _dungeonTab = questSubTab; return; }
             if (kind == DrawerKind.Shop && questSubTab >= 0) { _shopTab = questSubTab; return; }
-            if (kind == DrawerKind.Guild && questSubTab >= 0) { _guildTab = questSubTab; return; }
             if (kind == DrawerKind.Arena && questSubTab >= 0) { _arenaTab = questSubTab; return; }
+            if (kind == DrawerKind.Sect && questSubTab >= 0) { _pendingSectLandmarkModal = questSubTab; return; }
         }
 
-        /// <summary>按精准子页签预置殿堂状态（用于首领惜败诊断/每日活跃任务一键直达）。</summary>
+        /// <summary>按精准子页签预置殿堂状态（用于主线任务/首领惜败诊断/每日活跃任务一键直达，含宗门聚灵宝殿直弹！）。</summary>
         public void PrepareExactTabForDrawer(DrawerKind kind, int subTab)
         {
             PrepareSmartTabForDrawer(kind);
@@ -787,8 +851,8 @@ namespace ShadowForge.UI
             else if (kind == DrawerKind.Spirit) _spiritTab = subTab;
             else if (kind == DrawerKind.Dungeon) _dungeonTab = subTab;
             else if (kind == DrawerKind.Shop) _shopTab = subTab;
-            else if (kind == DrawerKind.Guild) _guildTab = subTab;
             else if (kind == DrawerKind.Arena) _arenaTab = subTab;
+            else if (kind == DrawerKind.Sect) _pendingSectLandmarkModal = subTab;
         }
 
         /// <summary>在弹窗/系统殿堂内部延续 FTUE 引导目标（保证多步引导不断线）。</summary>
@@ -885,7 +949,11 @@ namespace ShadowForge.UI
                 else if (kind == DrawerKind.AutoSettings) BuildAutoSettingsModal();
                 else if (kind == DrawerKind.BossPreview) BuildBossPreviewModal();
                 else if (kind == DrawerKind.SoulAltar) BuildSoulAltarModal();
-                else BuildRealmModal();
+                else
+                {
+                    _realmRenderedCanBreak = _session.CanRealmBreakthrough();
+                    BuildRealmModal();
+                }
                 return;
             }
 
@@ -897,9 +965,9 @@ namespace ShadowForge.UI
                 case DrawerKind.Spirit: BuildSpiritHall(); break;
                 case DrawerKind.Dungeon: BuildDungeonAndCavernHall(); break;
                 case DrawerKind.Sect: BuildSectCourtyardMap(); break;
-                case DrawerKind.Guild: BuildGuildHall(); break;
                 case DrawerKind.Arena: BuildArenaHall(); break;
                 case DrawerKind.Shop: BuildShopkeeperMarket(); break;
+                default: BuildDungeonAndCavernHall(); break;
             }
         }
 

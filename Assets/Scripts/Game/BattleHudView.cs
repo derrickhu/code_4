@@ -153,7 +153,7 @@ namespace ShadowForge
         GameObject _expBandGo, _skillRowGo, _gearAreaGo;
         RectTransform[] _navBtnRts = new RectTransform[6];
 
-        // 底部单行任务宣纸带 + 右侧 3 徽章（演武场/头衔境界/世界之树）+ 6+1 底栏 + 中央魂晶大球 / 子页返回战斗双态
+        // 底部单行任务宣纸带 + 右侧 2 徽章（头衔境界/世界之树）+ 6+1 底栏（演武已入底栏第5格！）+ 中央魂晶大球 / 子页返回战斗双态
         RectTransform _soulOrbRt;
         RectTransform _returnBattleRt;
         RectTransform _soulOrbSpinRt;
@@ -165,7 +165,7 @@ namespace ShadowForge
         Image _questBarBg, _questFocusRim, _questRewardIcon, _questRedDot;
         Text _txtQuestTitle, _txtQuestProg, _txtQuestRewardAmt;
         Text _txtRealmBadge, _txtTreeLvBadge;
-        Image _arenaBadgeDot, _realmBadgeDot, _treeBadgeDot, _treeBadgeGlow;
+        Image _realmBadgeDot, _treeBadgeDot, _treeBadgeGlow;
         Image[] _navTileBgs = new Image[6];
         Image[] _navGlows = new Image[6];
         Image[] _navIcons = new Image[6];
@@ -176,8 +176,8 @@ namespace ShadowForge
 
         // FTUE 渐进解锁锁态与非阻塞引导动效（前 15 分钟顺滑心流）
         RectTransform _questBtnRt, _bossDotRt, _worldTreeBadgeRt, _martialNavRt;
-        Image _arenaCrest, _realmCrest, _treeCrest, _autoWheelIcon;
-        GameObject _arenaLock, _realmLock, _treeLock, _autoLock;
+        Image _realmCrest, _treeCrest, _autoWheelIcon;
+        GameObject _realmLock, _treeLock, _autoLock;
         RectTransform _ftueGuideRoot, _ftueRingRt, _ftueArrowRt, _ftuePillRt;
         Text _ftueGuideTxt;
         RectTransform _unlockBannerRt, _unlockRaysRt;

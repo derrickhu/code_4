@@ -645,6 +645,7 @@ namespace ShadowForge
                     var q = _session.CurrentQuest;
                     if (_session.ClaimCurrentQuest())
                     {
+                        GameApp.I?.SaveNow();
                         ProceduralSfx.I?.Play("levelup", 0.78f);
                         if (q != null) TriggerRewardToast(q.RewardCurrency, q.RewardAmount, CurrencyShortName(q.RewardCurrency));
                         RefreshAll(true);
@@ -662,12 +663,12 @@ namespace ShadowForge
                         else
                             TriggerForgeFeed(reason);
                     }
-                    else if (GameSession.GetQuestTargetRoute(q, out int reqFeat, out int drawerId, out _))
+                    else if (GameSession.GetQuestTargetRoute(q, out int reqFeat, out int drawerId, out int subTab))
                     {
                         if (reqFeat < 0 || CheckFeatureUnlockedOrToast((FeatureId)reqFeat))
                         {
                             var kind = (DrawerKind)drawerId;
-                            _drawerHost?.PrepareSmartTabForDrawer(kind);
+                            _drawerHost?.PrepareExactTabForDrawer(kind, subTab);
                             _router?.OpenDrawer(kind);
                         }
                     }
@@ -689,22 +690,15 @@ namespace ShadowForge
                 _drawerHost?.OpenChronicleLogModal();
             });
 
-            // 右侧 3 枚放大成长纹章（锁标短文案统一读取 FeatureRegistry 单一真源，零硬编码漂移！）
-            BuildHeraldicBadge(questStrip, "ArenaBadge", 724f, 120f, 104f, 60f, false, "badge_arena", "演武场", FeatureRegistry.GetShortLockTag(FeatureId.Arena), out _, out _arenaCrest, out _arenaBadgeDot, out _, out _arenaLock, out _, () =>
-            {
-                if (!CheckFeatureUnlockedOrToast(FeatureId.Arena)) return;
-                ProceduralSfx.I?.Play("click", 0.5f);
-                _router?.ToggleDrawer(DrawerKind.Arena);
-            });
-
-            BuildHeraldicBadge(questStrip, "RealmBadge", 852f, 120f, 104f, 60f, false, "badge_realm", "头衔", FeatureRegistry.GetShortLockTag(FeatureId.Realm), out _txtRealmBadge, out _realmCrest, out _realmBadgeDot, out _, out _realmLock, out _, () =>
+            // 右侧 2 枚舒展成长纹章（演武场已迁入底栏第 5 格，右侧仅留头衔境界 + 世界之树，疏朗不拥挤！）
+            BuildHeraldicBadge(questStrip, "RealmBadge", 766f, 156f, 108f, 62f, false, "badge_realm", "头衔", FeatureRegistry.GetShortLockTag(FeatureId.Realm), out _txtRealmBadge, out _realmCrest, out _realmBadgeDot, out _, out _realmLock, out _, () =>
             {
                 if (!CheckFeatureUnlockedOrToast(FeatureId.Realm)) return;
                 ProceduralSfx.I?.Play("click", 0.5f);
                 _router?.ToggleDrawer(DrawerKind.Realm);
             });
 
-            BuildHeraldicBadge(questStrip, "WorldTreeBadge", 995f, 142f, 110f, 68f, true, "badge_worldtree", "树 Lv.1", FeatureRegistry.GetShortLockTag(FeatureId.Furnace), out _txtTreeLvBadge, out _treeCrest, out _treeBadgeDot, out _treeBadgeGlow, out _treeLock, out _worldTreeBadgeRt, () =>
+            BuildHeraldicBadge(questStrip, "WorldTreeBadge", 960f, 168f, 112f, 68f, true, "badge_worldtree", "树 Lv.1", FeatureRegistry.GetShortLockTag(FeatureId.Furnace), out _txtTreeLvBadge, out _treeCrest, out _treeBadgeDot, out _treeBadgeGlow, out _treeLock, out _worldTreeBadgeRt, () =>
             {
                 if (!CheckFeatureUnlockedOrToast(FeatureId.Furnace)) return;
                 ProceduralSfx.I?.Play("click", 0.55f);
@@ -726,11 +720,11 @@ namespace ShadowForge
             var dockStone = UiTokens.MakeStoneTrim(dock, "DockStoneTrim", new Vector2(0f, 1f), new Vector2(1f, 1f), Vector2.zero, 16f);
             dockStone.rectTransform.pivot = new Vector2(0.5f, 1f);
 
-            // 6 枚大号满宽主殿堂导航卡（136×150，图标 88×88，28px 醒目大字；锁标全部直读 FeatureRegistry 唯一真源！）
-            string[] navNames = { "宗门", "剑灵", "武学", "秘境", "仙盟", "坊市" };
-            string[] navIconKeys = { "nav_sect", "nav_spirit", "nav_martial", "nav_dungeon", "nav_guild", "nav_shop" };
-            FeatureId[] navFeatures = { FeatureId.SectHall, FeatureId.SpiritCabinet, FeatureId.MartialHall, FeatureId.Dungeon, FeatureId.Guild, FeatureId.Shop };
-            DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Guild, DrawerKind.Shop };
+            // 6 枚大号满宽主殿堂导航卡（已移除纯单机假仙盟，演武场对称补位第 5 格，全部 6 格均为真实玩法殿堂！）
+            string[] navNames = { "宗门", "剑灵", "武学", "秘境", "演武", "坊市" };
+            string[] navIconKeys = { "nav_sect", "nav_spirit", "nav_martial", "nav_dungeon", "badge_arena", "nav_shop" };
+            FeatureId[] navFeatures = { FeatureId.SectHall, FeatureId.SpiritCabinet, FeatureId.MartialHall, FeatureId.Dungeon, FeatureId.Arena, FeatureId.Shop };
+            DrawerKind[] navKinds = { DrawerKind.Sect, DrawerKind.Spirit, DrawerKind.Martial, DrawerKind.Dungeon, DrawerKind.Arena, DrawerKind.Shop };
             float[] navXs = { 74f, 214f, 354f, 726f, 866f, 1006f };
 
             for (int i = 0; i < 6; i++)

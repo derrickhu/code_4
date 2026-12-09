@@ -20,7 +20,6 @@ namespace ShadowForge.Sim
             new RuneStatContributor(),
             new BlessingStatContributor(),
             new CavernCrystalStatContributor(),
-            new GuildTechStatContributor(),
             new CodexAndBestiaryStatContributor(),
             new RealmMultiplierStatContributor(),
             new BossBlessingStatContributor()
