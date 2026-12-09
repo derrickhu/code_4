@@ -876,6 +876,39 @@ namespace ShadowForge
             TriggerForgeFeed($"墨火剑意蓄能 {pct}%（普攻/暴击/放技攒满，手点斩天享×1.25爆发！）");
         }
 
+        // ==================== 3.6 微创新 #1：墨火奇遇悬空事件章 ====================
+
+        void BuildEncounterWidget(RectTransform root)
+        {
+            var rt = UiTokens.MakeRect("EncounterBtn", root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-18f, 1394f), new Vector2(142f, 166f));
+            rt.pivot = new Vector2(1f, 0f);
+            _encounterRt = rt;
+
+            var glowRt = UiTokens.MakeRect("EncGlow", rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -59f), new Vector2(144f, 144f));
+            glowRt.pivot = new Vector2(0.5f, 0.5f);
+            _encounterGlow = UiTokens.AddImage(glowRt, ArtLib.CircleSoft, new Color(1f, 0.80f, 0.24f, 0.55f), false, Image.Type.Simple);
+
+            var sockRt = UiTokens.MakeRect("EncSocket", rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(114f, 114f));
+            sockRt.pivot = new Vector2(0.5f, 1f);
+            UiTokens.AddImage(sockRt, UiTokens.UiSprite("ui_skill_socket"), Color.white, true, Image.Type.Simple);
+
+            _encounterIcon = UiTokens.AddIcon(sockRt, "EncIcon", UiTokens.UiSprite("ic_encounter_pig") ?? UiTokens.UiSprite("ic_chest_gold"),
+                new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(78f, 78f));
+
+            var pillRt = UiTokens.MakeRect("EncPill", rt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(142f, 40f));
+            pillRt.pivot = new Vector2(0.5f, 0f);
+            UiTokens.AddImage(pillRt, UiTokens.UiSprite("ui_bar_frame"), new Color(0.68f, 0.20f, 0.08f, 0.96f), true);
+            _txtEncounterLbl = UiTokens.AddText(pillRt, "金猪 35s", 26, ArtLib.Hex("FFF9C8"), TextAnchor.MiddleCenter, true, true);
+
+            rt.gameObject.AddComponent<UiPressScale>();
+            rt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                ProceduralSfx.I?.Play("loot", 0.72f);
+                _drawerHost?.OpenInkEncounterModal();
+            });
+            rt.gameObject.SetActive(false);
+        }
+
         void OnClickSoulCrystalOrb()
         {
             if (_session == null) return;

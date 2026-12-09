@@ -238,6 +238,8 @@ namespace ShadowForge.Sim
         readonly int[] _equippedSpiritIds = { -1, -1 };
         readonly int[] _equippedSpiritStars = { 1, 1 };
         readonly float[] _spiritCooldowns = { 3.2f, 5.4f };
+        float _spiritBondComboCd = 5.0f;
+        public int TotalSpiritBondCombos { get; private set; } = 0;
 
         public int[] ActiveSpiritIds => _equippedSpiritIds;
 
@@ -793,6 +795,66 @@ namespace ShadowForge.Sim
                     HeroShield = Math.Min(Stats.MaxHp, HeroShield + shieldAdd);
                     HeroShieldTimer = Math.Max(HeroShieldTimer, 5.0f);
                     Emit(new BattleEvent { Type = BattleEventType.SpiritAssist, IntParam = spId, BoolParam = false, FloatParam = s });
+                }
+            }
+
+            // 微创新 #3：【双灵合击羁绊】主战与助战凑齐搭档时，每 13.5 秒自动发动双色元素全屏合击绝技！
+            var activeBond = GameSession.FindActiveSpiritBond(_equippedSpiritIds[0], _equippedSpiritIds[1]);
+            if (activeBond != null)
+            {
+                _spiritBondComboCd -= dt;
+                if (_spiritBondComboCd <= 0f)
+                {
+                    if (!HasEnemyInRange(6.2f))
+                    {
+                        _spiritBondComboCd = 0.6f;
+                    }
+                    else
+                    {
+                        _spiritBondComboCd = 13.5f;
+                        TotalSpiritBondCombos++;
+                        float avgStarMult = 1f + ((_equippedSpiritStars[0] + _equippedSpiritStars[1]) * 0.5f - 1f) * 0.28f;
+                        bool shieldChunked = false;
+                        long comboTotalDmg = 0;
+                        for (int k = 0; k < Enemies.Count; k++)
+                        {
+                            var e = Enemies[k];
+                            if (e.Dead || e.X > MaxVisibleCombatX + 0.8f) continue;
+                            if (activeBond.ComboBossShieldChunkPct > 0f && e.Shield > 0 && e.ShieldMax > 0)
+                            {
+                                long strip = Math.Max(1L, (long)Math.Round(e.ShieldMax * activeBond.ComboBossShieldChunkPct));
+                                e.Shield = Math.Max(0L, e.Shield - strip);
+                                shieldChunked = true;
+                            }
+                            float bossFactor = (e.IsBoss || e.IsElite) ? (1f + Stats.BossDamageBonus) : 1f;
+                            double raw = (double)Stats.Attack * activeBond.ComboDamageMult * avgStarMult * (1f + Stats.SkillDamageBonus) * bossFactor;
+                            int dmg = ApplyDamageToEnemy(e, (int)Math.Clamp(Math.Round(raw), 1.0, int.MaxValue / 2.0), isCrit: true, isTrueDot: false, shieldShredMult: 1.8f, emitDamageEvent: true);
+                            comboTotalDmg += dmg;
+                            if (!e.Dead && activeBond.ComboVulnerable)
+                                e.VulnerableTimer = Math.Max(e.VulnerableTimer, 3.5f);
+                        }
+                        if (activeBond.ComboShieldPct > 0f)
+                        {
+                            int addSh = Math.Max(30, (int)Math.Round(Stats.MaxHp * activeBond.ComboShieldPct * avgStarMult));
+                            HeroShield = Math.Min(Stats.MaxHp, HeroShield + addSh);
+                            HeroShieldTimer = Math.Max(HeroShieldTimer, 5.5f);
+                        }
+                        if (activeBond.ComboHealPct > 0f && HeroHp < Stats.MaxHp)
+                        {
+                            int heal = Math.Max(25, (int)Math.Round(Stats.MaxHp * activeBond.ComboHealPct * avgStarMult));
+                            int before = HeroHp;
+                            HeroHp = Math.Min(Stats.MaxHp, HeroHp + heal);
+                            if (HeroHp > before)
+                                Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = HeroHp - before });
+                        }
+                        Emit(new BattleEvent
+                        {
+                            Type = BattleEventType.SpiritBondCombo,
+                            IntParam = activeBond.Id,
+                            IntParam2 = (int)Math.Min(int.MaxValue, comboTotalDmg),
+                            BoolParam = shieldChunked
+                        });
+                    }
                 }
             }
         }

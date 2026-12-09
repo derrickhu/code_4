@@ -34,6 +34,8 @@ namespace ShadowForge
         float _autoSaveTimer;
         float _lastArenaFetchTime = -999f;
         bool _fetchingArenaRivals;
+        readonly float[] _lastLeaderboardFetchTime = { -999f, -999f, -999f };
+        readonly bool[] _fetchingLeaderboard = { false, false, false };
         BattlePhase _lastTrackedPhase = BattlePhase.Running;
         int _lastTrackedSpec = -1;
         int _lastTrackedCrafts = 0;
@@ -83,6 +85,48 @@ namespace ShadowForge
             });
         }
 
+        /// <summary>异步拉取云端全服 Top-30 天榜（0=战力天榜 / 1=推关天榜 / 2=镇魔杯榜，30 秒内按榜节流复用）。</summary>
+        public void RefreshCloudLeaderboardAsync(int boardIdx, Action onUpdated = null, bool force = false)
+        {
+            int idx = Math.Clamp(boardIdx, 0, 2);
+            if (_session == null || _studioAuditMode || _fetchingLeaderboard[idx]) return;
+            if (!force && Time.unscaledTime - _lastLeaderboardFetchTime[idx] < 30f && _session.GetCloudLeaderboardRealCount(idx) > 0) return;
+            _fetchingLeaderboard[idx] = true;
+            _lastLeaderboardFetchTime[idx] = Time.unscaledTime;
+            StartCoroutine(CoFetchLeaderboard(idx, onUpdated));
+        }
+
+        IEnumerator CoFetchLeaderboard(int boardIdx, Action onUpdated)
+        {
+            string boardKey = boardIdx == 1 ? "stage" : (boardIdx == 2 ? "demon" : "power");
+            yield return CloudBackend.FetchLeaderboard(boardKey, (data, err) =>
+            {
+                _fetchingLeaderboard[boardIdx] = false;
+                if (data == null || data.entries == null || _session == null) return;
+                var list = new System.Collections.Generic.List<LeaderboardEntry>(data.entries.Length);
+                for (int i = 0; i < data.entries.Length; i++)
+                {
+                    var d = data.entries[i];
+                    if (d == null || string.IsNullOrEmpty(d.name)) continue;
+                    int rLv = Math.Clamp(d.realmLevel, 0, MetaConfig.Realms.Length - 1);
+                    int spec = Math.Clamp(d.specIndex, 0, SkillAndTalentConfig.SpecNames.Length - 1);
+                    list.Add(new LeaderboardEntry
+                    {
+                        Rank = Math.Max(1, d.rank),
+                        Name = d.name,
+                        Title = $"{MetaConfig.Realms[rLv].Name} · {SkillAndTalentConfig.SpecNames[spec]}",
+                        Power = Math.Max(0, d.power),
+                        Stage = Math.Max(1, d.stage),
+                        DemonDamage = Math.Max(0, d.demonDamage),
+                        IsRealPlayer = d.isRealPlayer,
+                        IsSelf = d.isSelf,
+                    });
+                }
+                _session.SetCloudLeaderboard(boardIdx, list, data.myRank, data.isWeekendCup);
+                onUpdated?.Invoke();
+            });
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
@@ -110,6 +154,8 @@ namespace ShadowForge
 
             var loaded = isAutomatedCapture ? null : SaveManager.Load();
             _session = new GameSession(loaded, new SystemSimClock(), 202612);
+            if (!isAutomatedCapture)
+                _session.NotifyWeChatLaunchScene(CloudBackend.GetWeChatLaunchScene());
             _session.Events.MetaEventEmitted += HandleSessionMetaEventForTelemetry;
             _sim = _session.Battle;
             if (!isAutomatedCapture)

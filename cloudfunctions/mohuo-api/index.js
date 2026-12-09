@@ -204,6 +204,7 @@ function extractArenaProfile(payload, userId, fallbackTs) {
     const specIndex = Math.max(0, Math.min(2, Math.floor(Number(s.ActiveSpecIndex || 0))));
     const score = Math.max(1000, Math.floor(Number(s.ArenaScore || 1000)));
     const rank = Math.max(1, Math.floor(Number(s.ArenaRank || 120)));
+    const demonDamage = Math.max(0, Math.floor(Number(s.GuildBossBestDamage || 0)));
     const mirrorId = crypto.createHash('sha256').update(`${GAME_KEY}:mirror:${userId}`).digest('hex').slice(0, 10);
     return {
       mirrorId,
@@ -214,6 +215,7 @@ function extractArenaProfile(payload, userId, fallbackTs) {
       power,
       score,
       rank,
+      demonDamage,
       updatedAt: Number(fallbackTs || Date.now()),
     };
   } catch (_) {
@@ -287,6 +289,90 @@ async function handleArenaRivals(req) {
     realCount: rivals.length,
     poolSize: pool.length,
     serverTs: Date.now(),
+  };
+}
+
+function isWeekendCupUtc8(nowMs) {
+  const utc8 = new Date(nowMs + 8 * 3600 * 1000);
+  const dow = utc8.getUTCDay(); // 0=Sun, 6=Sat
+  return dow === 0 || dow === 6;
+}
+
+async function handleLeaderboard(req) {
+  const body = req.body || {};
+  const rawBoard = String(body.board || 'power').toLowerCase().trim();
+  const board = (rawBoard === 'stage' || rawBoard === 'demon') ? rawBoard : 'power';
+  const limit = Math.max(1, Math.min(30, Math.floor(Number(body.limit || 30))));
+
+  let callerUserId = '';
+  try {
+    if (req.headers && req.headers.authorization) {
+      const u = await requireUser(req);
+      callerUserId = (u && u.userId) || '';
+    }
+  } catch (_) {
+    // 排行榜允许免鉴权公开浏览，携带有效 Bearer 时自动标记 isSelf 与 myRank
+  }
+
+  const col = getCollection();
+  const res = await col
+    .where({ wiped: false })
+    .orderBy('arenaPower', 'desc')
+    .limit(100)
+    .get();
+  const docs = (res && Array.isArray(res.data)) ? res.data : [];
+
+  const list = [];
+  const seen = new Set();
+  for (const doc of docs) {
+    if (!doc || !doc.userId || seen.has(doc.userId)) continue;
+    const baseProf = (doc.arenaProfile && doc.arenaProfile.power > 0)
+      ? doc.arenaProfile
+      : extractArenaProfile(doc.payload, doc.userId, doc.lastWriteAt || doc.updatedAt);
+    if (!baseProf || baseProf.power <= 0) continue;
+    let demonDamage = Math.max(0, Math.floor(Number(baseProf.demonDamage || 0)));
+    if (demonDamage <= 0 && doc.payload && typeof doc.payload.save === 'string') {
+      try {
+        const s = JSON.parse(doc.payload.save);
+        demonDamage = Math.max(0, Math.floor(Number((s && s.GuildBossBestDamage) || 0)));
+      } catch (_) {}
+    }
+    seen.add(doc.userId);
+    list.push({
+      mirrorId: baseProf.mirrorId,
+      name: baseProf.name,
+      realmLevel: baseProf.realmLevel,
+      stage: baseProf.stage,
+      specIndex: baseProf.specIndex,
+      power: baseProf.power,
+      demonDamage,
+      isRealPlayer: true,
+      isSelf: Boolean(callerUserId && doc.userId === callerUserId),
+    });
+  }
+
+  list.sort((a, b) => {
+    if (board === 'stage') return (b.stage - a.stage) || (b.power - a.power);
+    if (board === 'demon') return (b.demonDamage - a.demonDamage) || (b.power - a.power);
+    return (b.power - a.power) || (b.stage - a.stage);
+  });
+
+  let myRank = 0;
+  for (let i = 0; i < list.length; i++) {
+    list[i].rank = i + 1;
+    if (list[i].isSelf) myRank = i + 1;
+  }
+
+  const nowMs = Date.now();
+  const entries = list.slice(0, limit);
+  return {
+    board,
+    entries,
+    myRank,
+    realCount: entries.length,
+    totalRealPlayers: list.length,
+    isWeekendCup: isWeekendCupUtc8(nowMs),
+    serverTs: nowMs,
   };
 }
 
@@ -493,15 +579,17 @@ async function handleWipe(req) {
 }
 
 const ROUTES = {
-  'GET /': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, features: ['save', 'liveops', 'arena-rivals'], ts: Date.now() }),
-  'GET /health': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, features: ['save', 'liveops', 'arena-rivals'], ts: Date.now() }),
-  'POST /health': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, features: ['save', 'liveops', 'arena-rivals'], ts: Date.now() }),
+  'GET /': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, features: ['save', 'liveops', 'arena-rivals', 'leaderboard'], ts: Date.now() }),
+  'GET /health': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, features: ['save', 'liveops', 'arena-rivals', 'leaderboard'], ts: Date.now() }),
+  'POST /health': async () => ({ ok: true, service: `${GAME_KEY}-api`, collection: COLLECTION_NAME, features: ['save', 'liveops', 'arena-rivals', 'leaderboard'], ts: Date.now() }),
   'GET /liveops/config': handleLiveOpsConfig,
   'POST /liveops/config': handleLiveOpsConfig,
   'POST /save/pull': handlePull,
   'POST /save/push': handlePush,
   'POST /save/wipe': handleWipe,
   'POST /arena/rivals': handleArenaRivals,
+  'GET /leaderboard': handleLeaderboard,
+  'POST /leaderboard': handleLeaderboard,
 };
 
 exports.main = async (event) => {

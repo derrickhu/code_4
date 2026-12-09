@@ -25,6 +25,7 @@ namespace ShadowForge.Platform
         public const string HealthPath = SavePrefix + "/health";
         public const string LiveOpsConfigPath = SavePrefix + "/liveops/config";
         public const string ArenaRivalsPath = SavePrefix + "/arena/rivals";
+        public const string LeaderboardPath = SavePrefix + "/leaderboard";
 
         public const int RequestTimeoutSec = 10;
         public const int ManageTimeoutSec = 6;

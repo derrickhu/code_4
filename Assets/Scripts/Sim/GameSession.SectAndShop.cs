@@ -18,6 +18,7 @@ namespace ShadowForge.Sim
             AddCurrency(r.Cur, scaledAmt);
             Profile.SignedInToday = true;
             Profile.SignInDaysClaimed++;
+            AddBattlePassXp(30);
             EmitMeta(MetaEventType.SignInClaimed, Profile.SignInDaysClaimed, scaledAmt, r.Label);
             CommitMutation(MutationPresets.MetaProgress);
             return true;

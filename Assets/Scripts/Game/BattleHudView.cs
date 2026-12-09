@@ -169,6 +169,11 @@ namespace ShadowForge
         Image _swordIntentIcon;
         Image _swordIntentPillBg;
         Text _txtSwordIntent;
+        // 微创新 #1：【墨火奇遇】主屏悬空奇遇事件徽章（仅主线非首领态出现，零遮挡）
+        RectTransform _encounterRt;
+        Image _encounterGlow;
+        Image _encounterIcon;
+        Text _txtEncounterLbl;
         Image _questBarBg, _questFocusRim, _questRewardIcon, _questRedDot;
         Text _txtQuestTitle, _txtQuestProg, _txtQuestRewardAmt;
         Text _txtRealmBadge, _txtTreeLvBadge;
@@ -389,6 +394,7 @@ namespace ShadowForge
             BuildBossBar(uiRoot);
             BuildBottomPanel(uiRoot);
             BuildSwordIntentWidget(uiRoot);
+            BuildEncounterWidget(uiRoot);
 
             if (_session != null)
             {
@@ -478,6 +484,8 @@ namespace ShadowForge
                 _returnBattleRt.anchoredPosition = new Vector2(0f, 82f + botSafe);
             if (_swordIntentRt != null)
                 _swordIntentRt.anchoredPosition = new Vector2(-18f, baseBottomH + botSafe + 340f);
+            if (_encounterRt != null)
+                _encounterRt.anchoredPosition = new Vector2(-18f, baseBottomH + botSafe + 522f);
         }
 
     }

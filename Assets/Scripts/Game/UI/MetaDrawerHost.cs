@@ -181,6 +181,9 @@ namespace ShadowForge.UI
         internal void AuditOpenGachaSpotlight(int spiritId, bool isNew) => _gachaCeremony?.AuditShowSpotlight(spiritId, isNew);
         internal void AuditCloseGachaCeremony() => _gachaCeremony?.Hide();
         internal void AuditSelectSpirit(int spiritId) => _selectedSpiritId = Mathf.Clamp(spiritId, 0, SkillAndTalentConfig.Spirits.Length - 1);
+        internal void AuditOpenInkEncounterModal() => OpenInkEncounterModal();
+        internal void AuditSetShopPrivilegeSubTab(int sub) { _shopPrivilegeSubTab = Mathf.Clamp(sub, 0, 1); RebuildContent(DrawerKind.Shop); }
+        internal void AuditSetLeaderboardSubTab(int sub) { _leaderboardSubTab = Mathf.Clamp(sub, 0, 2); RebuildContent(DrawerKind.Arena); }
 #endif
 
         public void SetInspectState(DrawerKind kind, int subTab, bool openSubOverlay = false)

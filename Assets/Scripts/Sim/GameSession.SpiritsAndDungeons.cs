@@ -892,6 +892,8 @@ namespace ShadowForge.Sim
                 EmitMeta(MetaEventType.DungeonCleared, 4, clampedDmg, $"镇魔试炼讨伐：伤害 {effDmg:N0}！魂晶+{soulGain} 红晶+{dustGain:N0} 灵玉+{jadeGain}{suffix}");
             }
 
+            if (victory || mode == BattleMode.DungeonGuildBoss)
+                AddBattlePassXp(20);
             LastDungeonSettlement = snap;
             SaveDirty = true;
         }

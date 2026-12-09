@@ -169,9 +169,9 @@ namespace ShadowForge.UI
         {
             var p = _session.Profile;
             string tier = _session.GetArenaTierName();
-            string[] tabs = { "演武排行", "荣誉宝阁" };
+            string[] tabs = { "演武排行", "全服天榜", "荣誉宝阁" };
 
-            // 打开演武场时无阻塞异步同步云端真实玩家镜像（30 秒内节流复用）
+            // 打开演武场时无阻塞异步同步云端真实玩家镜像与全服天榜（30 秒内节流复用）
             GameApp.I?.RefreshCloudArenaRivalsAsync(() =>
             {
                 if (_router != null && _router.CurrentDrawer == DrawerKind.Arena && _arenaTab == 0)
@@ -181,11 +181,13 @@ namespace ShadowForge.UI
             SetFullHeader($"演武场 · {tier}", "badge_arena",
                 $"排名 第{p.ArenaRank}名  |  荣誉 {p.ArenaHonor}  |  挑战次数 {p.DailyDungeonLeft[3]}", "ui_talent_bg", true);
 
+            bool[] arenaDots = { false, _session.CanClaimWeekendCupReward, false };
             BuildBottomHexTabs(tabs, _arenaTab, idx =>
             {
                 _arenaTab = idx;
+                _arenaNotice = "";
                 RebuildContent(DrawerKind.Arena);
-            });
+            }, arenaDots);
 
             // 顶部个人段位与排名战牌
             var topCard = UiTokens.MakeRect("ArenaTop", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(986f, 192f));
@@ -199,6 +201,7 @@ namespace ShadowForge.UI
                 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.20f;
 
             if (_arenaTab == 0) BuildArenaRivalsTab();
+            else if (_arenaTab == 1) BuildGlobalLeaderboardTab();
             else BuildArenaShopTab();
         }
 
@@ -386,8 +389,9 @@ namespace ShadowForge.UI
 
                 bool isVisualSlot = GameSession.IsVisualTransmogSlot(slot);
                 int transmogTier = isVisualSlot ? _session.GetTransmogTier(slot) : -1;
+                bool hasRightBtn = isVisualSlot || it.Rarity >= Rarity.Epic;
 
-                var hdrRt = UiTokens.MakeRect("Hdr", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(184f, -16f), new Vector2(isVisualSlot ? -388f : -202f, 158f));
+                var hdrRt = UiTokens.MakeRect("Hdr", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(184f, -16f), new Vector2(hasRightBtn ? -388f : -202f, 158f));
                 hdrRt.pivot = new Vector2(0f, 1f);
                 var hdrTxt = UiTokens.AddText(hdrRt,
                     $"{it.Name}  +{enhLv}\n[{SimBalance.RarityNames[rIdx]}] · Lv.{it.Level} · 战力 {it.Power:N0}\n攻 +{it.Attack}  防 +{it.Defense}  血 +{it.MaxHp}",
@@ -396,11 +400,35 @@ namespace ShadowForge.UI
 
                 if (isVisualSlot)
                 {
-                    UiTokens.MakeComicButton(card, "TransmogBtn", new Vector2(1f, 1f), new Vector2(-18f, -54f), new Vector2(178f, 76f),
+                    UiTokens.MakeComicButton(card, "TransmogBtn", new Vector2(1f, 1f), new Vector2(-18f, -18f), new Vector2(178f, 68f),
                         transmogTier >= 0 ? "幻化中" : "外观幻化", transmogTier >= 0 ? UiBtnStyle.Gold : UiBtnStyle.Jade, 26, () =>
                         {
                             ProceduralSfx.I?.Play("click", 0.52f);
                             OpenTransmogWardrobe(slot);
+                        });
+                }
+                if (it.Rarity >= Rarity.Epic)
+                {
+                    bool hasShare = _session.DailyGearShareLeft > 0;
+                    UiTokens.MakeComicButton(card, "ShareGearBtn", new Vector2(1f, 1f), new Vector2(-18f, isVisualSlot ? -94f : -54f), new Vector2(178f, 68f),
+                        hasShare ? "炫耀+20晶" : "炫耀分享", hasShare ? UiBtnStyle.Gold : UiBtnStyle.Stone, 26, () =>
+                        {
+                            string shareTitle = $"我在《刷宝大侠》爆出 [{SimBalance.RarityNames[rIdx]}] {it.Name}（战力 {it.Power:N0}）！快来比一比！";
+                            ShadowForge.Platform.CloudBackend.TriggerShareCard(shareTitle, "from=gear_share", () =>
+                            {
+                                if (_session.TryClaimGearShareReward(it.Name, out _, out _, out string sMsg))
+                                {
+                                    _reforgeNotice = sMsg;
+                                    ProceduralSfx.I?.Play("levelup", 0.80f);
+                                    _onChanged?.Invoke();
+                                }
+                                else
+                                {
+                                    _reforgeNotice = sMsg;
+                                    ProceduralSfx.I?.Play("click", 0.45f);
+                                }
+                                OpenEquippedSlotInspect(slot);
+                            });
                         });
                 }
 

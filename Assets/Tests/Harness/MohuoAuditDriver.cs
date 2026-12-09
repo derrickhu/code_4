@@ -218,6 +218,27 @@ namespace Mohuo.TestHarness
                 VerifyFlowContract = () => VerifyBigCurrencyUnitsContract(),
                 ExitRoutine = () => ExitPowerSurgeBannerTest(),
             },
+            // 03b. 微创新 #1【墨火奇遇】主界面浮章 + 满能剑意大招同屏防撞验收
+            new AuditScenario
+            {
+                Id = "03b_ink_encounter_hud",
+                Label = "墨火奇遇浮章与剑意大招同屏防撞",
+                IsGameplayStage = true,
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => EnterInkEncounterHudPreview(),
+                ExitRoutine = () => ExitInkEncounterPreview(),
+            },
+            // 03c. 微创新 #1【墨火奇遇】招财金猪 5 连拍交互弹窗验收
+            new AuditScenario
+            {
+                Id = "03c_ink_encounter_modal",
+                Label = "墨火奇遇·招财金猪互动弹窗",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => EnterInkEncounterModalPreview(),
+                ExitRoutine = () => ExitInkEncounterPreview(),
+            },
             // 04. 左右双卡装备对比极端文案压力弹窗（停靠下半屏装备操作区，100% 不遮挡上方实时战场！）
             new AuditScenario
             {
@@ -592,10 +613,18 @@ namespace Mohuo.TestHarness
             new AuditScenario
             {
                 Id = "18d_shop_privilege",
-                Label = "江湖坊市·侠客特权",
+                Label = "江湖坊市·14日墨韵战令(IAA)",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Shop, 3, false),
+                EnterRoutine = () => OpenShopBattlePassPreview(),
+            },
+            new AuditScenario
+            {
+                Id = "18e_shop_ad_privilege",
+                Label = "江湖坊市·观影特权卡",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => OpenShopAdPrivilegePreview(),
             },
             // 19. 镇魔试炼（原假仙盟 30s 魔尊已并入妖窟秘境）+ 宗门聚灵宝殿签到前后态双检
             new AuditScenario
@@ -625,7 +654,7 @@ namespace Mohuo.TestHarness
                 EnterRoutine = () => OpenSectSignInPreview(claimed: true),
                 ExitRoutine = () => HideSubModalOnly(),
             },
-            // 20. 演武场全部 2 个子页签 + 境界渡劫 + 江湖传音
+            // 20. 演武场全部 3 个子页签（竞技排行 / 云端全服Top30天榜 / 荣誉宝阁）+ 境界渡劫 + 江湖传音
             new AuditScenario
             {
                 Id = "20_arena_hall",
@@ -636,11 +665,19 @@ namespace Mohuo.TestHarness
             },
             new AuditScenario
             {
+                Id = "20e_arena_leaderboard",
+                Label = "演武场·全服Top30天榜与周末镇魔杯",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => OpenArenaLeaderboardForAudit(),
+            },
+            new AuditScenario
+            {
                 Id = "20b_arena_shop",
                 Label = "演武场·荣誉宝阁",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Arena, 1, false),
+                EnterRoutine = () => OpenInspectTab(DrawerKind.Arena, 2, false),
             },
             new AuditScenario
             {
@@ -976,10 +1013,12 @@ namespace Mohuo.TestHarness
         private IEnumerator EnterSpiritMaxStarHall(int subTab)
         {
             ClearLootPopups();
-            // 专门构造 5★ 传说剑灵「赤霄火灵 Lv.35」(id=4) 与 4★ 神话「太古剑魂」(id=7) 进行极限星级布局与战力预览验收！
+            // 专门构造 5★ 传说剑灵「赤霄火灵 Lv.35」(id=4) + 搭档「镇岳金鳌」(id=5) 激活【双灵合击·赤霄镇岳】与 4★ 神话「太古剑魂」(id=7) 进行极限星级与合击羁绊验收！
             EnsureSpiritAuditState(4, level: 35, star: 5, shards: 0);
+            EnsureSpiritAuditState(5, level: 22, star: 3, shards: 15);
             EnsureSpiritAuditState(7, level: 18, star: 4, shards: 45);
             Session.EquipSpirit(0, 4);
+            Session.EquipSpirit(1, 5);
             Session.AddCurrency(CurrencyType.ArcaneDust, 3500);
             Session.AddCurrency(CurrencyType.Gold, 15000);
             Hud.AuditDrawerHost?.AuditSelectSpirit(subTab == 1 ? 7 : 4);
@@ -1535,9 +1574,77 @@ namespace Mohuo.TestHarness
             ClearLootPopups();
             Session.Profile.SignedInToday = false;
             Session.Profile.SignInDaysClaimed = 0;
+            Session.NotifyWeChatLaunchScene(1104);
             if (claimed)
                 Session.TryClaimDailySignIn();
             Hud.InspectDrawerTab(DrawerKind.Sect, 0, true);
+            yield return null;
+        }
+
+        private IEnumerator EnterInkEncounterHudPreview()
+        {
+            ClearLootPopups();
+            Hud.OpenDrawerForInspect(DrawerKind.None);
+            Sim.DebugSetSwordIntent(BattleSim.SwordIntentMax);
+            Session.DebugTriggerEncounter(InkEncounterKind.GoldenLootPig);
+            Hud.RefreshAll(true);
+            yield return null;
+        }
+
+        private IEnumerator EnterInkEncounterModalPreview()
+        {
+            ClearLootPopups();
+            Hud.OpenDrawerForInspect(DrawerKind.None);
+            Session.DebugTriggerEncounter(InkEncounterKind.GoldenLootPig);
+            Session.TryTapEncounterPig(out _, out _, out _, out _);
+            Session.TryTapEncounterPig(out _, out _, out _, out _);
+            Hud.RefreshAll(true);
+            Hud.AuditDrawerHost?.AuditOpenInkEncounterModal();
+            yield return null;
+        }
+
+        private IEnumerator ExitInkEncounterPreview()
+        {
+            Session.DismissActiveEncounter();
+            Hud.AuditDrawerHost?.HideSubModal();
+            Hud.OpenDrawerForInspect(DrawerKind.None);
+            Hud.RefreshAll(true);
+            yield return null;
+        }
+
+        private IEnumerator OpenShopBattlePassPreview()
+        {
+            ClearLootPopups();
+            if (Session.BattlePassXp < 350)
+                Session.AddBattlePassXp(350 - Session.BattlePassXp);
+            if (Session.BattlePassPremiumAdCount == 0)
+                Session.TryWatchBattlePassPremiumAd(out _);
+            Hud.InspectDrawerTab(DrawerKind.Shop, 3, false);
+            Hud.AuditDrawerHost?.AuditSetShopPrivilegeSubTab(0);
+            yield return null;
+        }
+
+        private IEnumerator OpenShopAdPrivilegePreview()
+        {
+            ClearLootPopups();
+            Hud.InspectDrawerTab(DrawerKind.Shop, 3, false);
+            Hud.AuditDrawerHost?.AuditSetShopPrivilegeSubTab(1);
+            yield return null;
+        }
+
+        private IEnumerator OpenArenaLeaderboardForAudit()
+        {
+            ClearLootPopups();
+            int myPwr = System.Math.Max(1200, Sim.Stats.TotalPower);
+            if (Session.Profile.GuildBossBestDamage < 185000)
+                Session.Profile.GuildBossBestDamage = 185000;
+            Session.SetCloudLeaderboard(0, new System.Collections.Generic.List<LeaderboardEntry>
+            {
+                new LeaderboardEntry { Rank = 1, Name = "玄霄客·6525", Title = "筑基后期 · 狂刃", Power = System.Math.Max(837297, (int)(myPwr * 1.45f)), Stage = 12, DemonDamage = 420000, IsRealPlayer = true, IsSelf = false },
+                new LeaderboardEntry { Rank = 2, Name = "沧澜剑·039F", Title = "筑基中期 · 墨风", Power = System.Math.Max(12000, (int)(myPwr * 1.12f)), Stage = 8, DemonDamage = 260000, IsRealPlayer = true, IsSelf = false },
+            }, 0, isWeekendCup: true);
+            Hud.InspectDrawerTab(DrawerKind.Arena, 1, false);
+            Hud.AuditDrawerHost?.AuditSetLeaderboardSubTab(0);
             yield return null;
         }
 

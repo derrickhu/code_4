@@ -102,9 +102,9 @@ namespace ShadowForge.UI
 
         void OpenSectLandmarkModal(int kind)
         {
-            if (kind == 0) // 聚灵宝殿（签到 + 离线收益：即时落盘 + 清晰完成态 + 绝不误跳次日！）
+            if (kind == 0) // 聚灵宝殿（签到 + 离线收益 + 微信「我的小程序」每日回访礼）
             {
-                ShowSubModal("聚灵宝殿 · 宗门俸禄", 940f, 820f, body =>
+                ShowSubModal("聚灵宝殿 · 宗门俸禄", 940f, 940f, body =>
                 {
                     int codex = _session.Profile.UnlockedCodexKeys.Count;
                     int totalDays = MetaConfig.SignInRewards.Length;
@@ -120,7 +120,7 @@ namespace ShadowForge.UI
                     string todayDesc = $"{ShopCurrencyName(todayReward.Cur)} ×{todayScaled:N0}";
                     string nextDesc = $"{ShopCurrencyName(nextReward.Cur)} ×{nextScaled:N0}";
 
-                    var card = UiTokens.MakeRect("Info", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(864f, 438f));
+                    var card = UiTokens.MakeRect("Info", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(864f, 404f));
                     UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), Color.white);
                     UiTokens.AddIcon(card, "Gate", UiTokens.UiSprite("nav_sect"), new Vector2(0f, 0.5f), new Vector2(32f, 0f), new Vector2(154f, 154f));
 
@@ -132,9 +132,39 @@ namespace ShadowForge.UI
                         $"离线聚灵产率（实时含境界加成）：\n  铜钱 +{UiTokens.FormatCompactNum(gPerHr)}/时 · 红晶 +{UiTokens.FormatCompactNum(dPerHr)}/时 · 魂晶 +{sPerHr}/时\n\n" +
                         $"神兵图鉴：已收录 {codex} 件（全属性 +{Mathf.Min(50f, codex * 1.5f):0.#}%）\n" +
                         signLine;
-                    var txtRt = UiTokens.MakeRect("Txt", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(204f, 0f), new Vector2(-222f, 386f));
+                    var txtRt = UiTokens.MakeRect("Txt", card, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(204f, 0f), new Vector2(-222f, 360f));
                     txtRt.pivot = new Vector2(0f, 0.5f);
-                    UiTokens.AddText(txtRt, info, 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.24f;
+                    UiTokens.AddText(txtRt, info, 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.22f;
+
+                    // 微信「我的小程序」每日回访礼卡（100% 纯 IAA 复访钩子！）
+                    bool revisitClaimed = _session.IsWeChatRevisitClaimedToday;
+                    bool canRevisit = _session.CanClaimWeChatRevisitBonus;
+                    var revCard = UiTokens.MakeRect("WxRevisitCard", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -428f), new Vector2(864f, 128f));
+                    UiTokens.AddImage(revCard, UiTokens.UiSprite("ui_parchment_card"), canRevisit ? ArtLib.Hex("FAF0D2") : Color.white);
+                    UiTokens.AddIcon(revCard, "RevIc", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(74f, 74f));
+                    var revTxtRt = UiTokens.MakeRect("RevTxt", revCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(106f, 0f), new Vector2(-346f, 104f));
+                    revTxtRt.pivot = new Vector2(0f, 0.5f);
+                    UiTokens.AddText(revTxtRt,
+                        "【我的小程序】每日回访礼\n<color=#5A4736>下拉微信进入立领 魂晶+50 · 灵玉+40</color>",
+                        26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.15f;
+                    UiTokens.MakeComicButton(revCard, "ClaimRevisitBtn", new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(214f, 78f),
+                        revisitClaimed ? "今日已领" : (canRevisit ? "立 领 豪 礼" : "如何领取"),
+                        canRevisit ? UiBtnStyle.Gold : UiBtnStyle.Stone, 26, () =>
+                        {
+                            if (_session.TryClaimWeChatRevisitBonus(out string revMsg))
+                            {
+                                _signInNotice = $"★ {revMsg}";
+                                ProceduralSfx.I?.Play("levelup", 0.85f);
+                                _onChanged?.Invoke();
+                                RebuildContent(DrawerKind.Sect);
+                            }
+                            else
+                            {
+                                _signInNotice = revMsg;
+                                ProceduralSfx.I?.Play("click", 0.45f);
+                            }
+                            OpenSectLandmarkModal(0);
+                        }, true);
 
                     // 签到回执横幅（签完立即明确展示获得与主线任务达成状态，绝不静音无感！）
                     string bannerMsg = !string.IsNullOrEmpty(_signInNotice)
@@ -542,7 +572,7 @@ namespace ShadowForge.UI
             string[] tabs = { "每日福利", "每日特惠", "铜钱坊", "侠客特权" };
             SetFullHeader($"江湖坊市 · {tabs[_shopTab]}", "ic_jade", $"灵玉 {UiTokens.FormatCompactNum(jade)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  观影 {_session.Profile.TotalAdWatches}次", "ui_talent_bg", true);
 
-            bool[] shopDots = { (_session.Profile.DailyFreeShopClaimedMask & 1) == 0, false, false, _session.HasAnyDailyAdMilestoneReward() };
+            bool[] shopDots = { (_session.Profile.DailyFreeShopClaimedMask & 1) == 0, false, false, _session.HasAnyDailyAdMilestoneReward() || _session.HasAnyBattlePassReward() };
             BuildBottomHexTabs(tabs, _shopTab, idx =>
             {
                 _shopTab = idx;
@@ -816,7 +846,35 @@ namespace ShadowForge.UI
 
         void BuildShopPrivilegeDeck(RectTransform deck)
         {
-            var dailyHdr = UiTokens.MakeRect("DailyAdHdr", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(964f, 56f));
+            // 顶部双子页签切换：【墨韵战令 · 14日循环】 vs 【观影特权 · 阶梯/终身】
+            bool bpDot = _session.HasAnyBattlePassReward();
+            bool adDot = _session.HasAnyDailyAdMilestoneReward();
+            UiTokens.MakeComicButton(deck, "SubTabBp", new Vector2(0.5f, 1f), new Vector2(-242f, -12f), new Vector2(468f, 68f),
+                bpDot ? "★ 墨韵战令 (有奖!)" : $"墨韵战令 · Lv.{_session.BattlePassLevel}",
+                _shopPrivilegeSubTab == 0 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
+                {
+                    _shopPrivilegeSubTab = 0;
+                    ProceduralSfx.I?.Play("click", 0.45f);
+                    RebuildContent(DrawerKind.Shop);
+                });
+            UiTokens.MakeComicButton(deck, "SubTabAdPriv", new Vector2(0.5f, 1f), new Vector2(242f, -12f), new Vector2(468f, 68f),
+                adDot ? "★ 观影特权 (有奖!)" : "观影阶梯 · 终身荣誉",
+                _shopPrivilegeSubTab == 1 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
+                {
+                    _shopPrivilegeSubTab = 1;
+                    ProceduralSfx.I?.Play("click", 0.45f);
+                    RebuildContent(DrawerKind.Shop);
+                });
+
+            if (_shopPrivilegeSubTab == 0)
+            {
+                BuildShopBattlePassDeck(deck);
+                return;
+            }
+
+            var content = MakeVerticalScrollContent(deck, "PrivScroll", 90f, 12f, 896f);
+
+            var dailyHdr = UiTokens.MakeRect("DailyAdHdr", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(964f, 56f));
             UiTokens.AddImage(dailyHdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.16f, 0.11f, 0.07f, 0.92f));
             UiTokens.AddText(dailyHdr, $"【今日观影阶梯礼】今日已观影 {_session.TodayAdWatches} 次 · 每日零点重置",
                 26, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
@@ -830,9 +888,9 @@ namespace ShadowForge.UI
                 int col = i % 2;
                 int row = i / 2;
                 float cx = col == 0 ? -244f : 244f;
-                float cy = -78f - row * 138f;
+                float cy = -72f - row * 138f;
 
-                var card = UiTokens.MakeRect($"DailyAdMs_{i}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(cx, cy), new Vector2(476f, 128f));
+                var card = UiTokens.MakeRect($"DailyAdMs_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(cx, cy), new Vector2(476f, 128f));
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), can ? ArtLib.Hex("FAF0D7") : Color.white);
 
                 var tRt = UiTokens.MakeRect("T", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(286f, 108f));
@@ -869,7 +927,7 @@ namespace ShadowForge.UI
                     }, true);
             }
 
-            var hdr = UiTokens.MakeRect("PrivHdr", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -358f), new Vector2(964f, 56f));
+            var hdr = UiTokens.MakeRect("PrivHdr", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -352f), new Vector2(964f, 56f));
             UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.16f, 0.11f, 0.07f, 0.92f));
             UiTokens.AddText(hdr, $"【侠客终身荣誉】累计已观影 {_session.Profile.TotalAdWatches} 次 · 永久生效",
                 26, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
@@ -878,7 +936,7 @@ namespace ShadowForge.UI
             {
                 var t = MetaConfig.AdPrivilegeTiers[i];
                 bool ok = _session.Profile.TotalAdWatches >= t.ReqAds;
-                var row = UiTokens.MakeRect($"Priv_{i}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -424f - i * 114f), new Vector2(964f, 106f));
+                var row = UiTokens.MakeRect($"Priv_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -418f - i * 114f), new Vector2(964f, 106f));
                 UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), ok ? ArtLib.Hex("FAF0D7") : Color.white);
 
                 var badge = UiTokens.MakeRect("Badge", row, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(198f, 64f));

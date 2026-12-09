@@ -114,6 +114,48 @@ namespace ShadowForge.Platform
         public CloudArenaRivalsData data;
     }
 
+    [Serializable]
+    public sealed class LeaderboardReqBody
+    {
+        public string board;
+        public int limit;
+    }
+
+    [Serializable]
+    public sealed class CloudLeaderboardItem
+    {
+        public int rank;
+        public string mirrorId;
+        public string name;
+        public int realmLevel;
+        public int stage;
+        public int specIndex;
+        public int power;
+        public int demonDamage;
+        public bool isRealPlayer;
+        public bool isSelf;
+    }
+
+    [Serializable]
+    public sealed class CloudLeaderboardData
+    {
+        public string board;
+        public CloudLeaderboardItem[] entries;
+        public int myRank;
+        public int realCount;
+        public bool isWeekendCup;
+        public long serverTs;
+    }
+
+    [Serializable]
+    public sealed class CloudLeaderboardReply
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public CloudLeaderboardData data;
+    }
+
     /// <summary>
     /// 《刷宝大侠》极薄平台适配层（100% 经工作室唯一统一包 com.gp.publish-sdk 驱动）：
     /// - 统一初始化 PublishSdk（登录、CloudBase 双域容灾 HTTP、经分埋点、旁路 GameManage）；
@@ -343,6 +385,42 @@ namespace ShadowForge.Platform
                 done?.Invoke(null, reply != null && !string.IsNullOrEmpty(reply.error) ? reply.error : (netErr ?? $"HTTP {status}"));
         }
 
+        /// <summary>拉取云端全服 Top-30 天榜（战力榜 power / 推关榜 stage / 周末镇魔杯 demon），可选携带 JWT 自动标识我方排名。</summary>
+        public static IEnumerator FetchLeaderboard(string boardType, Action<CloudLeaderboardData, string> done)
+        {
+            Init();
+            string token = Token;
+            if (string.IsNullOrEmpty(token))
+            {
+                string ignoreErr = null;
+                yield return EnsureToken(e => ignoreErr = e);
+                token = Token;
+            }
+
+            string json = JsonUtility.ToJson(new LeaderboardReqBody
+            {
+                board = string.IsNullOrEmpty(boardType) ? "power" : boardType,
+                limit = 30,
+            });
+
+            long status = 0;
+            string text = null;
+            string netErr = null;
+            yield return PostJson(CloudConfig.LeaderboardPath, json, token, CloudConfig.RequestTimeoutSec, (s, t, e) => { status = s; text = t; netErr = e; });
+
+            CloudLeaderboardReply reply = null;
+            if (!string.IsNullOrEmpty(text))
+            {
+                try { reply = JsonUtility.FromJson<CloudLeaderboardReply>(text); }
+                catch (Exception) { reply = null; }
+            }
+
+            if (status == 200 && reply != null && reply.ok && reply.data != null)
+                done?.Invoke(reply.data, null);
+            else
+                done?.Invoke(null, reply != null && !string.IsNullOrEmpty(reply.error) ? reply.error : (netErr ?? $"HTTP {status}"));
+        }
+
         /// <summary>统一走 PublishSdk.Http（主备双域容灾），供 mohuo-api 云存档与活服配置复用。</summary>
         public static IEnumerator PostJson(string path, string json, string bearerToken, int timeoutSec, Action<long, string, string> done)
         {
@@ -415,6 +493,45 @@ namespace ShadowForge.Platform
         public static void CopyToClipboard(string text)
         {
             WxClipboard.Copy(text);
+        }
+
+        /// <summary>主动拉起微信好友炫耀分享卡（非微信端安全回退并立刻触发回调，绝不阻断交互）。</summary>
+        public static void TriggerShareCard(string title, string query, Action onTriggered)
+        {
+            Analytics.Share(string.IsNullOrEmpty(query) ? "share_card" : query);
+#if MOHUO_WX
+            try
+            {
+                WX.ShareAppMessage(new ShareAppMessageOption
+                {
+                    title = string.IsNullOrEmpty(title) ? CloudConfig.ShareTitle : title,
+                    imageUrl = CloudConfig.ShareImageUrl,
+                    query = string.IsNullOrEmpty(query) ? "from=share_card" : query,
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[CloudBackend] ShareAppMessage failed: " + ex.Message);
+            }
+#endif
+            onTriggered?.Invoke();
+        }
+
+        /// <summary>读取微信小游戏启动 scene 场景值（1104=我的小程序 / 1089=最近使用下拉 / 1103 / 1001），用于发放每日回访豪礼。</summary>
+        public static int GetWeChatLaunchScene()
+        {
+#if MOHUO_WX
+            try
+            {
+                var opt = WX.GetLaunchOptionsSync();
+                if (opt != null) return (int)opt.scene;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[CloudBackend] GetLaunchOptionsSync failed: " + ex.Message);
+            }
+#endif
+            return 0;
         }
 
         public static bool HookHide(Action onHide)

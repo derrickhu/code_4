@@ -118,6 +118,9 @@ namespace ShadowForge.Sim
             p.SetExtInt("daily_act_shop_arena", 0, monotonicMax: false);
             p.SetExtInt("daily_soul_ad_used", 0, monotonicMax: false);
             p.SetExtInt("daily_soul_spent", 0, monotonicMax: false);
+            p.SetExtInt("daily_encounters_claimed", 0, monotonicMax: false);
+            p.SetExtInt("daily_wx_revisit_claimed", 0, monotonicMax: false);
+            p.SetExtInt("daily_gear_share_count", 0, monotonicMax: false);
         }
 
         static void ResetDungeonAndArenaDaily(SaveData p)
@@ -152,13 +155,13 @@ namespace ShadowForge.Sim
                 MainQuest = session.CanClaimCurrentQuest(),
                 WorldTree = FeatureRegistry.EvaluateRedDot(session, FeatureId.Furnace),
                 Guild = false,
-                Arena = FeatureRegistry.EvaluateRedDot(session, FeatureId.Arena),
+                Arena = FeatureRegistry.EvaluateRedDot(session, FeatureId.Arena) || session.CanClaimWeekendCupReward,
                 Realm = FeatureRegistry.EvaluateRedDot(session, FeatureId.Realm),
                 MartialHall = FeatureRegistry.EvaluateRedDot(session, FeatureId.MartialHall),
-                SectHall = FeatureRegistry.EvaluateRedDot(session, FeatureId.SectHall),
+                SectHall = FeatureRegistry.EvaluateRedDot(session, FeatureId.SectHall) || session.CanClaimWeChatRevisitBonus,
                 Dungeon = FeatureRegistry.EvaluateRedDot(session, FeatureId.Dungeon),
                 SpiritCabinet = FeatureRegistry.EvaluateRedDot(session, FeatureId.SpiritCabinet),
-                Shop = FeatureRegistry.EvaluateRedDot(session, FeatureId.Shop),
+                Shop = FeatureRegistry.EvaluateRedDot(session, FeatureId.Shop) || session.HasAnyBattlePassReward(),
                 AutoBattle = FeatureRegistry.EvaluateRedDot(session, FeatureId.AutoBattle)
             };
             rd.Furnace = rd.WorldTree;

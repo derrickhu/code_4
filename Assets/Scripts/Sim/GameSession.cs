@@ -217,8 +217,10 @@ namespace ShadowForge.Sim
                 CompleteForgeUpgrade();
             }
 
-            // 2.2 宗师护佑（10分钟 +25% 攻血）到期自动退场重算
+            // 2.2 宗师护佑（10分钟 +25% 攻血）与剑仙传功奇遇增益到期自动退场重算 + 14日战令周期校对
             SyncBossBlessingState();
+            EnsureBattlePassSeasonSynced();
+            TickInkEncounters(rawDt);
 
             // 2.5 限时 2.0× 特权到期自动回落至 1.0×，确保内外层速度状态 100% 同步无漂移
             if (Profile.AutoSettings.SpeedScale > 1.5f && !HasSpeed2xPrivilege)
@@ -262,6 +264,7 @@ namespace ShadowForge.Sim
                         {
                             int bossSoul = Math.Max(10, (int)Math.Round(10 * LiveOpsSoulGainMult));
                             AddCurrency(CurrencyType.SoulStone, bossSoul);
+                            AddBattlePassXp(30);
                         }
                         else if (ev.BoolParam2)
                         {

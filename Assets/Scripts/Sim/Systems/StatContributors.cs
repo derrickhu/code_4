@@ -228,6 +228,8 @@ namespace ShadowForge.Sim
             }
             ctx.AddOffenseVitalPct(Math.Min(0.38f, spiritAuraSum));
             stats.SkillDamageBonus += Math.Min(0.24f, spiritSkillSum);
+            // 微创新 #3：双灵合击羁绊（主战+助战凑齐 4 组搭档之一立即生效！）
+            GameSession.ApplySpiritBondStats(profile, ref ctx);
         }
     }
 
@@ -375,6 +377,10 @@ namespace ShadowForge.Sim
             {
                 ctx.AtkPct += 0.25f;
                 ctx.HpPct += 0.25f;
+            }
+            if (ctx.Profile != null && ctx.Profile.GetExtInt("encounter_atk_buff_active", 0) > 0)
+            {
+                ctx.AtkPct += 0.20f;
             }
         }
     }

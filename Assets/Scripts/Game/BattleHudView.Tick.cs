@@ -258,6 +258,7 @@ namespace ShadowForge
             }
 
             TickSwordIntentWidget(dt);
+            TickEncounterWidget(dt);
             TickBanners(dt);
             TickFtueGuide(dt);
             RefreshBossBar(dt);
@@ -343,6 +344,42 @@ namespace ShadowForge
             }
             float sc = ready ? (1.03f + 0.045f * Mathf.Sin(Time.time * 8.5f)) : 1f;
             _swordIntentRt.localScale = Vector3.one * sc;
+        }
+
+        void TickEncounterWidget(float dt)
+        {
+            if (_encounterRt == null || _session == null || _sim == null) return;
+            var enc = _session.ActiveEncounter;
+            bool inDrawer = _router != null && _router.CurrentDrawer != DrawerKind.None;
+            bool inOverlay = _sim.IsPaused
+                || _sim.Mode != BattleMode.MainCampaign
+                || _sim.Phase == BattlePhase.BossFight
+                || _sim.Phase == BattlePhase.BossIntro
+                || (_dungeonResultDim != null && _dungeonResultDim.activeSelf)
+                || (_liveOpsModal != null && _liveOpsModal.activeSelf)
+                || (_bossRescueModal != null && _bossRescueModal.activeSelf)
+                || (_drawerHost != null && _drawerHost.IsSubModalOpen);
+            bool show = enc != null && enc.Active && !inDrawer && !inOverlay;
+            if (_encounterRt.gameObject.activeSelf != show)
+                _encounterRt.gameObject.SetActive(show);
+            if (!show) return;
+
+            if (_encounterGlow != null)
+                _encounterGlow.color = new Color(1f, 0.76f, 0.20f, 0.54f + 0.34f * Mathf.Sin(Time.time * 7.5f));
+            if (_encounterIcon != null)
+            {
+                string key = enc.Kind == InkEncounterKind.GoldenLootPig ? "ic_encounter_pig"
+                    : (enc.Kind == InkEncounterKind.SwordImmortal ? "ic_soul" : "ic_power_swords");
+                var sp = UiTokens.UiSprite(key);
+                if (sp != null && _encounterIcon.sprite != sp) _encounterIcon.sprite = sp;
+            }
+            if (_txtEncounterLbl != null)
+            {
+                string tag = enc.Kind == InkEncounterKind.GoldenLootPig ? "金猪"
+                    : (enc.Kind == InkEncounterKind.SwordImmortal ? "剑仙" : "剑冢");
+                _txtEncounterLbl.text = $"{tag}{Mathf.CeilToInt(enc.TimeLeftSec)}s";
+            }
+            _encounterRt.localScale = Vector3.one * (1.02f + 0.04f * Mathf.Sin(Time.time * 6.2f));
         }
 
         void TickBanners(float dt)

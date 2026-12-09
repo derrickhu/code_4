@@ -1507,6 +1507,25 @@ namespace ShadowForge
                         _spiritRig?.TriggerAssist(slotIdx, ev.IntParam, targetPos);
                         break;
                     }
+
+                    case BattleEventType.SpiritBondCombo:
+                    {
+                        int bIdx = Mathf.Clamp(ev.IntParam, 0, GameSession.SpiritBonds.Length - 1);
+                        var bond = GameSession.SpiritBonds[bIdx];
+                        Color colA = ArtLib.Hex(bond.ColorHexA);
+                        Color colB = ArtLib.Hex(bond.ColorHexB);
+                        Vector3 cPos = new Vector3(BattleSim.HeroX + 1.85f, GroundY + 1.15f, 0f);
+                        SpawnShockwave(cPos, colA, 3.1f);
+                        SpawnShockwave(cPos + Vector3.right * 0.65f, colB, 2.7f);
+                        SpawnHitSparks(cPos, colA, 10);
+                        SpawnHitSparks(cPos + Vector3.up * 0.35f, colB, 10);
+                        TriggerScreenFlash(colA, 0.22f, 0.18f);
+                        TriggerHitStop(0.055f);
+                        AddShake(0.46f);
+                        SpawnFloatingText($"合击 · {bond.ComboName}!", new Vector3(0.25f, GroundY + 2.45f, 0f), ArtLib.Hex("FFE678"), 1.14f, true);
+                        ProceduralSfx.I?.Play("cleave", 0.88f);
+                        break;
+                    }
                 }
             }
         }
@@ -2887,7 +2906,8 @@ namespace ShadowForge
             // 防止左侧主角头上较长中文飘字贴边被裁切 + 精准包围盒防重叠错位（严格限制在战斗中景安全带，永不侵入顶部 Boss/秘境/战力横幅或下方暂停条！）
             float maxY = FloatLaneMaxY - myHalf.y;
             float minY = FloatLaneMinY + myHalf.y * 0.5f;
-            lp.x = Mathf.Clamp(lp.x, -340f + myHalf.x * 0.5f, 340f - myHalf.x * 0.5f);
+            float safeHalfX = Mathf.Max(0f, 496f - myHalf.x);
+            lp.x = Mathf.Clamp(lp.x, -safeHalfX, safeHalfX);
             lp.y = Mathf.Clamp(lp.y, minY, maxY);
             for (int iter = 0; iter < 8; iter++)
             {
@@ -2907,13 +2927,14 @@ namespace ShadowForge
                             lp.y = tryUp;
                         else
                             lp.y = Mathf.Max(minY, other.y - minDy - 6f);
-                        lp.x = Mathf.Clamp(lp.x + ((iter % 2 == 0) ? 46f : -46f), -330f + myHalf.x * 0.5f, 330f - myHalf.x * 0.5f);
+                        lp.x = Mathf.Clamp(lp.x + ((iter % 2 == 0) ? 46f : -46f), -safeHalfX, safeHalfX);
                         hit = true;
                         break;
                     }
                 }
                 if (!hit) break;
             }
+            lp.x = Mathf.Clamp(lp.x, -safeHalfX, safeHalfX);
             lp.y = Mathf.Clamp(lp.y, minY, maxY);
 
             var go = new GameObject("DmgText");

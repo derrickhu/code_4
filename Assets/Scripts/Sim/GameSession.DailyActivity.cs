@@ -108,6 +108,7 @@ namespace ShadowForge.Sim
 
             int amt = ScaleDailyCurrencyIfNeeded(t.RewardCur, t.RewardAmt);
             AddCurrency(t.RewardCur, amt);
+            AddBattlePassXp(25);
             CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }

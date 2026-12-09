@@ -195,22 +195,32 @@ namespace ShadowForge.UI
             UiTokens.AddText(UiTokens.MakeRect("SkT", skCard, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(326f, 96f)),
                 $"<color=#{def.ColorHex}>{def.SkillName}</color>\n{def.SkillDesc}", 26, ArtLib.Hex("FFF4DC"), TextAnchor.MiddleCenter, true, true).lineSpacing = 1.16f;
 
-            // 左下状态微标（明确区分 主战伴飞 vs 助战护法）
-            var statePill = UiTokens.MakeRect("StatePill", stage, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 12f), new Vector2(276f, 48f));
-            Color pillBg = eq0 ? new Color(0.56f, 0.36f, 0.06f, 0.90f)
-                : (eq1 ? new Color(0.10f, 0.44f, 0.38f, 0.90f) : new Color(0.10f, 0.08f, 0.06f, 0.78f));
+            // 左下状态微标（明确区分 主战伴飞 / 助战护法 + 双灵合击羁绊激活提示！）
+            var activeBond = _session.ActiveSpiritBond;
+            var myBond = GameSession.FindBondForSpirit(sid, out int partnerId);
+            bool isMyBondActive = activeBond != null && myBond != null && activeBond.Id == myBond.Id;
+
+            var statePill = UiTokens.MakeRect("StatePill", stage, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 12f), new Vector2(316f, 48f));
+            Color pillBg = isMyBondActive ? new Color(0.58f, 0.24f, 0.08f, 0.94f)
+                : (eq0 ? new Color(0.56f, 0.36f, 0.06f, 0.90f)
+                : (eq1 ? new Color(0.10f, 0.44f, 0.38f, 0.90f) : new Color(0.10f, 0.08f, 0.06f, 0.78f)));
             UiTokens.AddImage(statePill, UiTokens.UiSprite("ui_res_ribbon"), pillBg);
-            string stateTxt = eq0 ? "主战 · 伴飞出战" : (eq1 ? "助战 · 护法秘技" : "点剑灵试绝技");
-            UiTokens.AddText(statePill, stateTxt, 26, eq0 ? ArtLib.Hex("FFE99A") : (eq1 ? ArtLib.Hex("A8FFE8") : ArtLib.Hex("E8DFC8")),
+            string stateTxt = isMyBondActive ? $"★ 合击【{activeBond.Name}】已启"
+                : (eq0 ? "主战 · 伴飞出战" : (eq1 ? "助战 · 护法秘技" : "点剑灵试绝技"));
+            UiTokens.AddText(statePill, stateTxt, 26, isMyBondActive ? ArtLib.Hex("FFE97A") : (eq0 ? ArtLib.Hex("FFE99A") : (eq1 ? ArtLib.Hex("A8FFE8") : ArtLib.Hex("E8DFC8"))),
                 TextAnchor.MiddleCenter, true, true);
 
-            // 右下全灵总加成微标（同步展示总攻/总血 + 全队羁绊光环%）
+            // 右下全灵总加成微标（激活双灵合击时直接标出合击技名与属性，直观强感知！）
             _session.GetSpiritTotalBonusSummary(out int totAtk, out int totHp, out float totAura, out int ownedCnt);
-            var sumPill = UiTokens.MakeRect("BonusPill", stage, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-16f, 12f), new Vector2(560f, 48f));
-            UiTokens.AddImage(sumPill, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.08f, 0.06f, 0.84f));
+            var sumPill = UiTokens.MakeRect("BonusPill", stage, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-16f, 12f), new Vector2(666f, 48f));
+            UiTokens.AddImage(sumPill, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.08f, 0.06f, 0.86f));
+            string sumText = activeBond != null
+                ? $"★ 双灵合击【{activeBond.ComboName}】({activeBond.PassiveDesc})"
+                : (myBond != null && partnerId >= 0
+                    ? $"搭档【{SkillAndTalentConfig.Spirits[partnerId].Name}】同阵激活【{myBond.Name}】合击"
+                    : $"全灵 攻+{totAtk:N0} · 血+{totHp:N0} · 光环+{totAura * 100f:0.#}%");
             _cultBonusPillTxt = UiTokens.AddText(UiTokens.MakeStretch("Txt", sumPill, 12f, 2f, 12f, 2f),
-                $"全灵 攻+{totAtk:N0} · 血+{totHp:N0} · 光环+{totAura * 100f:0.#}%",
-                26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+                sumText, 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
         }
 
         // ==================== 子页签 0：剑灵主阵（4×2 浮雕品阶大卡 + 一站式操作条） ====================
