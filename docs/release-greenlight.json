@@ -4,16 +4,16 @@
   "project": "code_4",
   "engine": "unity",
   "appid": "wx4a84339b407db603",
-  "approvedVersion": "1.0.17",
-  "approvedAt": "2026-12-06T10:23:19+08:00",
+  "approvedVersion": "1.0.38",
+  "approvedAt": "2026-12-11T00:12:44+08:00",
   "approvedBy": "game-release-readiness-gate",
   "summary": {
     "passed": 32,
     "total": 32,
     "p0Fail": 0,
     "p1Warn": 0,
-    "uiScreens": 94,
-    "audioTracks": 20
+    "uiScreens": 126,
+    "audioTracks": 21
   },
   "pillars": {
     "D1 基础底座与合规": "PASS",
