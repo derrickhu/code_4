@@ -76,6 +76,7 @@ namespace ShadowForge.UI
             string displayHeroName = string.IsNullOrEmpty(_wxNickName) ? "墨羽大侠" : _wxNickName;
             bool bgmOn = ProceduralSfx.I != null ? !ProceduralSfx.I.BgmMuted : !p.AudioMuted;
             bool sfxOn = ProceduralSfx.I != null ? !ProceduralSfx.I.SfxMuted : !p.AudioMuted;
+            bool hapticsOn = Haptics.Enabled;
 
             ShowSubModal("侠客档案 · 设置与账号", 956f, 1210f, body =>
             {
@@ -93,38 +94,56 @@ namespace ShadowForge.UI
                     $"第 {_session.Battle.StageIndex} 关 · 累计斩妖 {p.TotalKills:N0}",
                     26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.20f;
 
-                // 2. 独立双轨音频开关（背景音乐 BGM / 战斗音效 SFX，分别持久化）
+                // 2. 独立三轨感官开关（背景音乐 BGM / 战斗音效 SFX / 真机触感震动，分别持久化）
                 var audioRow = UiTokens.MakeRect("AudioRow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -184f), new Vector2(880f, 86f));
                 UiTokens.AddImage(audioRow, UiTokens.UiSprite("ui_parchment_card"), new Color(0.96f, 0.93f, 0.86f, 0.92f));
 
-                var bgmLbl = UiTokens.MakeRect("BgmLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(236f, 54f));
+                var bgmLbl = UiTokens.MakeRect("BgmLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(126f, 54f));
                 bgmLbl.pivot = new Vector2(0f, 0.5f);
-                UiTokens.AddText(bgmLbl, $"背景音乐：{(bgmOn ? "开" : "关")}", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
-                UiTokens.MakeToggleSwitch(audioRow, "BgmSwitch", new Vector2(0f, 0.5f), new Vector2(292f, 0f), bgmOn, () =>
+                UiTokens.AddText(bgmLbl, $"音乐：{(bgmOn ? "开" : "关")}", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeToggleSwitch(audioRow, "BgmSwitch", new Vector2(0f, 0.5f), new Vector2(154f, 0f), bgmOn, () =>
                 {
                     bool nextMuted = bgmOn;
                     ProceduralSfx.I?.SetBgmMuted(nextMuted);
                     bool allMuted = ProceduralSfx.I != null ? ProceduralSfx.I.Muted : nextMuted;
                     _session.SetAudioMuted(allMuted);
                     ProceduralSfx.I?.Play("click", 0.5f);
+                    Haptics.Light();
                     _settingsNotice = nextMuted ? "已关闭背景音乐" : "已开启背景音乐";
                     OpenSettingsModal();
                 });
 
-                var audioDiv = UiTokens.MakeRect("AudioDiv", audioRow, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(2f, 48f));
-                UiTokens.AddImage(audioDiv, null, new Color(0.56f, 0.45f, 0.34f, 0.35f));
+                var audioDiv1 = UiTokens.MakeRect("AudioDiv1", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(292f, 0f), new Vector2(2f, 48f));
+                UiTokens.AddImage(audioDiv1, null, new Color(0.56f, 0.45f, 0.34f, 0.35f));
 
-                var sfxLbl = UiTokens.MakeRect("SfxLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(464f, 0f), new Vector2(236f, 54f));
+                var sfxLbl = UiTokens.MakeRect("SfxLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(310f, 0f), new Vector2(126f, 54f));
                 sfxLbl.pivot = new Vector2(0f, 0.5f);
-                UiTokens.AddText(sfxLbl, $"战斗音效：{(sfxOn ? "开" : "关")}", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
-                UiTokens.MakeToggleSwitch(audioRow, "SfxSwitch", new Vector2(1f, 0.5f), new Vector2(-24f, 0f), sfxOn, () =>
+                UiTokens.AddText(sfxLbl, $"音效：{(sfxOn ? "开" : "关")}", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeToggleSwitch(audioRow, "SfxSwitch", new Vector2(0f, 0.5f), new Vector2(448f, 0f), sfxOn, () =>
                 {
                     bool nextMuted = sfxOn;
                     ProceduralSfx.I?.SetSfxMuted(nextMuted);
                     bool allMuted = ProceduralSfx.I != null ? ProceduralSfx.I.Muted : nextMuted;
                     _session.SetAudioMuted(allMuted);
                     if (!nextMuted) ProceduralSfx.I?.Play("click", 0.55f);
+                    Haptics.Light();
                     _settingsNotice = nextMuted ? "已关闭战斗与界面音效" : "已开启战斗与界面音效";
+                    OpenSettingsModal();
+                });
+
+                var audioDiv2 = UiTokens.MakeRect("AudioDiv2", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(586f, 0f), new Vector2(2f, 48f));
+                UiTokens.AddImage(audioDiv2, null, new Color(0.56f, 0.45f, 0.34f, 0.35f));
+
+                var hapLbl = UiTokens.MakeRect("HapticLbl", audioRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(604f, 0f), new Vector2(126f, 54f));
+                hapLbl.pivot = new Vector2(0f, 0.5f);
+                UiTokens.AddText(hapLbl, $"震动：{(hapticsOn ? "开" : "关")}", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.MakeToggleSwitch(audioRow, "HapticSwitch", new Vector2(0f, 0.5f), new Vector2(742f, 0f), hapticsOn, () =>
+                {
+                    bool nextOn = !hapticsOn;
+                    Haptics.Enabled = nextOn;
+                    ProceduralSfx.I?.Play("click", 0.5f);
+                    if (nextOn) Haptics.Medium();
+                    _settingsNotice = nextOn ? "已开启真机分层触感震动" : "已关闭触感震动";
                     OpenSettingsModal();
                 });
 

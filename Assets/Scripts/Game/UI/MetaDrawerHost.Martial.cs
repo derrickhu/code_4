@@ -398,6 +398,7 @@ namespace ShadowForge.UI
                         int pGain = Math.Max(0, _session.Battle.Stats.TotalPower - pBefore);
                         _martialFeedbackMsg = $"已升级【{SkillAndTalentConfig.SpecNames[viewSpec]}】心法 +{cnt} 级" + (pGain > 0 ? $" · 战力 +{UiTokens.FormatCompactNum(pGain)}！" : "！");
                         ProceduralSfx.I?.Play("levelup", 0.80f);
+                        ShadowForge.Platform.Haptics.Medium();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Martial);
                     }
@@ -459,7 +460,8 @@ namespace ShadowForge.UI
             {
                 int pGain = Math.Max(0, _session.Battle.Stats.TotalPower - pBefore);
                 _martialFeedbackMsg = $"【{cleanName}】升至 Lv.{lv + 1}（{FormatTalentTotalBonus(def, lv + 1)}）" + (pGain > 0 ? $" · 战力+{UiTokens.FormatCompactNum(pGain)}" : "");
-                ProceduralSfx.I?.Play("levelup", 0.68f);
+                ProceduralSfx.I?.PlayCombo("upgrade", 0.78f);
+                ShadowForge.Platform.Haptics.Light();
                 _onChanged?.Invoke();
                 RebuildContent(DrawerKind.Martial);
             }
@@ -1308,6 +1310,7 @@ namespace ShadowForge.UI
                         int pGain = Math.Max(0, _session.Battle.Stats.TotalPower - pBefore);
                         _martialFeedbackMsg = $"一键强化 +{done} 级 · 战力 +{UiTokens.FormatCompactNum(pGain)}！";
                         ProceduralSfx.I?.Play("levelup", 0.80f);
+                        ShadowForge.Platform.Haptics.Medium();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Martial);
                     }
@@ -1380,7 +1383,8 @@ namespace ShadowForge.UI
                         if (_session.TryEnhanceSlot(slot))
                         {
                             _martialFeedbackMsg = "";
-                            ProceduralSfx.I?.Play("levelup", 0.65f);
+                            ProceduralSfx.I?.PlayCombo("upgrade", 0.76f);
+                            ShadowForge.Platform.Haptics.Light();
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Martial);
                         }

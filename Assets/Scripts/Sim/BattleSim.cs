@@ -116,6 +116,8 @@ namespace ShadowForge.Sim
         public int ActiveSoulSkillMult { get; private set; } = 0;
         float _soulEmpowerTimer = 0f;
         float _orbTapGcd = 0f;
+        float _tapAssistCd = 0f;
+        public int TotalTapAssists { get; private set; } = 0;
 
         // 三大武学流派实时战斗触发链状态（0=狂刃炽印破盾 / 1=墨风墨焰引爆 / 2=霸体玄甲反震）
         public int ActiveSpecIndex { get; private set; } = 0;
@@ -455,6 +457,8 @@ namespace ShadowForge.Sim
                     _thornsReflectCd = Math.Max(0f, _thornsReflectCd - dt);
                 if (_orbTapGcd > 0f)
                     _orbTapGcd = Math.Max(0f, _orbTapGcd - realDt);
+                if (_tapAssistCd > 0f)
+                    _tapAssistCd = Math.Max(0f, _tapAssistCd - realDt);
                 if (_soulEmpowerTimer > 0f)
                 {
                     _soulEmpowerTimer = Math.Max(0f, _soulEmpowerTimer - dt);
@@ -1795,16 +1799,45 @@ namespace ShadowForge.Sim
             {
                 if (TryCastSkill(order[i], ignoreRage: true, bypassCooldownForOrb: false, out soulSpent))
                 {
-                    _orbTapGcd = 0.42f;
+                    _orbTapGcd = 0.24f;
                     return true;
                 }
             }
             if (TryCastSkill(SkillId.HeavySlash, ignoreRage: true, bypassCooldownForOrb: true, out soulSpent))
             {
-                _orbTapGcd = 0.42f;
+                _orbTapGcd = 0.24f;
                 return true;
             }
             return false;
+        }
+
+        /// <summary>战场点屏助威轻剑气（0 魂晶消耗、0.25s 冷却、15% 攻击微额伤害，不破数值平衡但让手点爽感拉满）。</summary>
+        public bool TryTapAssistStrike(out int dealt, out int targetEnemyId)
+        {
+            dealt = 0;
+            targetEnemyId = -1;
+            if (IsPaused || _tapAssistCd > 0f || Phase == BattlePhase.Defeated || Phase == BattlePhase.DungeonResult)
+                return false;
+            EnemyUnit best = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                var e = Enemies[i];
+                if (e == null || e.Dead) continue;
+                float d = Math.Abs(e.X - HeroX);
+                if (d <= 6.6f && d < bestDist)
+                {
+                    bestDist = d;
+                    best = e;
+                }
+            }
+            if (best == null) return false;
+            _tapAssistCd = 0.25f;
+            int raw = Math.Max(1, (int)Math.Round(Stats.Attack * 0.15f));
+            dealt = ApplyDamageToEnemy(best, raw, isCrit: false, isTrueDot: false, shieldShredMult: 0.20f, emitDamageEvent: false);
+            targetEnemyId = best.Id;
+            TotalTapAssists++;
+            return dealt > 0;
         }
 
         public bool TryCastSkill(SkillId id, bool ignoreRage = false)

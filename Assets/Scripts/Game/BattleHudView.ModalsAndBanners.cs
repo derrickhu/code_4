@@ -59,7 +59,14 @@ namespace ShadowForge
                 if (_sim.Equipped[idx] != null)
                 {
                     ProceduralSfx.I?.Play("click", 0.5f);
+                    ShadowForge.Platform.Haptics.Light();
                     _drawerHost?.OpenEquippedSlotInspect(slot);
+                }
+                else
+                {
+                    ProceduralSfx.I?.Play("click", 0.42f);
+                    ShadowForge.Platform.Haptics.Light();
+                    TriggerForgeFeed($"【{SimBalance.SlotNames[idx]}】槽位待装 · 斩妖即可掉落穿戴，升【世界之树】提爆率！");
                 }
             });
             bool isWeapon = slot == EquipSlot.Weapon;
@@ -277,12 +284,17 @@ namespace ShadowForge
                 RefreshLootModal();
             });
 
-            // 底部双漫画切痕巨型拇指按钮（242×94，38/40px 极简两字大动词，1:1 媲美《无尽宝藏》！）
+            // 底部双漫画切痕巨型拇指按钮（242×94，统一 40px 极简两字大动词，1:1 媲美《无尽宝藏》！）
             var btnSalv = UiTokens.MakeComicButton(_newCardRt, "SalvageBtn", new Vector2(0.5f, 0f), new Vector2(-128f, 14f), new Vector2(242f, 94f),
-                "分 解", UiBtnStyle.Jade, 38, () =>
+                "分 解", UiBtnStyle.Jade, 40, () =>
                 {
+                    int dustBefore = _sim.ArcaneDust;
                     _sim.ConfirmSalvageActive();
-                    RefreshAll(false);
+                    int dustGain = Math.Max(0, _sim.ArcaneDust - dustBefore);
+                    ProceduralSfx.I?.PlayCombo("salvage", 0.74f);
+                    ShadowForge.Platform.Haptics.Light();
+                    if (dustGain > 0) TriggerForgeFeed($"已分解多余装备 · 红晶 +{UiTokens.FormatCompactNum(dustGain)}");
+                    RefreshAll(true);
                 });
             _modalSalvageGo = btnSalv.gameObject;
             _modalSalvageBg = btnSalv.GetComponent<Image>();
@@ -291,8 +303,17 @@ namespace ShadowForge
             var btnEquip = UiTokens.MakeComicButton(_newCardRt, "EquipBtn", new Vector2(0.5f, 0f), new Vector2(128f, 14f), new Vector2(242f, 94f),
                 "穿 戴", UiBtnStyle.Gold, 40, () =>
                 {
+                    var item = _sim.ActiveModalLoot;
                     _sim.ConfirmEquipActive();
-                    RefreshAll(false);
+                    ProceduralSfx.I?.Play("equip", 0.86f);
+                    if (item != null)
+                    {
+                        TriggerSlotPulse(item.Slot);
+                        if (item.Rarity >= Rarity.Mythic) ShadowForge.Platform.Haptics.Heavy();
+                        else if (item.Rarity >= Rarity.Epic) ShadowForge.Platform.Haptics.Medium();
+                        else ShadowForge.Platform.Haptics.Light();
+                    }
+                    RefreshAll(true);
                 });
             _modalEquipRt = btnEquip.GetComponent<RectTransform>();
             _modalEquipBg = btnEquip.GetComponent<Image>();

@@ -408,6 +408,7 @@ namespace ShadowForge.UI
                     {
                         _triggerSpiritCastOnNextBuild = true;
                         ProceduralSfx.I?.PlayCombo("upgrade", 0.80f);
+                        ShadowForge.Platform.Haptics.Light();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Spirit);
                         int pwGain = _session.Battle.Stats.TotalPower - pwBefore;
@@ -448,6 +449,7 @@ namespace ShadowForge.UI
                     {
                         _triggerSpiritCastOnNextBuild = true;
                         ProceduralSfx.I?.Play("levelup", 0.92f);
+                        ShadowForge.Platform.Haptics.Medium();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Spirit);
                         int pwGain = _session.Battle.Stats.TotalPower - pwBefore;
@@ -559,6 +561,7 @@ namespace ShadowForge.UI
                         int afterPw = _session.Battle.Stats.TotalPower;
                         StatAggregator.CalcSpiritContribution(sid, bLv + 1, bStar, bEq, out int aAtk, out int aHp, out _, out _);
                         ProceduralSfx.I?.PlayCombo("upgrade", 0.80f);
+                        ShadowForge.Platform.Haptics.Light();
                         _spiritStageAnim?.TriggerShowcaseCast(false);
                         _spiritStageAnim?.ShowPowerGainPop(afterPw - beforePw, aAtk - bAtk, aHp - bHp);
                         _onChanged?.Invoke();
@@ -637,6 +640,7 @@ namespace ShadowForge.UI
                         StatAggregator.CalcSpiritContribution(sid, lv, Math.Min(5, star + 1), isEqSp, out int aAtk, out int aHp, out _, out _);
                         _triggerSpiritCastOnNextBuild = true;
                         ProceduralSfx.I?.Play("levelup", 0.92f);
+                        ShadowForge.Platform.Haptics.Medium();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Spirit);
                         _spiritStageAnim?.ShowPowerGainPop(afterPw - beforePw, aAtk - bAtk, aHp - bHp);

@@ -158,10 +158,23 @@ namespace ShadowForge
         RectTransform _returnBattleRt;
         RectTransform _soulOrbSpinRt;
         Image _soulGlowImg;
+        Image _soulOrbBurstRing;
         Image _soulPillBg;
         Outline _soulCountOutline;
         Text _txtSoulCount;
         float _soulOrbPunchTimer;
+        float _soulOrbBurstTimer;
+        float _hudRefreshAccum;
+        readonly string[] _cachedSlotArtKeys = new string[12];
+        readonly int[] _cachedSlotLvs = new int[12];
+        readonly int[] _cachedSlotEnhs = new int[12];
+        readonly int[] _cachedSlotRars = new int[12];
+        int _cachedHeroLv = -1;
+        int _cachedExp = -1;
+        int _cachedExpNeed = -1;
+        int _cachedGold = int.MinValue;
+        int _cachedDust = int.MinValue;
+        int _cachedTopSoul = int.MinValue;
         // 微创新 #2A：【墨火剑意 · 一指斩天】悬空蓄能必杀大招章
         RectTransform _swordIntentRt;
         Image _swordIntentGlow;
@@ -439,6 +452,7 @@ namespace ShadowForge
         void HandleSoulCatalystPulse(int soulUsed, int extraDust)
         {
             _soulOrbPunchTimer = 0.34f;
+            _soulOrbBurstTimer = 0.28f;
         }
 
         void RefreshGmQuickButton()

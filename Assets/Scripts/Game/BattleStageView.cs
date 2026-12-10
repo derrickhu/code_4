@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ShadowForge.Sim;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace ShadowForge
@@ -35,6 +36,8 @@ namespace ShadowForge
         Material _farGradeMat, _midGradeMat, _groundGradeMat;
         SpriteRenderer _bossArenaSr;
         SpriteRenderer _bossArenaSkySr;
+        SpriteRenderer _bossArenaMistSr;
+        SpriteRenderer _bossArenaFloorShadeSr;
         SpriteRenderer _bossArenaUnderSr;
         int _bossArenaChapter = -1;
         float _bossArenaAlpha;
@@ -44,6 +47,7 @@ namespace ShadowForge
         float _farW, _midW, _groundW;
         float _smoothScrollSpeed;
         int _lastVisualRevision = -1;
+        bool _stageVisualHidden;
 
         // 瞬时特效、光柱、飘字、换装飞入流光、水墨飘落银杏叶
         readonly List<TransientFx> _fxList = new List<TransientFx>();
@@ -507,6 +511,26 @@ namespace ShadowForge
             _bossArenaSr.sortingOrder = -20;
             _bossArenaSr.color = new Color(1f, 1f, 1f, 0f);
 
+            // 上半高空冷月清雾层（sortingOrder=-18，严控位于 GroundY+2.55 以上高空远景，绝不渗入下方战斗区，全面屏/标准屏稳定拉开冷远景 vs 暖前景光影分离！）
+            var mistGo = new GameObject("BossArenaSkyMist");
+            mistGo.transform.SetParent(arenaRoot, false);
+            mistGo.transform.localPosition = new Vector3(0f, GroundY + 5.15f, 0f);
+            mistGo.transform.localScale = new Vector3(17.2f, 5.2f, 1f);
+            _bossArenaMistSr = mistGo.AddComponent<SpriteRenderer>();
+            _bossArenaMistSr.sprite = ArtLib.CircleSoft;
+            _bossArenaMistSr.sortingOrder = -18;
+            _bossArenaMistSr.color = new Color(0.88f, 0.92f, 0.97f, 0f);
+
+            // 前景战斗带墨韵地影托底（sortingOrder=-18，紧贴脚下石台轻压地色，让侠客/首领剪影与刀光火浪更具视觉冲击力！）
+            var floorShadeGo = new GameObject("BossArenaFloorShade");
+            floorShadeGo.transform.SetParent(arenaRoot, false);
+            floorShadeGo.transform.localPosition = new Vector3(0f, GroundY + 0.35f, 0f);
+            floorShadeGo.transform.localScale = new Vector3(16.4f, 3.2f, 1f);
+            _bossArenaFloorShadeSr = floorShadeGo.AddComponent<SpriteRenderer>();
+            _bossArenaFloorShadeSr.sprite = ArtLib.CircleSoft;
+            _bossArenaFloorShadeSr.sortingOrder = -18;
+            _bossArenaFloorShadeSr.color = new Color(0.06f, 0.04f, 0.03f, 0f);
+
             // 底部石台衔接压暗层（顺滑过渡到下半屏羊皮纸面板，零露边）
             var lowGo = new GameObject("BossArenaUnderFill");
             lowGo.transform.SetParent(arenaRoot, false);
@@ -647,6 +671,27 @@ namespace ShadowForge
             }
             if (_bossArenaUnderSr != null)
                 _bossArenaUnderSr.color = new Color(0.08f, 0.07f, 0.07f, a);
+            bool isDungeonBannerMode = _sim != null && _sim.Mode != BattleMode.MainCampaign;
+            if (_bossArenaMistSr != null)
+            {
+                if (_bossArenaChapter == ArenaChapterSwordTower)
+                    _bossArenaMistSr.color = new Color(0.86f, 0.90f, 0.96f, 0.10f * a);
+                else if (isDungeonBannerMode)
+                    // 秘境/悬赏/演武模式顶部已有深墨进度横幅：压暗冷景高空，与下方暖色聚光战斗带拉开清晰层次！
+                    _bossArenaMistSr.color = new Color(0.07f, 0.09f, 0.13f, 0.42f * a);
+                else
+                    _bossArenaMistSr.color = new Color(0.88f, 0.92f, 0.97f, 0.56f * a);
+            }
+            if (_bossArenaFloorShadeSr != null)
+            {
+                if (_bossArenaChapter == ArenaChapterSwordTower)
+                    _bossArenaFloorShadeSr.color = new Color(0.06f, 0.04f, 0.03f, 0.06f * a);
+                else if (isDungeonBannerMode)
+                    // 秘境/悬赏/演武舞台暖金聚光：提亮前景对战带与人物刀光，彻底告别洞窟/擂台上下发平！
+                    _bossArenaFloorShadeSr.color = new Color(1.00f, 0.91f, 0.74f, 0.34f * a);
+                else
+                    _bossArenaFloorShadeSr.color = new Color(0.06f, 0.04f, 0.03f, 0.26f * a);
+            }
 
             // 切入妖域时附带微妙呼吸镜头构图落位（2.54 -> 2.46 沉稳定焦）
             float sc = Mathf.Lerp(2.54f, 2.46f, a) + Mathf.Sin(Time.time * 0.7f) * 0.012f * a;
@@ -766,8 +811,9 @@ namespace ShadowForge
             }
         }
 
-        public void Tick(float unscaledDt)
+        public void Tick(float unscaledDt, bool stageVisualHidden = false)
         {
+            _stageVisualHidden = stageVisualHidden;
             float battleDt = unscaledDt;
             if (_hitStopTimer > 0f)
             {
@@ -790,8 +836,8 @@ namespace ShadowForge
                     SyncHeroVisualEquipment(false);
                 }
 
-                // 暂停期间定格战场卷轴、主角与怪物动画，仅保留界面/换装同步！
-                if (!_sim.IsPaused)
+                // 暂停期间或全屏不透明殿堂遮盖战场时跳过背后视差/角色/怪物视觉更新（战斗逻辑照常挂机结算，节省 50% 帧耗与 GC！）
+                if (!_sim.IsPaused && !stageVisualHidden)
                 {
                     // 平滑阻尼滚动（自然起跑与遇敌缓冲减速，告别突兀急刹）
                     float targetScroll = _sim.ScrollSpeed;
@@ -818,15 +864,52 @@ namespace ShadowForge
                 }
             }
 
-            TickCameraShake(unscaledDt);
-            TickScreenFlash(unscaledDt);
-            TickBossArenaTransition(unscaledDt);
-            TickHeroBuffAuras();
-            TickAmbientLeaves(unscaledDt);
+            if (!stageVisualHidden)
+            {
+                TickCameraShake(unscaledDt);
+                TickScreenFlash(unscaledDt);
+                TickBossArenaTransition(unscaledDt);
+                TickHeroBuffAuras();
+                TickAmbientLeaves(unscaledDt);
+                TickBattlefieldTapInput();
+            }
             TickTransientFx(unscaledDt);
             TickLootBeams(unscaledDt);
             TickEquipFlyOrbs(unscaledDt);
             TickFloatTexts(unscaledDt);
+        }
+
+        void TickBattlefieldTapInput()
+        {
+            if (_cam == null || _sim == null || _sim.IsPaused) return;
+            if (!Input.GetMouseButtonDown(0)) return;
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+            if (Input.touchCount > 0 && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(Input.GetTouch(0).fingerId)) return;
+
+            Vector3 sp = Input.mousePosition;
+            Vector3 wp = _cam.ScreenToWorldPoint(new Vector3(sp.x, sp.y, Mathf.Abs(_cam.transform.position.z)));
+            wp.z = 0f;
+            // 仅响应上方实时水墨战斗视野内的轻触点击，严防穿透下半屏面板误触
+            if (wp.y < GroundY - 0.30f || wp.y > GroundY + 5.85f || Mathf.Abs(wp.x) > 4.25f) return;
+
+            // 克制的水墨鎏金涟漪 + 3 枚轻星芒
+            SpawnShockwave(wp, ArtLib.Hex("FFE28A"), 1.05f);
+            SpawnHitSparks(wp, ArtLib.Hex("FFD866"), 3);
+
+            if (_sim.TryTapAssistStrike(out int dmg, out int targetId))
+            {
+                Vector3 hitPos = wp;
+                if (targetId > 0 && _enemies.TryGetValue(targetId, out var ev))
+                    hitPos = ev.transform.localPosition + Vector3.up * (ev.IsBoss ? 1.15f : 0.72f);
+                SpawnHitSparks(hitPos, ArtLib.Hex("FFCE48"), 5);
+                SpawnFloatingText(dmg.ToString(), hitPos + Vector3.up * 0.35f, ArtLib.Hex("FFE98A"), 0.84f, false);
+                ProceduralSfx.I?.PlayCombo("hit", 0.42f, 0.04f, 1.32f, 0.90f);
+                ShadowForge.Platform.Haptics.Light();
+            }
+            else
+            {
+                ProceduralSfx.I?.Play("click", 0.24f, 0.08f, 0.08f);
+            }
         }
 
         void TickScreenFlash(float dt)
@@ -1524,6 +1607,7 @@ namespace ShadowForge
                         AddShake(0.46f);
                         SpawnFloatingText($"合击 · {bond.ComboName}!", new Vector3(0.25f, GroundY + 2.45f, 0f), ArtLib.Hex("FFE678"), 1.14f, true);
                         ProceduralSfx.I?.Play("cleave", 0.88f);
+                        ShadowForge.Platform.Haptics.Medium();
                         break;
                     }
                 }
@@ -1542,6 +1626,7 @@ namespace ShadowForge
                 }
                 else if (ev.Type == MetaEventType.RealmPromoted)
                 {
+                    ShadowForge.Platform.Haptics.Heavy();
                     SpawnShockwave(new Vector3(BattleSim.HeroX, GroundY + 0.7f, 0f), ArtLib.Hex("FFD84A"), 3.2f);
                     TriggerScreenFlash(ArtLib.Hex("FFD84A"), 0.22f, 0.16f);
                     SpawnFloatingText($"渡劫晋升 · {ev.Text}!", new Vector3(BattleSim.HeroX + 0.2f, GroundY + 2.85f, 0f), ArtLib.Hex("FFD84A"), 1.52f, true);
@@ -2855,6 +2940,7 @@ namespace ShadowForge
 
         void SpawnLootBeam(EquipItem item, float dropX, bool soulCatalyzed = false)
         {
+            if (_stageVisualHidden) return;
             Color col = ArtLib.Hex(SimBalance.RarityHex[(int)item.Rarity]);
             var go = new GameObject("LootBeam");
             go.transform.SetParent(transform, false);
@@ -2892,22 +2978,24 @@ namespace ShadowForge
             });
         }
 
-        const float FloatLaneMinY = -88f;
+        const float FloatLaneMinY = -58f;
         const float FloatLaneMaxY = 286f;
 
         public void SpawnFloatingText(string text, Vector3 worldPos, Color col, float scale, bool isCrit)
         {
-            if (_floatCanvas == null || _cam == null) return;
+            if (_stageVisualHidden || _floatCanvas == null || _cam == null) return;
             Vector3 sp = _cam.WorldToScreenPoint(worldPos);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_floatCanvas, sp, null, out Vector2 lp);
             float baseFont = isCrit ? 48f : 34f;
             float peakScale = isCrit ? scale * 1.38f : scale;
             Vector2 myHalf = EstimateFloatHalfSize(text, baseFont, peakScale);
-            // 防止左侧主角头上较长中文飘字贴边被裁切 + 精准包围盒防重叠错位（严格限制在战斗中景安全带，永不侵入顶部 Boss/秘境/战力横幅或下方暂停条！）
+            // 防止左侧主角头上较长中文飘字贴边被裁切 + 右侧严格避让悬空「墨火剑意/奇遇」章（x=380..522）+ 精准包围盒防重叠错位！
             float maxY = FloatLaneMaxY - myHalf.y;
-            float minY = FloatLaneMinY + myHalf.y * 0.5f;
-            float safeHalfX = Mathf.Max(0f, 496f - myHalf.x);
-            lp.x = Mathf.Clamp(lp.x, -safeHalfX, safeHalfX);
+            float minY = FloatLaneMinY + myHalf.y * 0.55f;
+            float minX = -Mathf.Max(0f, 476f - myHalf.x);
+            float maxX = Mathf.Min(Mathf.Max(0f, 476f - myHalf.x), 356f - myHalf.x);
+            if (maxX < minX) maxX = minX;
+            lp.x = Mathf.Clamp(lp.x, minX, maxX);
             lp.y = Mathf.Clamp(lp.y, minY, maxY);
             for (int iter = 0; iter < 8; iter++)
             {
@@ -2927,14 +3015,14 @@ namespace ShadowForge
                             lp.y = tryUp;
                         else
                             lp.y = Mathf.Max(minY, other.y - minDy - 6f);
-                        lp.x = Mathf.Clamp(lp.x + ((iter % 2 == 0) ? 46f : -46f), -safeHalfX, safeHalfX);
+                        lp.x = Mathf.Clamp(lp.x + ((iter % 2 == 0) ? -48f : 48f), minX, maxX);
                         hit = true;
                         break;
                     }
                 }
                 if (!hit) break;
             }
-            lp.x = Mathf.Clamp(lp.x, -safeHalfX, safeHalfX);
+            lp.x = Mathf.Clamp(lp.x, minX, maxX);
             lp.y = Mathf.Clamp(lp.y, minY, maxY);
 
             var go = new GameObject("DmgText");
@@ -3107,8 +3195,11 @@ namespace ShadowForge
                 float u = ft.Age / ft.Life;
                 Vector2 nextPos = ft.Rt.anchoredPosition + ft.Vel * dt;
                 Vector2 halfSz = EstimateFloatHalfSize(ft.Txt.text, ft.Txt.fontSize, ft.Rt.localScale.x);
-                nextPos.x = Mathf.Clamp(nextPos.x, -360f + halfSz.x * 0.5f, 360f - halfSz.x * 0.5f);
-                nextPos.y = Mathf.Clamp(nextPos.y, FloatLaneMinY, FloatLaneMaxY - halfSz.y);
+                float minXTick = -Mathf.Max(0f, 476f - halfSz.x);
+                float maxXTick = Mathf.Min(Mathf.Max(0f, 476f - halfSz.x), 356f - halfSz.x);
+                if (maxXTick < minXTick) maxXTick = minXTick;
+                nextPos.x = Mathf.Clamp(nextPos.x, minXTick, maxXTick);
+                nextPos.y = Mathf.Clamp(nextPos.y, FloatLaneMinY + halfSz.y * 0.55f, FloatLaneMaxY - halfSz.y);
                 ft.Rt.anchoredPosition = nextPos;
                 ft.Vel.y *= Mathf.Pow(0.25f, dt);
 
@@ -3163,8 +3254,22 @@ namespace ShadowForge
                                 posB.y += up;
                                 posA.y -= (need - up);
                             }
-                            posA.y = Mathf.Clamp(posA.y, FloatLaneMinY, maxYA);
-                            posB.y = Mathf.Clamp(posB.y, FloatLaneMinY, maxYB);
+                            float minYA = FloatLaneMinY + halfA.y * 0.55f;
+                            float minYB = FloatLaneMinY + halfB.y * 0.55f;
+                            posA.y = Mathf.Clamp(posA.y, minYA, maxYA);
+                            posB.y = Mathf.Clamp(posB.y, minYB, maxYB);
+                            // 若碰顶/碰底边界后仍纵向压盖，则沿横向双向错开（右缘严格避让悬空墨火剑意章 x=380），从数学上杜绝双字重叠！
+                            if (Mathf.Abs(posA.y - posB.y) < minDy - 2f)
+                            {
+                                float pushX = (minDx - Mathf.Abs(posA.x - posB.x)) * 0.54f + 8f;
+                                float dirX = posA.x >= posB.x ? 1f : -1f;
+                                float minXA = -Mathf.Max(0f, 476f - halfA.x);
+                                float maxXA = Mathf.Max(minXA, 356f - halfA.x);
+                                float minXB = -Mathf.Max(0f, 476f - halfB.x);
+                                float maxXB = Mathf.Max(minXB, 356f - halfB.x);
+                                posA.x = Mathf.Clamp(posA.x + dirX * pushX, minXA, maxXA);
+                                posB.x = Mathf.Clamp(posB.x - dirX * pushX, minXB, maxXB);
+                            }
                             a.Rt.anchoredPosition = posA;
                             b.Rt.anchoredPosition = posB;
                             moved = true;

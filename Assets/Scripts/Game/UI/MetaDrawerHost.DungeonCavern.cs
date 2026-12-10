@@ -494,7 +494,8 @@ namespace ShadowForge.UI
                     if (_session.TryExploreCavern(false, out int rar, out int dust))
                     {
                         _cavernNotice = $"★ 探脉有喜！掘得【{GameSession.CrystalNames[rar]}】并获红晶 +{dust}！";
-                        ProceduralSfx.I?.Play("loot", 0.85f);
+                        ProceduralSfx.I?.PlayCombo("loot", 0.82f);
+                        ShadowForge.Platform.Haptics.Light();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
@@ -509,6 +510,7 @@ namespace ShadowForge.UI
                         string pwrStr = pwrDelta > 0 ? $" · 战力 +{UiTokens.FormatCompactNum(pwrDelta)}" : "";
                         _cavernNotice = $"★ 探矿{expCnt}次 · 精磨{polCnt}晶 · 灵阵跃升{upCnt}处 · 红晶+{dustAdd}{pwrStr}";
                         ProceduralSfx.I?.Play("levelup", 0.88f);
+                        ShadowForge.Platform.Haptics.Medium();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
@@ -605,7 +607,8 @@ namespace ShadowForge.UI
                     else if (_session.TryPolishCrystal(_selectedCrystalSlot, false, out bool done, out int pwr))
                     {
                         _cavernNotice = done ? $"★ 打磨完成！灵晶共鸣入阵（灵力 {pwr}）战力飙升！" : "打磨进度 +10/40！";
-                        ProceduralSfx.I?.Play(done ? "levelup" : "click", 0.85f);
+                        ProceduralSfx.I?.PlayCombo(done ? "levelup" : "upgrade", 0.82f);
+                        if (done) ShadowForge.Platform.Haptics.Medium(); else ShadowForge.Platform.Haptics.Light();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
@@ -618,6 +621,7 @@ namespace ShadowForge.UI
                     {
                         _cavernNotice = done ? $"★ 一键打磨大成！已入灵阵共鸣（灵力 {pwr}）！" : "体力不足，已打磨至当前上限";
                         ProceduralSfx.I?.Play("levelup", 0.90f);
+                        ShadowForge.Platform.Haptics.Medium();
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }

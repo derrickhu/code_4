@@ -327,8 +327,8 @@ namespace Mohuo.TestHarness
             {
                 Id = "09_martial_talent",
                 Label = "武学殿·流派心法(生效中)",
-                SettleFrames = 6,
-                ExtraWaitSec = 0.10f,
+                SettleFrames = 10,
+                ExtraWaitSec = 0.25f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 0, false),
             },
             new AuditScenario

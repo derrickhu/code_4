@@ -81,6 +81,7 @@ namespace ShadowForge.UI
                         if (_session.TryTapEncounterPig(out _, out _, out _, out bool done))
                         {
                             ProceduralSfx.I?.PlayCombo(done ? "levelup" : "loot", 0.85f);
+                            if (done) ShadowForge.Platform.Haptics.Medium(); else ShadowForge.Platform.Haptics.Light();
                             _onChanged?.Invoke();
                             OpenInkEncounterModal();
                         }
@@ -337,6 +338,7 @@ namespace ShadowForge.UI
                         {
                             _shopNotice = $"★ 一键领取 {cnt} 项墨韵战令豪礼！";
                             ProceduralSfx.I?.Play("levelup", 0.92f);
+                            ShadowForge.Platform.Haptics.Medium();
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Shop);
                         }
@@ -540,6 +542,7 @@ namespace ShadowForge.UI
                         {
                             _arenaNotice = msg;
                             ProceduralSfx.I?.Play("levelup", 0.90f);
+                            ShadowForge.Platform.Haptics.Medium();
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Arena);
                         }

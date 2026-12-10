@@ -427,13 +427,15 @@ namespace ShadowForge
             preRt.gameObject.AddComponent<UiPressScale>();
             preRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
-                ProceduralSfx.I?.Play("click", 0.55f);
+                ProceduralSfx.I?.Play("upgrade", 0.68f);
+                ShadowForge.Platform.Haptics.Light();
                 if (_session != null)
                 {
                     int next = (_session.Profile.ActiveSpecIndex + 1) % 3;
                     _session.SwitchActiveSpec(next);
+                    TriggerForgeFeed($"已切至【{SkillAndTalentConfig.SpecNames[next]}流派】· {SkillAndTalentConfig.SpecMechanicTitles[next]}");
                 }
-                RefreshAll(false);
+                RefreshAll(true);
             });
 
             // ----- B. 1:1 对标《无尽宝藏》极简大圆章技能带（移除嘈杂 22px 技能小字，放大技能圆章 + 36px 冷却大数字！） -----
@@ -520,11 +522,25 @@ namespace ShadowForge
                     if (_sim.IsSkillStarvedOfSoul)
                     {
                         ProceduralSfx.I?.Play("click", 0.50f);
+                        ShadowForge.Platform.Haptics.Light();
                         _router?.OpenDrawer(DrawerKind.SoulAltar);
                         return;
                     }
-                    ProceduralSfx.I?.Play("click", 0.55f);
-                    _sim.TryCastSkill((SkillId)idx, true);
+                    if (_sim.TryCastSkill((SkillId)idx, true))
+                    {
+                        ShadowForge.Platform.Haptics.Light();
+                        RefreshAll(true);
+                    }
+                    else
+                    {
+                        var curSk = _sim.Skills[idx];
+                        ProceduralSfx.I?.Play("click", 0.44f);
+                        ShadowForge.Platform.Haptics.Light();
+                        if (curSk.CooldownLeft > 0.1f)
+                            TriggerForgeFeed($"【{curSk.Name}】调息中 · 剩余 {Mathf.CeilToInt(curSk.CooldownLeft)} 秒");
+                        else
+                            TriggerForgeFeed($"妖魔靠近即可释放【{curSk.Name}】！");
+                    }
                 });
             }
 
@@ -646,7 +662,8 @@ namespace ShadowForge
                     if (_session.ClaimCurrentQuest())
                     {
                         GameApp.I?.SaveNow();
-                        ProceduralSfx.I?.Play("levelup", 0.78f);
+                        ProceduralSfx.I?.PlayCombo("levelup", 0.78f);
+                        ShadowForge.Platform.Haptics.Light();
                         if (q != null) TriggerRewardToast(q.RewardCurrency, q.RewardAmount, CurrencyShortName(q.RewardCurrency));
                         RefreshAll(true);
                     }
@@ -770,6 +787,9 @@ namespace ShadowForge
             var glowOrb = UiTokens.MakeRect("SoulGlow", altarRoot, new Vector2(0.5f, 0.495f), new Vector2(0.5f, 0.495f), Vector2.zero, new Vector2(166f, 166f));
             _soulGlowImg = UiTokens.AddImage(glowOrb, ArtLib.CircleSoft, new Color(0.42f, 0.56f, 1f, 0.55f), false, Image.Type.Simple);
 
+            var burstRt = UiTokens.MakeRect("SoulBurstRing", altarRoot, new Vector2(0.5f, 0.495f), new Vector2(0.5f, 0.495f), Vector2.zero, new Vector2(126f, 126f));
+            _soulOrbBurstRing = UiTokens.AddImage(burstRt, ArtLib.CircleRing, new Color(0.62f, 0.90f, 1f, 0f), false, Image.Type.Simple);
+
             var orbMask = UiTokens.MakeRect("SoulOrbMask", altarRoot, new Vector2(0.5f, 0.495f), new Vector2(0.5f, 0.495f), Vector2.zero, new Vector2(114f, 114f));
             UiTokens.AddImage(orbMask, ArtLib.CircleSoft, Color.white, false, Image.Type.Simple);
             orbMask.gameObject.AddComponent<Mask>().showMaskGraphic = false;
@@ -793,6 +813,7 @@ namespace ShadowForge
                 "8 · ×1", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true, false);
             _soulCountOutline = _txtSoulCount.GetComponent<Outline>();
 
+            altarRoot.gameObject.AddComponent<UiPressScale>();
             altarRoot.gameObject.AddComponent<Button>().onClick.AddListener(OnClickSoulCrystalOrb);
 
             // 子殿堂态中央返回按钮：【返回战斗】（186×150、28px 大字！）
@@ -864,7 +885,8 @@ namespace ShadowForge
                     : _sim.TryCastSwordIntentUltimate(manualTap: true);
                 if (cast)
                 {
-                    RefreshAll(false);
+                    ShadowForge.Platform.Haptics.Medium();
+                    RefreshAll(true);
                     return;
                 }
                 ProceduralSfx.I?.Play("click", 0.48f);
@@ -904,6 +926,7 @@ namespace ShadowForge
             rt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 ProceduralSfx.I?.Play("loot", 0.72f);
+                ShadowForge.Platform.Haptics.Light();
                 _drawerHost?.OpenInkEncounterModal();
             });
             rt.gameObject.SetActive(false);
@@ -925,12 +948,15 @@ namespace ShadowForge
             if (_session.TryTriggerOrbSkill(out int spent, out bool outOfSoul, out bool noEnemy))
             {
                 _soulOrbPunchTimer = 0.28f;
-                RefreshAll(false);
+                _soulOrbBurstTimer = 0.28f;
+                ShadowForge.Platform.Haptics.Light();
+                RefreshAll(true);
                 return;
             }
             if (outOfSoul)
             {
                 ProceduralSfx.I?.Play("click", 0.52f);
+                ShadowForge.Platform.Haptics.Light();
                 _soulOrbPunchTimer = 0.20f;
                 _router?.OpenDrawer(DrawerKind.SoulAltar);
                 return;
@@ -938,9 +964,15 @@ namespace ShadowForge
             if (noEnemy)
             {
                 ProceduralSfx.I?.Play("click", 0.42f);
-                _soulOrbPunchTimer = 0.14f;
+                ShadowForge.Platform.Haptics.Light();
+                _soulOrbPunchTimer = 0.16f;
                 TriggerForgeFeed("妖魔正在赶来，靠近即刻挥剑放技能！");
+                return;
             }
+            // 极速连点 0.24s 冷却间隔内依然给予轻触弹性脉冲与声效，绝不让拇指连点感像点在死按钮上！
+            ProceduralSfx.I?.Play("click", 0.36f);
+            _soulOrbPunchTimer = 0.14f;
+            _soulOrbBurstTimer = 0.16f;
         }
 
         void BuildHeraldicBadge(RectTransform parent, string name, float x, float width, float height, float iconSize, bool highlightGoldRim,

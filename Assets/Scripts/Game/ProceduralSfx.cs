@@ -307,6 +307,10 @@ namespace ShadowForge
                 _src.PlayOneShot(clip, volume);
                 if (key == "victory" || key == "levelup" || key == "unlock" || key == "loot_legendary" || key == "gacha_reveal_mythic" || key == "gacha_fakeout")
                     DuckBgm(1.35f, 0.36f);
+                if (key == "victory" || key == "gacha_reveal_mythic" || key == "gacha_fakeout" || key == "loot_legendary")
+                    ShadowForge.Platform.Haptics.Heavy();
+                else if (key == "unlock" || key == "gacha_reveal_epic")
+                    ShadowForge.Platform.Haptics.Medium();
             }
         }
 
@@ -337,11 +341,13 @@ namespace ShadowForge
             if (rarity >= Rarity.Mythic)
             {
                 Play("loot_legendary", 0.92f, 0.02f, 0.08f);
+                ShadowForge.Platform.Haptics.Heavy();
             }
             else if (rarity >= Rarity.Epic)
             {
                 Play("loot_epic", 0.82f, 0.04f, 0.06f);
                 DuckBgm(0.65f, 0.55f);
+                ShadowForge.Platform.Haptics.Medium();
             }
             else
             {

@@ -344,7 +344,7 @@ namespace ShadowForge
                 return;
             }
             ProceduralSfx.I?.SetBootHold(false);
-            _stage.Tick(dt);
+            _stage.Tick(dt, _hud.IsFullDrawerOpen);
             _hud.TickHud(dt);
             ReportTelemetryFromFrame();
 

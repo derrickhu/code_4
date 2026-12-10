@@ -510,7 +510,8 @@ namespace ShadowForge.UI
                         if (_session.TryReforgeEquipAffixes(slot, _reforgeLockMask, false, out string msg))
                         {
                             _reforgeNotice = msg;
-                            ProceduralSfx.I?.Play("upgrade", 0.80f);
+                            ProceduralSfx.I?.PlayCombo("upgrade", 0.80f);
+                            ShadowForge.Platform.Haptics.Light();
                             _onChanged?.Invoke();
                             OpenEquippedSlotInspect(slot);
                         }
@@ -538,7 +539,8 @@ namespace ShadowForge.UI
                         {
                             _session.TryReforgeEquipAffixes(slot, _reforgeLockMask, true, out string msg);
                             _reforgeNotice = msg;
-                            ProceduralSfx.I?.Play("upgrade", 0.80f);
+                            ProceduralSfx.I?.PlayCombo("upgrade", 0.80f);
+                            ShadowForge.Platform.Haptics.Light();
                             _onChanged?.Invoke();
                             OpenEquippedSlotInspect(slot);
                         }
@@ -574,7 +576,8 @@ namespace ShadowForge.UI
                         if (_session.TryEnhanceSlot(slot))
                         {
                             _reforgeNotice = $"【{SimBalance.SlotNames[idx]}】槽位强化至 +{enhLv + 1}！";
-                            ProceduralSfx.I?.Play("levelup", 0.75f);
+                            ProceduralSfx.I?.PlayCombo("upgrade", 0.78f);
+                            ShadowForge.Platform.Haptics.Light();
                             _onChanged?.Invoke();
                             OpenEquippedSlotInspect(slot);
                         }

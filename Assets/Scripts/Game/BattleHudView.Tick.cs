@@ -10,65 +10,87 @@ namespace ShadowForge
     {
         // ==================== 6. 每帧刷新与丝滑动画 ====================
 
+        public bool IsFullDrawerOpen
+        {
+            get
+            {
+                var curDk = _router != null ? _router.CurrentDrawer : DrawerKind.None;
+                return curDk == DrawerKind.Martial || curDk == DrawerKind.Spirit
+                    || curDk == DrawerKind.Dungeon || curDk == DrawerKind.Sect
+                    || curDk == DrawerKind.Shop || curDk == DrawerKind.Arena;
+            }
+        }
+
         public void TickHud(float dt)
         {
-            float hpRatio = _sim.Stats.MaxHp > 0 ? Mathf.Clamp01((float)_sim.HeroHp / _sim.Stats.MaxHp) : 0f;
-            _hpDelayRatio = Mathf.MoveTowards(_hpDelayRatio, hpRatio, dt * (hpRatio < _hpDelayRatio ? 0.55f : 2.5f));
-            _heroHpFill.fillAmount = hpRatio;
-            _heroHpDelayFill.fillAmount = _hpDelayRatio;
-            bool hasHeroShield = _sim.HeroShield > 0 && _sim.Stats.MaxHp > 0;
-            if (_heroShieldTrackGo != null && _heroShieldTrackGo.activeSelf != hasHeroShield)
-                _heroShieldTrackGo.SetActive(hasHeroShield);
-            if (_heroShieldFill != null)
-                _heroShieldFill.fillAmount = hasHeroShield ? Mathf.Clamp01((float)_sim.HeroShield / _sim.Stats.MaxHp) : 0f;
-            _heroRageFill.fillAmount = Mathf.Clamp01(_sim.HeroRage / 100f);
+            bool fullDrawerCoveringHud = IsFullDrawerOpen;
 
-            // 更新左上限时活服活动徽牌（非 Boss/秘境且非 0s 新手首屏时展示，零遮挡！）
-            if (_liveOpsPill != null && _session != null)
+            if (!fullDrawerCoveringHud)
             {
-                var ev = _session.ActiveLiveOpsEvent;
-                bool inSpecialBattle = _sim.Mode != BattleMode.MainCampaign || _sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.BossIntro;
-                bool unlockedUi = _session.IsFeatureUnlocked(FeatureId.Furnace);
-                bool showEvent = ev != null && !inSpecialBattle && unlockedUi;
-                _liveOpsPill.SetActive(showEvent);
-                if (showEvent)
+                float hpRatio = _sim.Stats.MaxHp > 0 ? Mathf.Clamp01((float)_sim.HeroHp / _sim.Stats.MaxHp) : 0f;
+                _hpDelayRatio = Mathf.MoveTowards(_hpDelayRatio, hpRatio, dt * (hpRatio < _hpDelayRatio ? 0.55f : 2.5f));
+                _heroHpFill.fillAmount = hpRatio;
+                _heroHpDelayFill.fillAmount = _hpDelayRatio;
+                bool hasHeroShield = _sim.HeroShield > 0 && _sim.Stats.MaxHp > 0;
+                if (_heroShieldTrackGo != null && _heroShieldTrackGo.activeSelf != hasHeroShield)
+                    _heroShieldTrackGo.SetActive(hasHeroShield);
+                if (_heroShieldFill != null)
+                    _heroShieldFill.fillAmount = hasHeroShield ? Mathf.Clamp01((float)_sim.HeroShield / _sim.Stats.MaxHp) : 0f;
+                _heroRageFill.fillAmount = Mathf.Clamp01(_sim.HeroRage / 100f);
+
+                // 更新左上限时活服活动徽牌（非 Boss/秘境且非 0s 新手首屏时展示，零遮挡！）
+                if (_liveOpsPill != null && _session != null)
                 {
-                    string tag = string.IsNullOrEmpty(ev.badge) ? "限时活动" : ev.badge;
-                    _txtLiveOpsPill.text = $"★ {tag} ×{_session.LiveOpsSoulGainMult:0.#}";
-                    if (_liveOpsPillDot != null)
-                        _liveOpsPillDot.gameObject.SetActive(_session.CanClaimActiveLiveOpsGift());
+                    var ev = _session.ActiveLiveOpsEvent;
+                    bool inSpecialBattle = _sim.Mode != BattleMode.MainCampaign || _sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.BossIntro;
+                    bool unlockedUi = _session.IsFeatureUnlocked(FeatureId.Furnace);
+                    bool showEvent = ev != null && !inSpecialBattle && unlockedUi;
+                    if (_liveOpsPill.activeSelf != showEvent) _liveOpsPill.SetActive(showEvent);
+                    if (showEvent)
+                    {
+                        string tag = string.IsNullOrEmpty(ev.badge) ? "限时活动" : ev.badge;
+                        string pillTxt = $"★ {tag} ×{_session.LiveOpsSoulGainMult:0.#}";
+                        if (_txtLiveOpsPill.text != pillTxt) _txtLiveOpsPill.text = pillTxt;
+                        if (_liveOpsPillDot != null)
+                        {
+                            bool dotOn = _session.CanClaimActiveLiveOpsGift();
+                            if (_liveOpsPillDot.gameObject.activeSelf != dotOn) _liveOpsPillDot.gameObject.SetActive(dotOn);
+                        }
+                    }
                 }
-            }
 
-            // 更新左上流派实时触发链与护盾微章（26px 清晰可读：主角持有护盾时同步直白标注【金盾 XX%】，彻底消除玩家困惑！）
-            if (_specStatusPill != null)
-            {
-                bool showSpec = hasHeroShield || _session == null || _session.IsFeatureUnlocked(FeatureId.MartialHall) || _sim.Phase == BattlePhase.BossFight;
-                _specStatusPill.SetActive(showSpec);
-                if (showSpec)
+                // 更新左上流派实时触发链与护盾微章（26px 清晰可读：主角持有护盾时同步直白标注【金盾 XX%】，彻底消除玩家困惑！）
+                if (_specStatusPill != null)
                 {
-                    int si = _sim.ActiveSpecIndex;
-                    int shPct = hasHeroShield ? Mathf.Max(1, Mathf.RoundToInt(100f * _sim.HeroShield / _sim.Stats.MaxHp)) : 0;
-                    if (si == 0)
+                    bool showSpec = hasHeroShield || _session == null || _session.IsFeatureUnlocked(FeatureId.MartialHall) || _sim.Phase == BattlePhase.BossFight;
+                    if (_specStatusPill.activeSelf != showSpec) _specStatusPill.SetActive(showSpec);
+                    if (showSpec)
                     {
-                        _specStatusBg.color = hasHeroShield ? new Color(0.38f, 0.24f, 0.08f, 0.92f) : new Color(0.42f, 0.16f, 0.08f, 0.90f);
-                        _txtSpecStatus.text = hasHeroShield ? $"金盾 {shPct}% · 炽印 {_sim.BlazingMarkStacks}/4" : $"狂刃 · 炽印 {_sim.BlazingMarkStacks}/4";
-                        _txtSpecStatus.color = hasHeroShield ? ArtLib.Hex("FFF099") : (_sim.BlazingMarkStacks >= 3 ? ArtLib.Hex("FFD84A") : ArtLib.Hex("FFE7B8"));
-                    }
-                    else if (si == 1)
-                    {
-                        int maxBurn = 0;
-                        for (int k = 0; k < _sim.Enemies.Count; k++)
-                            if (!_sim.Enemies[k].Dead && _sim.Enemies[k].BurnStacks > maxBurn) maxBurn = _sim.Enemies[k].BurnStacks;
-                        _specStatusBg.color = hasHeroShield ? new Color(0.24f, 0.28f, 0.14f, 0.92f) : new Color(0.08f, 0.28f, 0.34f, 0.90f);
-                        _txtSpecStatus.text = hasHeroShield ? $"金盾 {shPct}% · 墨焰 ×{maxBurn}" : (maxBurn > 0 ? $"墨风 · 墨焰 ×{maxBurn}/8" : "墨风 · 墨焰蚀骨");
-                        _txtSpecStatus.color = hasHeroShield ? ArtLib.Hex("FFF099") : ArtLib.Hex("88F8FF");
-                    }
-                    else
-                    {
-                        _specStatusBg.color = new Color(0.32f, 0.25f, 0.09f, 0.92f);
-                        _txtSpecStatus.text = shPct > 0 ? $"霸体 · 金盾 {shPct}%" : "霸体 · 反震就绪";
-                        _txtSpecStatus.color = ArtLib.Hex("FFE688");
+                        int si = _sim.ActiveSpecIndex;
+                        int shPct = hasHeroShield ? Mathf.Max(1, Mathf.RoundToInt(100f * _sim.HeroShield / _sim.Stats.MaxHp)) : 0;
+                        string specTxt;
+                        if (si == 0)
+                        {
+                            _specStatusBg.color = hasHeroShield ? new Color(0.38f, 0.24f, 0.08f, 0.92f) : new Color(0.42f, 0.16f, 0.08f, 0.90f);
+                            specTxt = hasHeroShield ? $"金盾 {shPct}% · 炽印 {_sim.BlazingMarkStacks}/4" : $"狂刃 · 炽印 {_sim.BlazingMarkStacks}/4";
+                            _txtSpecStatus.color = hasHeroShield ? ArtLib.Hex("FFF099") : (_sim.BlazingMarkStacks >= 3 ? ArtLib.Hex("FFD84A") : ArtLib.Hex("FFE7B8"));
+                        }
+                        else if (si == 1)
+                        {
+                            int maxBurn = 0;
+                            for (int k = 0; k < _sim.Enemies.Count; k++)
+                                if (!_sim.Enemies[k].Dead && _sim.Enemies[k].BurnStacks > maxBurn) maxBurn = _sim.Enemies[k].BurnStacks;
+                            _specStatusBg.color = hasHeroShield ? new Color(0.24f, 0.28f, 0.14f, 0.92f) : new Color(0.08f, 0.28f, 0.34f, 0.90f);
+                            specTxt = hasHeroShield ? $"金盾 {shPct}% · 墨焰 ×{maxBurn}" : (maxBurn > 0 ? $"墨风 · 墨焰 ×{maxBurn}/8" : "墨风 · 墨焰蚀骨");
+                            _txtSpecStatus.color = hasHeroShield ? ArtLib.Hex("FFF099") : ArtLib.Hex("88F8FF");
+                        }
+                        else
+                        {
+                            _specStatusBg.color = new Color(0.32f, 0.25f, 0.09f, 0.92f);
+                            specTxt = shPct > 0 ? $"霸体 · 金盾 {shPct}%" : "霸体 · 反震就绪";
+                            _txtSpecStatus.color = ArtLib.Hex("FFE688");
+                        }
+                        if (_txtSpecStatus.text != specTxt) _txtSpecStatus.text = specTxt;
                     }
                 }
             }
@@ -113,13 +135,16 @@ namespace ShadowForge
                     CurrencyType.SoulStone, rwSoul, CurrencyType.Jade, rwJade);
             }
 
+            // 仅主界面可见时驱动背后 5 技能 / 自动战斗光环 / 魂晶球 / 徽章呼吸，杜绝全屏殿堂（如武学心法树）每帧被隐藏 Canvas 节点强制重建导致帧耗 >20ms！
+            if (!fullDrawerCoveringHud)
+            {
             // 5 技能独立冷却、秒数读数、渐进解锁态与就绪金晕呼吸（主线 0 魂晶时技能停放并标「需晶」，普攻照常砍怪绝不罚站！）
             bool starvedOfSoul = _sim.IsSkillStarvedOfSoul;
             for (int i = 0; i < _skillCdOverlays.Length && i < _sim.Skills.Count; i++)
             {
                 var sk = _sim.Skills[i];
                 bool unlocked = sk.Unlocked;
-                if (_skillLocks != null && i < _skillLocks.Length && _skillLocks[i] != null)
+                if (_skillLocks != null && i < _skillLocks.Length && _skillLocks[i] != null && _skillLocks[i].activeSelf != !unlocked)
                     _skillLocks[i].SetActive(!unlocked);
                 if (_skillIcons != null && i < _skillIcons.Length && _skillIcons[i] != null)
                     _skillIcons[i].color = !unlocked
@@ -135,7 +160,7 @@ namespace ShadowForge
                         _skillCdTexts[i].enabled = true;
                         _skillCdTexts[i].fontSize = 26;
                         _skillCdTexts[i].color = ArtLib.Hex("FFBF7A");
-                        _skillCdTexts[i].text = "需晶";
+                        if (_skillCdTexts[i].text != "需晶") _skillCdTexts[i].text = "需晶";
                     }
                     else
                     {
@@ -145,7 +170,8 @@ namespace ShadowForge
                         {
                             _skillCdTexts[i].fontSize = 36;
                             _skillCdTexts[i].color = ArtLib.Hex("FFF6CC");
-                            _skillCdTexts[i].text = Mathf.CeilToInt(sk.CooldownLeft).ToString();
+                            string secStr = Mathf.CeilToInt(sk.CooldownLeft).ToString();
+                            if (_skillCdTexts[i].text != secStr) _skillCdTexts[i].text = secStr;
                         }
                     }
                 }
@@ -223,14 +249,27 @@ namespace ShadowForge
                 _soulOrbSpinRt.Rotate(0f, 0f, (catalyzing ? -(36f + activeSoulMult * 11f) : -14f) * dt);
                 _soulOrbSpinRt.localScale = Vector3.one * (1f + breath + punch);
             }
-            if (_soulOrbRt != null)
-                _soulOrbRt.localScale = Vector3.one;
             if (_soulGlowImg != null)
             {
                 _soulGlowImg.rectTransform.localScale = Vector3.one * (1f + breath * 1.4f + punch * 1.15f);
                 _soulGlowImg.color = catalyzing
                     ? new Color(0.45f, 0.62f, 1f, 0.50f + 0.28f * Mathf.Sin(Time.time * 4.8f))
                     : new Color(0.35f, 0.45f, 0.70f, 0.18f);
+            }
+            if (_soulOrbBurstRing != null)
+            {
+                if (_soulOrbBurstTimer > 0f)
+                {
+                    _soulOrbBurstTimer = Mathf.Max(0f, _soulOrbBurstTimer - dt);
+                    float u = 1f - (_soulOrbBurstTimer / 0.28f);
+                    float sc = Mathf.Lerp(1.0f, 1.72f, u);
+                    _soulOrbBurstRing.rectTransform.localScale = Vector3.one * sc;
+                    _soulOrbBurstRing.color = new Color(0.62f, 0.92f, 1f, (1f - u) * 0.85f);
+                }
+                else if (_soulOrbBurstRing.color.a > 0.001f)
+                {
+                    _soulOrbBurstRing.color = new Color(0.62f, 0.92f, 1f, 0f);
+                }
             }
 
             // 右下角【世界之树】可升级金光呼吸脉冲
@@ -256,12 +295,13 @@ namespace ShadowForge
                 float qScale = qReady ? (1.01f + 0.02f * Mathf.Sin(Time.time * 5.2f)) : 1f;
                 _questBtnRt.localScale = Vector3.one * qScale;
             }
+            } // end !fullDrawerCoveringHud
 
             TickSwordIntentWidget(dt);
             TickEncounterWidget(dt);
             TickBanners(dt);
             TickFtueGuide(dt);
-            RefreshBossBar(dt);
+            if (!fullDrawerCoveringHud) RefreshBossBar(dt);
 
             // 监听增量新功能解锁事件，触发庆祝仪式（批量全解不刷屏）
             if (_session != null && _session.Profile.UnlockedFeatureMask != _lastSeenUnlockMask)
@@ -293,7 +333,13 @@ namespace ShadowForge
             }
 
             _drawerHost?.TickDrawer(dt);
-            RefreshAll(false);
+            _hudRefreshAccum += dt;
+            float refreshGap = fullDrawerCoveringHud ? 0.35f : 0.12f;
+            if (_hudRefreshAccum >= refreshGap)
+            {
+                _hudRefreshAccum = 0f;
+                RefreshAll(false);
+            }
         }
 
         void TickSwordIntentWidget(float dt)
@@ -886,28 +932,55 @@ namespace ShadowForge
 
         public void RefreshAll(bool force)
         {
-            _txtHeroLv.text = $"Lv.{_sim.HeroLevel}";
-            _txtExpLv.text = _sim.HeroLevel.ToString();
-            _expFill.fillAmount = _sim.HeroExpNeed > 0 ? Mathf.Clamp01((float)_sim.HeroExp / _sim.HeroExpNeed) : 0f;
-            _txtExpVal.text = $"{UiTokens.FormatCompactNum(_sim.HeroExp)}/{UiTokens.FormatCompactNum(_sim.HeroExpNeed)}";
-            _txtGold.text = FormatHudNum(_sim.Gold);
-            _txtDust.text = FormatHudNum(_sim.ArcaneDust);
+            if (force) _hudRefreshAccum = 0f;
+            if (force || _cachedHeroLv != _sim.HeroLevel)
+            {
+                _cachedHeroLv = _sim.HeroLevel;
+                _txtHeroLv.text = $"Lv.{_sim.HeroLevel}";
+                _txtExpLv.text = _sim.HeroLevel.ToString();
+            }
+            if (force || _cachedExp != _sim.HeroExp || _cachedExpNeed != _sim.HeroExpNeed)
+            {
+                _cachedExp = _sim.HeroExp;
+                _cachedExpNeed = _sim.HeroExpNeed;
+                _expFill.fillAmount = _sim.HeroExpNeed > 0 ? Mathf.Clamp01((float)_sim.HeroExp / _sim.HeroExpNeed) : 0f;
+                _txtExpVal.text = $"{UiTokens.FormatCompactNum(_sim.HeroExp)}/{UiTokens.FormatCompactNum(_sim.HeroExpNeed)}";
+            }
+            if (force || _cachedGold != _sim.Gold)
+            {
+                _cachedGold = _sim.Gold;
+                _txtGold.text = FormatHudNum(_sim.Gold);
+            }
+            if (force || _cachedDust != _sim.ArcaneDust)
+            {
+                _cachedDust = _sim.ArcaneDust;
+                _txtDust.text = FormatHudNum(_sim.ArcaneDust);
+            }
             int topSoul = _session != null ? _session.GetCurrency(CurrencyType.SoulStone) : 0;
-            if (_txtTopSoul != null) _txtTopSoul.text = FormatHudNum(topSoul);
+            if (_txtTopSoul != null && (force || _cachedTopSoul != topSoul))
+            {
+                _cachedTopSoul = topSoul;
+                _txtTopSoul.text = FormatHudNum(topSoul);
+            }
 
             if (_session != null && _txtHeroTitle != null)
-                _txtHeroTitle.text = _session.CurrentRealm.Name.Replace("·", "");
+            {
+                string realmTxt = _session.CurrentRealm.Name.Replace("·", "");
+                if (_txtHeroTitle.text != realmTxt) _txtHeroTitle.text = realmTxt;
+            }
 
+            string stageBadge;
             if (_sim.Mode == BattleMode.MainCampaign && (_sim.Phase == BattlePhase.BossIntro || _sim.Phase == BattlePhase.BossFight))
             {
                 EnemyCatalog.ResolveStageChapter(_sim.StageIndex, out int bossChIdx, out _, out _, out _);
                 EnemyCatalog.GetBossArenaInfo(bossChIdx, out string arenaNm, out _);
-                _txtStageName.text = $"[{arenaNm}] 第 {_sim.StageIndex} 关";
+                stageBadge = $"[{arenaNm}] 第 {_sim.StageIndex} 关";
             }
             else
             {
-                _txtStageName.text = EnemyCatalog.FormatStageBadge(_sim.StageIndex);
+                stageBadge = EnemyCatalog.FormatStageBadge(_sim.StageIndex);
             }
+            if (_txtStageName.text != stageBadge) _txtStageName.text = stageBadge;
 
             for (int i = 0; i < _waveDots.Length; i++)
                 _waveDots[i].color = i < _sim.WaveInStage ? ArtLib.Hex("FFAA24") : ArtLib.Hex("594E43");
@@ -959,36 +1032,58 @@ namespace ShadowForge
                 if (preOut != null) preOut.enabled = si != 2;
             }
 
-            // 刷新 12 格宣纸装备面板（空槽露剪影 / 已装显水彩品阶晕光 + 焦墨外框 + 净角等级字）
+            // 刷新 12 格宣纸装备面板（仅在装备图/等级/强化/品阶真实变化时更新，杜绝每帧 12 次 ArtLib.Load 与字符串 GC 触发整屏 Canvas 重建！）
             for (int i = 0; i < 12; i++)
             {
                 var eq = _sim.Equipped[i];
                 if (eq == null)
                 {
-                    _slotEmptyBgs[i].enabled = true;
-                    _slotSils[i].enabled = true;
-                    _slotEquipBgs[i].enabled = false;
-                    _slotFrames[i].enabled = false;
-                    _slotIcons[i].enabled = false;
-                    _slotLvs[i].text = "";
-                    _slotEnhs[i].text = "";
+                    if (force || _cachedSlotRars[i] != -1)
+                    {
+                        _cachedSlotRars[i] = -1;
+                        _cachedSlotArtKeys[i] = null;
+                        _cachedSlotLvs[i] = -1;
+                        _cachedSlotEnhs[i] = -1;
+                        _slotEmptyBgs[i].enabled = true;
+                        _slotSils[i].enabled = true;
+                        _slotEquipBgs[i].enabled = false;
+                        _slotFrames[i].enabled = false;
+                        _slotIcons[i].enabled = false;
+                        _slotLvs[i].text = "";
+                        _slotEnhs[i].text = "";
+                    }
                 }
                 else
                 {
                     int rIdx = Mathf.Clamp((int)eq.Rarity, 0, UiTokens.RaritySlotColors.Length - 1);
-                    _slotEmptyBgs[i].enabled = false;
-                    _slotSils[i].enabled = false;
-                    _slotEquipBgs[i].enabled = true;
-                    _slotEquipBgs[i].raycastTarget = true;
-                    _slotEquipBgs[i].color = UiTokens.RaritySlotColors[rIdx];
-                    _slotFrames[i].enabled = true;
-
-                    var sp = ArtLib.Load(eq.ArtKey);
-                    _slotIcons[i].sprite = sp;
-                    _slotIcons[i].enabled = sp != null;
-                    _slotLvs[i].text = $"{eq.Level}级";
                     int enh = _session != null ? _session.Profile.SlotEnhanceLevels[i] : 0;
-                    _slotEnhs[i].text = enh > 0 ? $"+{enh}" : "";
+                    if (force || _cachedSlotRars[i] != rIdx)
+                    {
+                        _cachedSlotRars[i] = rIdx;
+                        _slotEmptyBgs[i].enabled = false;
+                        _slotSils[i].enabled = false;
+                        _slotEquipBgs[i].enabled = true;
+                        _slotEquipBgs[i].raycastTarget = true;
+                        _slotEquipBgs[i].color = UiTokens.RaritySlotColors[rIdx];
+                        _slotFrames[i].enabled = true;
+                    }
+                    if (force || !string.Equals(_cachedSlotArtKeys[i], eq.ArtKey, StringComparison.Ordinal))
+                    {
+                        _cachedSlotArtKeys[i] = eq.ArtKey;
+                        var sp = ArtLib.Load(eq.ArtKey);
+                        _slotIcons[i].sprite = sp;
+                        _slotIcons[i].enabled = sp != null;
+                    }
+                    if (force || _cachedSlotLvs[i] != eq.Level)
+                    {
+                        _cachedSlotLvs[i] = eq.Level;
+                        _slotLvs[i].text = $"{eq.Level}级";
+                    }
+                    if (force || _cachedSlotEnhs[i] != enh)
+                    {
+                        _cachedSlotEnhs[i] = enh;
+                        _slotEnhs[i].text = enh > 0 ? $"+{enh}" : "";
+                    }
                 }
             }
 

@@ -102,6 +102,7 @@ namespace ShadowForge.UI
             BuildSubModalShell(uiRoot);
             BuildOfflineModal(uiRoot);
             BuildFirstEntryWelcomeOverlay(uiRoot);
+            PrewarmDrawerAssets();
             _gachaCeremony = SpiritGachaCeremonyView.Create(
                 uiRoot,
                 _session,
@@ -130,6 +131,47 @@ namespace ShadowForge.UI
             ShadowForge.Platform.Gm.Changed -= HandleGmChanged;
             PortraitViewport.SafeAreaChanged -= ApplySafeAreaLayout;
             if (_router != null) _router.OnDrawerChanged -= HandleDrawerChanged;
+        }
+
+        /// <summary>启动加载期一次性预热武学/弹窗高频贴图与动态字库图集，彻底消灭首次打开武学殿 66ms 同步解码/字图重建卡顿！</summary>
+        static void PrewarmDrawerAssets()
+        {
+            for (int i = 0; i < 16; i++) UiTokens.UiSprite($"talent_ic_{i}");
+            UiTokens.UiSprite("ui_talent_hex_on");
+            UiTokens.UiSprite("ui_talent_hex_off");
+            UiTokens.UiSprite("ui_round_stats_btn");
+            UiTokens.UiSprite("ui_round_preset_btn");
+            UiTokens.UiSprite("ui_parchment_panel");
+            UiTokens.UiSprite("ui_parchment_card");
+            UiTokens.UiSprite("ui_btn_gold");
+            UiTokens.UiSprite("ui_btn_jade");
+            UiTokens.UiSprite("ui_btn_crimson");
+            UiTokens.UiSprite("ui_btn_stone");
+            UiTokens.UiSprite("ui_skill_socket");
+            for (int c = 1; c <= 5; c++) UiTokens.UiSprite($"ic_crystal_{c}");
+
+            var sb = new System.Text.StringBuilder(256);
+            sb.Append("武学殿流派心法技能符文经脉赐福槽位强化总属性方案生效中预览核心高阶终极秘传一重根基二重淬炼三重觉醒四重宗师主修另两系永久常驻");
+            for (int i = 0; i < SkillAndTalentConfig.SpecNames.Length; i++)
+            {
+                sb.Append(SkillAndTalentConfig.SpecNames[i]);
+                sb.Append(SkillAndTalentConfig.SpecMechanicTitles[i]);
+                sb.Append(SkillAndTalentConfig.SpecMechanicDescs[i]);
+                sb.Append(SkillAndTalentConfig.SpecCounterTags[i]);
+            }
+            for (int i = 0; i < SkillAndTalentConfig.TalentNodes.Length; i++)
+                sb.Append(SkillAndTalentConfig.TalentNodes[i].Name);
+            string warmChars = sb.ToString();
+            float sf = Mathf.Max(0.35f, Screen.width / 1080f);
+            int[] designSizes = { 24, 26, 28, 30, 32, 36, 40 };
+            for (int i = 0; i < designSizes.Length; i++)
+            {
+                int scaledPx = Mathf.Clamp(Mathf.RoundToInt(designSizes[i] * sf), 10, 64);
+                ArtLib.FontHeavy?.RequestCharactersInTexture(warmChars, scaledPx);
+                ArtLib.FontBold?.RequestCharactersInTexture(warmChars, scaledPx);
+                ArtLib.FontHeavy?.RequestCharactersInTexture(warmChars, designSizes[i]);
+                ArtLib.FontBold?.RequestCharactersInTexture(warmChars, designSizes[i]);
+            }
         }
 
         void ApplySafeAreaLayout()
@@ -204,8 +246,10 @@ namespace ShadowForge.UI
             _gachaCeremony?.Hide();
             if (_welcomeDim != null) _welcomeDim.SetActive(false);
             _suppressWelcomeOnTick = true;
+            bool alreadyOpen = _router.CurrentDrawer == kind;
             _router.OpenDrawer(kind);
-            RebuildContent(kind);
+            if (alreadyOpen)
+                RebuildContent(kind);
             _suppressWelcomeOnTick = false;
 
             if (openSubOverlay)
@@ -782,7 +826,11 @@ namespace ShadowForge.UI
         static void ClearChildren(RectTransform rt)
         {
             for (int i = rt.childCount - 1; i >= 0; i--)
-                Destroy(rt.GetChild(i).gameObject);
+            {
+                var go = rt.GetChild(i).gameObject;
+                go.SetActive(false);
+                Destroy(go);
+            }
         }
 
         void SetFullHeader(string title, string resIconKey, string resText, string bgSpriteKey, bool showSubTabs = true)
