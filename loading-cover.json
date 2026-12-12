@@ -7,15 +7,15 @@
   "logoLayout": {
     "maxWidth": 710,
     "maxHeight": 236,
-    "centerY": 316,
+    "centerY": 336,
     "glowColor": [255, 246, 218],
     "glowOpacity": 0.32,
     "shadowOpacity": 0.44
   },
   "badgeLayout": {
-    "left": 146,
-    "top": 94,
-    "width": 96
+    "left": 144,
+    "top": 76,
+    "width": 110
   },
   "barLayout": {
     "designWidth": 720,
