@@ -1147,5 +1147,58 @@ namespace ShadowForge.Tests
             StringAssert.Contains("MakeStretch(\"Txt\", _ftuePillRt", layoutCs, "TipPill 文字必须内缩安全边距，不得贴边破框");
             StringAssert.Contains("GetPreferredWidth", tickCs, "TipPill 必须按引导文案实测宽度动态扩框");
         }
+
+        sealed class MockTelemetryWxDriver : IWxPlatformDriver, IWxTelemetryDriver
+        {
+            public bool IsWeChatRuntime => true;
+            public PublishLaunchOptions LaunchOptions = new PublishLaunchOptions
+            {
+                Scene = "1106",
+                ReferrerAppId = "wx62d9035fd4fd2059",
+                Query = new Dictionary<string, string>(),
+            };
+            public void Login(Action<string> onCode, Action<string> onFail) => onCode?.Invoke("mock_wx_code");
+            public void GetPrivacySetting(Action<bool> onAgreed) => onAgreed?.Invoke(true);
+            public void RequirePrivacyAuthorize(Action<bool> onAgreed, Action<string> onFail) => onAgreed?.Invoke(true);
+            public bool SetClipboardData(string text, Action onDone = null, Action onFail = null) { onDone?.Invoke(); return true; }
+            public void HideLoadingPage() { }
+            public bool TryGetAccountInfo(out string envVersion, out string onlineVersion) { envVersion = "release"; onlineVersion = "1.0.40"; return true; }
+            public INativeOverlayHandle CreateUserInfoButton(Rect screenRect, Action<string, string> onProfile, Action onDenied = null) => null;
+            public bool TryGetLaunchOptions(out PublishLaunchOptions launchOptions) { launchOptions = LaunchOptions; return true; }
+            public bool TryGetSystemDeviceInfo(out PublishDeviceInfo deviceInfo) { deviceInfo = new PublishDeviceInfo(); return true; }
+            public void GetNetworkType(Action<string> onNetworkType) => onNetworkType?.Invoke("wifi");
+        }
+
+        [Test]
+        public void C11_BootInitOrder_And_EnsureDefaultInitRecovery_PreserveLaunchSceneAndGameKey()
+        {
+            // 1. 源码守卫：GameApp.Awake 必须在 _loading.Init 之前显式初始化 CloudBackend，避免 loading_handoff 抢先触发空 game_key
+            string root = ResolveRepoRoot();
+            string appCs = File.ReadAllText(Path.Combine(root, "Assets/Scripts/Game/GameApp.cs"));
+            int initIdx = appCs.IndexOf("CloudBackend.Init()", StringComparison.Ordinal);
+            int loadingIdx = appCs.IndexOf("_loading.Init(", StringComparison.Ordinal);
+            Assert.Greater(initIdx, 0, "GameApp.cs 必须显式调用 CloudBackend.Init()");
+            Assert.Greater(loadingIdx, 0, "GameApp.cs 应存在 _loading.Init(...)");
+            Assert.Less(initIdx, loadingIdx, "CloudBackend.Init() 必须在 _loading.Init(...) 之前执行，确保冷启动 launch_scene 与 boot_milestone 归因完整");
+
+            // 2. 纵深防御：即使 Init() 前已有早发事件触发 EnsureDefaultInit()，正式 PublishSdk.Init 仍须补写 game_key 并捕获 launch_scene
+            var drv = new MockTelemetryWxDriver();
+            WxPlatformBridge.Register(drv);
+            PublishSdk.Analytics.TrackBootMilestone("loading_handoff", 5);
+            Assert.AreEqual(1, PublishSdk.Analytics.PendingCount);
+
+            InitTestSdk(isDevtools: false);
+            Assert.AreEqual("mohuo", PublishSdk.Analytics.GameKey);
+            Assert.AreEqual("1106", PublishSdk.Analytics.LatestLaunchScene);
+
+            PublishSdk.Analytics.TrackSessionStart("main", "confirmed");
+            PublishSdk.Analytics.FlushAsync("test").GetAwaiter().GetResult();
+            Assert.GreaterOrEqual(_transport.Requests.Count, 1);
+            string joined = string.Join("\n", _transport.Requests.ConvertAll(r => r.Body));
+            StringAssert.Contains("\"game_key\":\"mohuo\"", joined);
+            StringAssert.Contains("\"launch_scene\":\"1106\"", joined);
+            StringAssert.Contains("\"channel_group\":\"official_pool\"", joined);
+            StringAssert.DoesNotContain("\"game_key\":\"\"", joined);
+        }
     }
 }

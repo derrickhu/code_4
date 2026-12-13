@@ -173,6 +173,9 @@ namespace ShadowForge
             _hud.Init(_session, _stage, PortraitViewport.PhoneRoot);
             _stage.BindHudCallbacks(_hud.GetSlotScreenPos, _hud.TriggerSlotPulse);
 
+            if (!isAutomatedCapture)
+                CloudBackend.Init();
+
             var loadingGo = new GameObject("LoadingOverlayHost");
             loadingGo.transform.SetParent(transform, false);
             _loading = loadingGo.AddComponent<ShadowForge.UI.LoadingOverlayView>();
