@@ -441,16 +441,30 @@ namespace ShadowForge.Sim
             return 1 + lv;
         }
 
+        public int PreviewSkillUpgradePowerDelta(SkillId id)
+        {
+            int idx = (int)id;
+            if (idx < 0 || idx >= 5) return 0;
+            int oldLv = Profile.SkillLevels[idx];
+            if (oldLv >= 20) return 0;
+            int curPwr = Battle.Stats.TotalPower;
+            Profile.SkillLevels[idx] = oldLv + 1;
+            int nextPwr = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
+            Profile.SkillLevels[idx] = oldLv;
+            return Math.Max(0, nextPwr - curPwr);
+        }
+
         public bool TryUpgradeSkill(SkillId id)
         {
             int idx = (int)id;
             if (idx < 0 || idx >= 5) return false;
+            if (!IsSkillUnlocked(id)) return false;
             if (Profile.SkillLevels[idx] >= 20) return false;
             int cost = GetSkillUpgradeScrollCost(id);
             if (!SpendCurrency(CurrencyType.TalentScroll, cost)) return false;
 
             Profile.SkillLevels[idx]++;
-            CommitMutation(MutationFlags.Loadout | MutationFlags.Save | MutationFlags.RedDots);
+            CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
 

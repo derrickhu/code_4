@@ -481,7 +481,7 @@ namespace ShadowForge.UI
                 bool eq1 = _session.Profile.EquippedSpiritIds[1] == i;
                 var av = UiTokens.MakeRect($"Pick_{i}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-413f + i * 118f, -24f), new Vector2(106f, 106f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Bg", av), UiTokens.UiSprite("ui_slot_equipped"),
-                    sel ? ArtLib.Hex("FFD84A") : (has ? UiTokens.RaritySlotColors[Mathf.Clamp((int)SkillAndTalentConfig.Spirits[i].Rarity, 0, 6)] : ArtLib.Hex("6E6860")));
+                    sel ? ArtLib.Hex("FFD84A") : (has ? UiTokens.RaritySlotColors[Mathf.Clamp((int)SkillAndTalentConfig.Spirits[i].Rarity, 0, 6)] : ArtLib.Hex("6E6860")), true);
                 UiTokens.AddIcon(av, "Art", UiTokens.UiSprite($"spirit_{i}"), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(88f, 88f),
                     has ? Color.white : new Color(0.45f, 0.43f, 0.40f, 0.85f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Fr", av), UiTokens.UiSprite("ui_slot_frame"), Color.white);
@@ -492,6 +492,7 @@ namespace ShadowForge.UI
                     UiTokens.AddImage(mini, ArtLib.WhiteRect, eq0 ? ArtLib.Hex("F5C238") : ArtLib.Hex("1F9C84"));
                     UiTokens.AddText(mini, eq0 ? "主" : "助", 26, eq0 ? UiTokens.TextDark : Color.white, TextAnchor.MiddleCenter, !eq0, true);
                 }
+                av.gameObject.AddComponent<UiPressScale>();
                 av.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                 {
                     _selectedSpiritId = id;
@@ -574,6 +575,22 @@ namespace ShadowForge.UI
                     return cLv < 60
                         && _session.GetCurrency(CurrencyType.Gold) >= _session.GetSpiritLevelUpGoldCost(sid)
                         && _session.GetCurrency(CurrencyType.ArcaneDust) >= _session.GetSpiritLevelUpDustCost(sid);
+                },
+                onBlocked: () =>
+                {
+                    ProceduralSfx.I?.Play("click", 0.45f);
+                    int cLv = _session.GetSpiritLevel(sid);
+                    if (_cultPwPreviewTxt == null) return;
+                    if (cLv >= 60)
+                    {
+                        _cultPwPreviewTxt.text = "已达满级 Lv.60 · 可继续碎片升星突破！";
+                        return;
+                    }
+                    int dMiss = Math.Max(0, _session.GetSpiritLevelUpDustCost(sid) - _session.GetCurrency(CurrencyType.ArcaneDust));
+                    int gMiss = Math.Max(0, _session.GetSpiritLevelUpGoldCost(sid) - _session.GetCurrency(CurrencyType.Gold));
+                    _cultPwPreviewTxt.text = dMiss > 0
+                        ? $"<color=#FFB278>红晶不足（差 {dMiss:N0} · 去红晶矿洞/分解装备）</color>"
+                        : $"<color=#FFB278>铜钱不足（差 {gMiss:N0} · 斩妖/红晶矿洞立赚）</color>";
                 });
 
             RefreshSpiritCultivateInPlace();
@@ -684,8 +701,8 @@ namespace ShadowForge.UI
                 _cultDiffTxt.text = $"攻 {curAtk:N0}→<color=#1E8838>{nxtAtk:N0}</color>  ·  血 {curHp:N0}→<color=#1E8838>{nxtHp:N0}</color>  ·  光环 +{curAura * 100f:0.#}%→<color=#1E8838>+{nxtAura * 100f:0.#}%</color>";
             if (_cultDustFill != null) _cultDustFill.fillAmount = Mathf.Clamp01((float)dust / Math.Max(1, dCost));
             if (_cultDustTxt != null) _cultDustTxt.text = $"红晶 {dust:N0}/{dCost:N0}  ·  铜钱 {gold:N0}/{gCost:N0}";
-            if (_cultLvBtn != null) _cultLvBtn.interactable = canLvUp;
-            if (_cultLvBtnTxt != null) _cultLvBtnTxt.text = lv >= 60 ? "已达满级" : "升级 (长按连升)";
+            if (_cultLvBtn != null) _cultLvBtn.interactable = true;
+            if (_cultLvBtnTxt != null) _cultLvBtnTxt.text = lv >= 60 ? "已达满级" : (canLvUp ? "升级 (长按连升)" : "材料不足");
             if (_cultLvBtnImg != null)
             {
                 var sp = UiTokens.UiSprite(canLvUp ? "ui_btn_gold" : "ui_btn_stone");
@@ -815,7 +832,7 @@ namespace ShadowForge.UI
                 });
 
             // 3. 莲台下方绝世主推名帖（充足木纹金框内边距）
-            var featPlaque = UiTokens.MakeRect("FeaturedPlaque", altar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 214f), new Vector2(856f, 144f));
+            var featPlaque = UiTokens.MakeRect("FeaturedPlaque", altar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 224f), new Vector2(856f, 144f));
             UiTokens.AddImage(featPlaque, UiTokens.UiSprite("ui_plaque_wood") ?? ArtLib.RoundedBox, Color.white);
             UiTokens.AddText(UiTokens.MakeRect("FName", featPlaque, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(776f, 48f)),
                 $"◆ 绝世神话 · {featDef.Name} ◆", 34, featHi, TextAnchor.MiddleCenter, true, true);
@@ -823,19 +840,19 @@ namespace ShadowForge.UI
                 $"<color=#{featDef.ColorHex}>{featDef.SkillName}</color> · {featDef.SkillDesc}  (轻触切换)",
                 26, ArtLib.Hex("FFF4DC"), TextAnchor.MiddleCenter, true, true);
 
-            // 4. 底部唤灵双大钮（单抽唤灵 / 十连唤灵，触发五幕全屏召唤仪式！）
+            // 4. 底部唤灵双大钮（零静默：资源不足点击明确提示获取途径！）+ 跳过召唤演出复选框
             bool can1 = tickets >= 1 || jade >= 120;
             bool can10 = tickets >= 10 || jade >= 1080;
 
-            var btn1 = UiTokens.MakeComicButton(altar, "Pull1", new Vector2(0.5f, 0f), new Vector2(-244f, 56f), new Vector2(452f, 122f),
+            var btn1 = UiTokens.MakeComicButton(altar, "Pull1", new Vector2(0.5f, 0f), new Vector2(-244f, 68f), new Vector2(452f, 122f),
                 tickets >= 1 ? "单抽唤灵\n<size=26>1 唤灵符</size>" : "单抽唤灵\n<size=26>120 灵玉</size>",
-                can1 ? UiBtnStyle.Jade : UiBtnStyle.Stone, 34, () => ExecuteSpiritSummonWithCeremony(false), can1);
+                can1 ? UiBtnStyle.Jade : UiBtnStyle.Stone, 34, () => ExecuteSpiritSummonWithCeremony(false), true);
             var btn1Txt = btn1.GetComponentInChildren<Text>();
             if (btn1Txt != null) btn1Txt.lineSpacing = 1.05f;
 
-            var btn10 = UiTokens.MakeComicButton(altar, "Pull10", new Vector2(0.5f, 0f), new Vector2(244f, 56f), new Vector2(452f, 122f),
+            var btn10 = UiTokens.MakeComicButton(altar, "Pull10", new Vector2(0.5f, 0f), new Vector2(244f, 68f), new Vector2(452f, 122f),
                 tickets >= 10 ? "十连唤灵\n<size=26>10 唤灵符</size>" : "十连唤灵\n<size=26>1080 灵玉</size>",
-                can10 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () => ExecuteSpiritSummonWithCeremony(true), can10);
+                can10 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () => ExecuteSpiritSummonWithCeremony(true), true);
             var btn10Txt = btn10.GetComponentInChildren<Text>();
             if (btn10Txt != null) btn10Txt.lineSpacing = 1.05f;
 
@@ -844,6 +861,24 @@ namespace ShadowForge.UI
             tenBadge.pivot = new Vector2(1f, 1f);
             UiTokens.AddImage(tenBadge, ArtLib.RoundedBox, ArtLib.Hex("C8281E"));
             UiTokens.AddText(tenBadge, "九折·冲保底", 26, ArtLib.Hex("FFF6C8"), TextAnchor.MiddleCenter, true, true);
+
+            // 跳过召唤演出复选框（自带 raycast=true 触控底图，勾选后十连/单抽直出庆典结算！）
+            bool skipSpiritAnim = _session.Profile.GetExtInt("skip_spirit_gacha_anim", 0) != 0;
+            var skipSpiritRow = UiTokens.MakeRect("SkipSpiritGachaRow", altar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(360f, 54f));
+            UiTokens.AddImage(skipSpiritRow, ArtLib.RoundedBox, new Color(0.06f, 0.08f, 0.14f, 0.78f), true);
+            UiTokens.AddIcon(skipSpiritRow, "Cb", UiTokens.UiSprite(skipSpiritAnim ? "ui_checkbox_on" : "ui_checkbox_off"),
+                new Vector2(0f, 0.5f), new Vector2(28f, 0f), new Vector2(38f, 38f));
+            var skSpTxt = UiTokens.AddText(UiTokens.MakeRect("T", skipSpiritRow, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(78f, 0f), new Vector2(-82f, 42f)),
+                "跳过召唤演出（直出结果）", 26, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleLeft, true, true);
+            skSpTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
+            skipSpiritRow.gameObject.AddComponent<UiPressScale>();
+            skipSpiritRow.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                ProceduralSfx.I?.Play("click", 0.45f);
+                _session.Profile.SetExtInt("skip_spirit_gacha_anim", skipSpiritAnim ? 0 : 1, monotonicMax: false);
+                _session.SaveDirty = true;
+                RebuildContent(DrawerKind.Spirit);
+            });
         }
 
         void ExecuteSpiritSummonWithCeremony(bool tenPull)
@@ -852,7 +887,7 @@ namespace ShadowForge.UI
             if (!_session.TrySummonSpiritDetailed(tenPull, out var records) || records.Count == 0)
             {
                 ProceduralSfx.I?.Play("click", 0.45f);
-                _spiritNotice = tenPull ? "唤灵符或灵玉不足，闯关/福利可得唤灵符！" : "唤灵符或灵玉不足，闯关/福利可得唤灵符！";
+                _spiritNotice = tenPull ? "十连需 10 唤灵符或 1080 灵玉 · 闯关/每日福利可得！" : "单抽需 1 唤灵符或 120 灵玉 · 闯关/每日福利可得！";
                 RebuildContent(DrawerKind.Spirit);
                 return;
             }
@@ -871,8 +906,9 @@ namespace ShadowForge.UI
                 : $"唤灵大吉！获得【{SkillAndTalentConfig.Spirits[bestId].Name}】";
             _onChanged?.Invoke();
 
+            bool skipSpiritAnim = _session.Profile.GetExtInt("skip_spirit_gacha_anim", 0) != 0;
             if (_gachaCeremony != null)
-                _gachaCeremony.PlayCeremony(records);
+                _gachaCeremony.PlayCeremony(records, skipSpiritAnim);
             else
                 RebuildContent(DrawerKind.Spirit);
         }
@@ -949,7 +985,7 @@ namespace ShadowForge.UI
                 int row = i / 2;
                 var card = UiTokens.MakeRect($"Codex_{i}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                     new Vector2(col == 0 ? -248f : 248f, -72f - row * 184f), new Vector2(484f, 170f));
-                UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), owned ? Color.white : new Color(0.80f, 0.76f, 0.69f, 0.90f));
+                UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), owned ? Color.white : new Color(0.80f, 0.76f, 0.69f, 0.90f), true);
 
                 var av = UiTokens.MakeRect("Av", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(114f, 138f));
                 av.pivot = new Vector2(0f, 0.5f);
@@ -965,6 +1001,7 @@ namespace ShadowForge.UI
                     $"{def.Name} · {roleTag}\n<size=26><color=#5B452F>攻+{def.BaseAtk} · 血+{def.BaseHp}</color></size>",
                     28, owned ? UiTokens.RarityTextOnPaper[rIdx] : UiTokens.TextSub, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.24f;
 
+                card.gameObject.AddComponent<UiPressScale>();
                 card.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                 {
                     _selectedSpiritId = sid;

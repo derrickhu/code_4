@@ -75,19 +75,25 @@ namespace ShadowForge.UI
     {
         Action _onStep;
         Func<bool> _canContinue;
+        Action _onBlocked;
         bool _holding;
         float _holdElapsed;
         float _nextTick;
 
-        public void Bind(Action onStep, Func<bool> canContinue)
+        public void Bind(Action onStep, Func<bool> canContinue, Action onBlocked = null)
         {
             _onStep = onStep;
             _canContinue = canContinue;
+            _onBlocked = onBlocked;
         }
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (_canContinue != null && !_canContinue()) return;
+            if (_canContinue != null && !_canContinue())
+            {
+                _onBlocked?.Invoke();
+                return;
+            }
             _holding = true;
             _holdElapsed = 0f;
             _nextTick = 0.32f;
@@ -138,6 +144,8 @@ namespace ShadowForge.UI
         bool _skipRequested;
         bool _spotlightTapDone;
         int _ceremonySeed;
+        List<GameSession.SpiritPullRecord> _activePulls;
+        string _summaryNotice = "";
         readonly List<Material> _ownedMats = new List<Material>(16);
 
         public bool IsShowing => _root != null && _root.gameObject.activeSelf;
@@ -206,7 +214,10 @@ namespace ShadowForge.UI
 
         public void Hide()
         {
-            if (_co != null) { StopCoroutine(_co); _co = null; }
+            StopAllCoroutines();
+            _co = null;
+            _activePulls = null;
+            _summaryNotice = "";
             ReleaseOwnedMaterials();
             if (_root != null)
             {
@@ -215,12 +226,15 @@ namespace ShadowForge.UI
             }
         }
 
-        public void PlayCeremony(List<GameSession.SpiritPullRecord> pulls)
+        public void PlayCeremony(List<GameSession.SpiritPullRecord> pulls, bool skipToSummary = false)
         {
             if (pulls == null || pulls.Count == 0 || _root == null) return;
-            if (_co != null) { StopCoroutine(_co); _co = null; }
+            StopAllCoroutines();
+            _co = null;
             ReleaseOwnedMaterials();
-            _skipRequested = false;
+            _activePulls = pulls;
+            _summaryNotice = "";
+            _skipRequested = skipToSummary;
             _spotlightTapDone = false;
             _ceremonySeed++;
 
@@ -228,7 +242,24 @@ namespace ShadowForge.UI
             _root.SetAsLastSibling();
             ClearChildren(_root);
             BuildCeremonyScaffold(pulls.Count > 1);
+            if (skipToSummary)
+            {
+                FinishToSummary(pulls);
+                return;
+            }
             _co = StartCoroutine(RunFiveActRoutine(pulls));
+        }
+
+        /// <summary>立即零延迟跳过任意幕（含 Act IV 绝世特写与翻牌中），直达 Act V 品阶画框结算页！</summary>
+        public void SkipImmediately()
+        {
+            if (_root == null || !_root.gameObject.activeSelf) return;
+            _skipRequested = true;
+            _spotlightTapDone = true;
+            StopAllCoroutines();
+            _co = null;
+            if (_activePulls != null && _activePulls.Count > 0)
+                FinishToSummary(_activePulls);
         }
 
 #if STUDIO_TEST_HARNESS
@@ -275,21 +306,22 @@ namespace ShadowForge.UI
             _spotlightLayer = UiTokens.MakeStretch("SpotlightLayer", _root);
             _spotlightLayer.gameObject.SetActive(false);
 
-            // 右上角常驻「跳过」胶囊（位于微信胶囊正下方安全区，宽大易点 ≥ 64px）
+            // 右上角常驻「跳过」胶囊（强制低于微信系统胶囊安全区 >= 148px 且始终置顶，0ms 即点即跳！）
             float topSafe = PortraitViewport.TopSafeDesignPx;
             var skipRt = UiTokens.MakeRect("SkipBtn", _root, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-24f, -(Mathf.Max(92f, topSafe + 24f))), new Vector2(186f, 68f));
+                new Vector2(-24f, -(Mathf.Max(148f, topSafe + 24f))), new Vector2(204f, 72f));
             skipRt.pivot = new Vector2(1f, 1f);
-            UiTokens.AddImage(skipRt, UiTokens.UiSprite("ui_res_ribbon") ?? ArtLib.RoundedBox, new Color(0.10f, 0.12f, 0.18f, 0.90f), true);
-            UiTokens.AddText(skipRt, "跳 过  »", 28, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
+            UiTokens.AddImage(skipRt, UiTokens.UiSprite("ui_btn_stone") ?? UiTokens.UiSprite("ui_res_ribbon") ?? ArtLib.RoundedBox,
+                new Color(0.96f, 0.92f, 0.86f, 0.96f), true);
+            UiTokens.AddText(skipRt, "跳 过  »", 30, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
             skipRt.gameObject.AddComponent<UiPressScale>();
             skipRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
-                _skipRequested = true;
-                _spotlightTapDone = true;
                 ProceduralSfx.I?.Play("click", 0.50f);
+                SkipImmediately();
             });
             _skipBtnGo = skipRt.gameObject;
+            _skipBtnGo.transform.SetAsLastSibling();
         }
 
         IEnumerator RunFiveActRoutine(List<GameSession.SpiritPullRecord> pulls)
@@ -652,6 +684,9 @@ namespace ShadowForge.UI
             ClearChildren(_spotlightLayer);
             _spotlightLayer.gameObject.SetActive(true);
             _spotlightLayer.SetAsLastSibling();
+            // 严禁绝世特写层盖住右上角常驻「跳 过 »」按钮！
+            if (interactiveClose && _skipBtnGo != null && _skipBtnGo.activeSelf)
+                _skipBtnGo.transform.SetAsLastSibling();
 
             var def = SkillAndTalentConfig.Spirits[rec.SpiritId];
             var spec = SpiritMotionSpec.Get(rec.SpiritId);
@@ -776,8 +811,9 @@ namespace ShadowForge.UI
             // 底部点击重温提示 + 双操作按钮坞（再抽一次/十连 + 收下离开）
             float botSafe = PortraitViewport.BottomSafeDesignPx;
             UiTokens.AddText(UiTokens.MakeRect("InspectHint", _stageLayer, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, botSafe + 206f), new Vector2(780f, 44f)),
-                "轻触任意灵卡可赏析 2.5D 剑灵详情", 26, ArtLib.Hex("D6CCB8"), TextAnchor.MiddleCenter, true, true);
+                new Vector2(0f, botSafe + 206f), new Vector2(860f, 44f)),
+                string.IsNullOrEmpty(_summaryNotice) ? "轻触任意灵卡可赏析 2.5D 剑灵详情" : $"★ {_summaryNotice}",
+                26, string.IsNullOrEmpty(_summaryNotice) ? ArtLib.Hex("D6CCB8") : ArtLib.Hex("FFE680"), TextAnchor.MiddleCenter, true, true);
 
             bool isTen = count > 1;
             int tickets = _session != null ? _session.GetCurrency(CurrencyType.SummonTicket) : 0;
@@ -793,9 +829,16 @@ namespace ShadowForge.UI
                 new Vector2(-238f, botSafe + 74f), new Vector2(440f, 104f),
                 againLabel, canAgain ? UiBtnStyle.Gold : UiBtnStyle.Stone, 32, () =>
                 {
+                    if (!canAgain)
+                    {
+                        _summaryNotice = $"唤灵符({tickets}/{needTk})与灵玉({jade}/{needJade})不足 · 推关/每日福利可免费领！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        BuildSummaryView(pulls);
+                        return;
+                    }
                     ProceduralSfx.I?.Play("click", 0.55f);
                     _onPullAgain?.Invoke(isTen);
-                }, canAgain);
+                }, true);
 
             UiTokens.MakeComicButton(_stageLayer, "CloseSummaryBtn", new Vector2(0.5f, 0f),
                 new Vector2(238f, botSafe + 74f), new Vector2(440f, 104f),
@@ -851,9 +894,9 @@ namespace ShadowForge.UI
             ticker.OuterMandala = bgMandala;
             ticker.OuterSpinSpeed = 9f;
 
-            // 顶部华美标题与收获统计胶囊（严格留出顶部安全区）
+            // 顶部华美标题与收获统计胶囊（严格避让右上角「跳过」钮与微信胶囊安全区）
             float topSafe = PortraitViewport.TopSafeDesignPx;
-            float headTop = Mathf.Max(148f, topSafe + 108f);
+            float headTop = isRevealing ? Mathf.Max(228f, topSafe + 106f) : Mathf.Max(166f, topSafe + 96f);
             string title = isRevealing
                 ? "◆  九霄剑阵 · 灵符揭晓  ◆"
                 : (pulls.Count > 1 ? "◆  灵台唤灵 · 十连祥瑞  ◆" : "◆  灵台唤灵 · 仙缘降临  ◆");

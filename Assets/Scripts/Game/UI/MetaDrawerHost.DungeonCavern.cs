@@ -484,13 +484,20 @@ namespace ShadowForge.UI
                 UiTokens.AddImage(UiTokens.MakeStretch("Fr", box), UiTokens.UiSprite("ui_slot_frame"), Color.white);
             }
 
-            // 底部双漫画大钮：左侧单次探脉 + 右侧主推轻度减负【一键掘磨共鸣】（1键自动探矿+打磨+入阵+溢出熔红晶！）
+            // 底部双漫画大钮：左侧单次探脉 + 右侧主推轻度减负【一键掘磨共鸣】（零静默：体力不足/满槽明确提示！）
             bool canExplore = p.CavernStamina >= 5 && queuedCount < 6;
             bool canOneKeyHarvest = p.CavernStamina >= 5 || (queuedCount > 0 && p.CavernStamina >= 3);
             UiTokens.MakeComicButton(_fullBody, "Explore1", new Vector2(0.5f, 0f), new Vector2(-334f, 38f), new Vector2(312f, 102f),
                 queuedCount >= 6 ? "队列已满" : "单次探脉 (-5)",
                 canExplore ? UiBtnStyle.Jade : UiBtnStyle.Stone, 28, () =>
                 {
+                    if (queuedCount >= 6)
+                    {
+                        _cavernNotice = "6 槽已满 · 点右侧「一键掘磨共鸣」或去「灵晶打磨」腾位！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Dungeon);
+                        return;
+                    }
                     if (_session.TryExploreCavern(false, out int rar, out int dust))
                     {
                         _cavernNotice = $"★ 探脉有喜！掘得【{GameSession.CrystalNames[rar]}】并获红晶 +{dust}！";
@@ -499,7 +506,13 @@ namespace ShadowForge.UI
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
-                }, canExplore);
+                    else
+                    {
+                        _cavernNotice = $"体力不足（需 5，当前 {p.CavernStamina}）· 点右上角「补体」免费回满！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Dungeon);
+                    }
+                }, true);
 
             UiTokens.MakeComicButton(_fullBody, "OneKeyHarvestAll", new Vector2(0.5f, 0f), new Vector2(166f, 38f), new Vector2(648f, 102f),
                 canOneKeyHarvest ? "★ 一键掘磨共鸣（自动涨战）" : "体力不足（点右上补体）",
@@ -514,7 +527,13 @@ namespace ShadowForge.UI
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
-                }, canOneKeyHarvest);
+                    else
+                    {
+                        _cavernNotice = $"当前体力 {p.CavernStamina} 不足 · 点右上「补体」立即回体！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Dungeon);
+                    }
+                }, true);
         }
 
         // ==================== 页签 2：灵晶打磨（对标视频 2 0:16~0:26！） ====================
@@ -532,11 +551,14 @@ namespace ShadowForge.UI
             int rar = p.CrystalQueueRarity[_selectedCrystalSlot];
             int prog = p.CrystalQueueProgress[_selectedCrystalSlot];
 
-            // 顶部一句通信息牌
+            // 顶部一句通信息牌（实时播报打磨进度/共鸣跃升/体力不足提示！）
             var hdr = UiTokens.MakeRect("PolHdr", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(990f, 86f));
             UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.10f, 0.14f, 0.16f, 0.90f));
-            UiTokens.AddText(hdr, $"灵晶打磨 Lv.{p.PolishLevel} · 满 40 自动共鸣",
-                28, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+            string polHdrTxt = string.IsNullOrEmpty(_cavernNotice)
+                ? $"灵晶打磨 Lv.{p.PolishLevel} · 满 40 自动共鸣"
+                : _cavernNotice;
+            UiTokens.AddText(UiTokens.MakeStretch("T", hdr, 18f, 4f, 18f, 4f), polHdrTxt,
+                26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
 
             // 中央巨型待打磨灵晶 + 进度条
             if (rar > 0)
@@ -575,7 +597,7 @@ namespace ShadowForge.UI
 
                 var box = UiTokens.MakeRect($"QSlot_{s}", deck, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-362f + s * 145f, -24f), new Vector2(130f, 140f));
                 UiTokens.AddImage(UiTokens.MakeStretch("Bg", box), UiTokens.UiSprite(sRar > 0 ? "ui_slot_equipped" : "ui_slot_empty"),
-                    sel ? ArtLib.Hex("FFE26A") : (sRar > 0 ? UiTokens.RaritySlotColors[Mathf.Clamp(sRar + 1, 1, 6)] : Color.white));
+                    sel ? ArtLib.Hex("FFE26A") : (sRar > 0 ? UiTokens.RaritySlotColors[Mathf.Clamp(sRar + 1, 1, 6)] : Color.white), true);
                 if (sRar > 0)
                 {
                     UiTokens.AddIcon(box, "Cr", UiTokens.UiSprite($"ic_crystal_{sRar}"), new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(76f, 76f));
@@ -587,6 +609,7 @@ namespace ShadowForge.UI
                     UiTokens.AddText(box, "空槽", 26, UiTokens.TextSub, TextAnchor.MiddleCenter, false, false);
                 }
                 UiTokens.AddImage(UiTokens.MakeStretch("Fr", box), UiTokens.UiSprite("ui_slot_frame"), Color.white);
+                box.gameObject.AddComponent<UiPressScale>();
                 box.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                 {
                     _selectedCrystalSlot = slotIdx;
@@ -612,12 +635,24 @@ namespace ShadowForge.UI
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
-                }, canPolish || rar <= 0);
+                    else
+                    {
+                        _cavernNotice = $"体力不足（需 3，当前 {p.CavernStamina}）· 切回「灵脉探矿」点右上角补体！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Dungeon);
+                    }
+                }, true);
 
             UiTokens.MakeComicButton(deck, "PolishAll", new Vector2(0.5f, 0f), new Vector2(224f, 28f), new Vector2(414f, 100f),
                 "一 键 打 磨", canPolish ? UiBtnStyle.Gold : UiBtnStyle.Stone, 34, () =>
                 {
-                    if (_session.TryPolishCrystal(_selectedCrystalSlot, true, out bool done, out int pwr))
+                    if (rar <= 0)
+                    {
+                        _dungeonTab = 1;
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Dungeon);
+                    }
+                    else if (_session.TryPolishCrystal(_selectedCrystalSlot, true, out bool done, out int pwr))
                     {
                         _cavernNotice = done ? $"★ 一键打磨大成！已入灵阵共鸣（灵力 {pwr}）！" : "体力不足，已打磨至当前上限";
                         ProceduralSfx.I?.Play("levelup", 0.90f);
@@ -625,7 +660,13 @@ namespace ShadowForge.UI
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Dungeon);
                     }
-                }, canPolish);
+                    else
+                    {
+                        _cavernNotice = $"体力不足（需 3，当前 {p.CavernStamina}）· 切回「灵脉探矿」点右上角补体！";
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Dungeon);
+                    }
+                }, true);
         }
 
         // ==================== 页签 3：5 座聚灵阵共鸣（对标视频 2 0:27~0:31！） ====================

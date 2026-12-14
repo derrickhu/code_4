@@ -253,7 +253,20 @@ namespace ShadowForge.Sim
                 stats.MaxHp += rLv * 105;
                 stats.SkillDamageBonus += rLv * 0.009f;
             }
-            ctx.AddOffenseVitalPct(Math.Min(0.22f, totalRuneLevels * 0.0016f));
+            if (totalRuneLevels > 0)
+                ctx.AddOffenseVitalPct(Math.Min(0.22f, totalRuneLevels * 0.0016f));
+
+            // 主动技能等级修为同步计入面板战力（消灭「耗残卷升技能却战力 +0」的体验断层！）
+            if (profile.SkillLevels != null)
+            {
+                for (int s = 0; s < 5 && s < profile.SkillLevels.Length; s++)
+                {
+                    int skLv = Math.Max(1, profile.SkillLevels[s]) - 1;
+                    if (skLv <= 0) continue;
+                    stats.Attack += skLv * 14;
+                    stats.SkillDamageBonus += skLv * 0.012f;
+                }
+            }
         }
     }
 

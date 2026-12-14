@@ -525,7 +525,7 @@ namespace ShadowForge.UI
             bool unlocked = _session.IsSkillUnlocked(skillId);
             GetSkillRoleVisual(skillId, out string roleTag, out Color roleCol);
 
-            ShowSubModal($"{sk.Name} · Lv.{skLv}", 956f, 970f, body =>
+            ShowSubModal($"{sk.Name} · Lv.{skLv}", 956f, 1000f, body =>
             {
                 var top = UiTokens.MakeRect("TopSk", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(884f, 180f));
                 UiTokens.AddImage(top, UiTokens.UiSprite("ui_parchment_card"), Color.white);
@@ -541,15 +541,27 @@ namespace ShadowForge.UI
                 rolePill.pivot = new Vector2(0f, 1f);
 
                 float multPct = sk.DamageMult * (1f + (skLv - 1) * 0.14f) * 100f;
+                int skPwDelta = unlocked ? _session.PreviewSkillUpgradePowerDelta(skillId) : 0;
                 string statLine = skillId == SkillId.IronShield
                     ? $"冷却 {sk.Cooldown:0.0}秒   ·   护盾增幅 +{(skLv - 1) * 14}%"
                     : $"冷却 {sk.Cooldown:0.0}秒   ·   威能 {multPct:0}%";
                 string nextLine = !unlocked
                     ? "解锁后战斗自动释放 · 可随时切符文"
-                    : (skLv >= 20 ? "技能已满级" : "升级威能 +14%（消耗心法残卷）");
+                    : (skLv >= 20
+                        ? "技能已满级"
+                        : (skPwDelta > 0
+                            ? $"升1级：威能+14% · 预计战力 <color=#147A38>+{skPwDelta:N0}</color>"
+                            : "升级威能 +14%（消耗心法残卷）"));
                 var tRt = UiTokens.MakeRect("Txt", top, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(174f, 16f), new Vector2(-192f, 96f));
                 tRt.pivot = new Vector2(0f, 0f);
                 UiTokens.AddText(tRt, $"{statLine}\n<color=#624E3A>{nextLine}</color>", 28, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.20f;
+
+                if (!string.IsNullOrEmpty(_martialFeedbackMsg))
+                {
+                    var tipRt = UiTokens.MakeRect("DetailFeedback", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 122f), new Vector2(884f, 48f));
+                    UiTokens.AddImage(tipRt, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.10f, 0.06f, 0.94f));
+                    UiTokens.AddText(UiTokens.MakeStretch("T", tipRt, 14f, 2f, 14f, 2f), $"★ {_martialFeedbackMsg}", 26, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
+                }
 
                 AddSectionHeader(body, -204f, "三枚形态符文（0 消耗自由切换 · 刻印碎片满自动突破）");
                 for (int r = 0; r < 3; r++)
@@ -575,21 +587,48 @@ namespace ShadowForge.UI
                         $"{rDef.Desc}\n<color=#1D7A36>推荐配【{specTag}】</color>\n碎片 {rShards}/{rNeed}", 26, UiTokens.TextSub, TextAnchor.MiddleCenter, false, false).lineSpacing = 1.12f;
 
                     UiTokens.MakeComicButton(rCard, "UseBtn", new Vector2(0.5f, 0f), new Vector2(0f, 88f), new Vector2(246f, 62f),
-                        eq ? "✓ 使用中" : "切 换", eq ? UiBtnStyle.Stone : UiBtnStyle.Jade, 28, () =>
+                        !unlocked ? "未解锁" : (eq ? "✓ 使用中" : "切 换"),
+                        (!unlocked || eq) ? UiBtnStyle.Stone : UiBtnStyle.Jade, 28, () =>
                         {
+                            if (!unlocked)
+                            {
+                                GameSession.GetSkillUnlockRequirement(skillId, out int reqLv, out int reqSt, out _);
+                                string cond = reqSt > 0 ? $"升至 {reqLv} 级或通关第 {reqSt} 关" : $"升至 {reqLv} 级";
+                                _martialFeedbackMsg = $"{cond}解锁【{sk.Name}】后可装配符文！";
+                                ProceduralSfx.I?.Play("click", 0.45f);
+                                OpenSkillRuneDetailModal(skillId);
+                                return;
+                            }
                             if (eq) return;
-                            _session.SetSkillRune(skillId, rIdx);
-                            _martialFeedbackMsg = $"【{sk.Name}】已切换【{rDef.Name}】：{rDef.Desc}";
-                            ProceduralSfx.I?.Play("equip", 0.6f);
-                            _onChanged?.Invoke();
-                            RebuildContent(DrawerKind.Martial);
-                            OpenSkillRuneDetailModal(skillId);
-                        }, !eq);
+                            if (_session.SetSkillRune(skillId, rIdx))
+                            {
+                                _martialFeedbackMsg = $"【{sk.Name}】已切换【{rDef.Name}】：{rDef.Desc}";
+                                ProceduralSfx.I?.Play("equip", 0.6f);
+                                _onChanged?.Invoke();
+                                RebuildContent(DrawerKind.Martial);
+                                OpenSkillRuneDetailModal(skillId);
+                            }
+                        }, true);
 
                     var upRuneBtn = UiTokens.MakeComicButton(rCard, "UpRune", new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(246f, 62f),
                         rLv >= 15 ? "已满级" : (rShards >= rNeed ? $"碎片升 ({rNeed}片)" : $"残卷升 ({rNeed}卷)"),
                         canUpRune ? UiBtnStyle.Gold : UiBtnStyle.Stone, 26, () =>
                         {
+                            if (!unlocked)
+                            {
+                                GameSession.GetSkillUnlockRequirement(skillId, out int reqLv, out int reqSt, out _);
+                                _martialFeedbackMsg = $"先解锁【{sk.Name}】({(reqSt > 0 ? $"第{reqSt}关/{reqLv}级" : $"{reqLv}级")})再升级符文！";
+                                ProceduralSfx.I?.Play("click", 0.45f);
+                                OpenSkillRuneDetailModal(skillId);
+                                return;
+                            }
+                            if (rLv >= 15)
+                            {
+                                _martialFeedbackMsg = $"【{rDef.Name}】已达满级 Lv.15！";
+                                ProceduralSfx.I?.Play("click", 0.45f);
+                                OpenSkillRuneDetailModal(skillId);
+                                return;
+                            }
                             if (_session.TryUpgradeRune(skillId, rIdx))
                             {
                                 _martialFeedbackMsg = $"【{rDef.Name}】升至 Lv.{rLv + 1}！永久攻+18 血+105 技伤+0.9%";
@@ -598,7 +637,13 @@ namespace ShadowForge.UI
                                 RebuildContent(DrawerKind.Martial);
                                 OpenSkillRuneDetailModal(skillId);
                             }
-                        }, canUpRune);
+                            else
+                            {
+                                _martialFeedbackMsg = $"碎片({rShards}/{rNeed})与残卷({scrolls}/{rNeed})不足 · 点左下「符文刻印」或去无尽剑塔获取！";
+                                ProceduralSfx.I?.Play("click", 0.45f);
+                                OpenSkillRuneDetailModal(skillId);
+                            }
+                        }, true);
                     if (shardReady)
                         UiTokens.MakeRedDot(upRuneBtn.GetComponent<RectTransform>(), new Vector2(-6f, -6f), 20f, startActive: true);
                 }
@@ -613,15 +658,40 @@ namespace ShadowForge.UI
                 UiTokens.MakeComicButton(body, "UpSkill", new Vector2(0.5f, 0f), new Vector2(218f, 18f), new Vector2(414f, 90f),
                     skBtnTxt, canSk ? UiBtnStyle.Gold : UiBtnStyle.Stone, 30, () =>
                     {
+                        if (!unlocked)
+                        {
+                            GameSession.GetSkillUnlockRequirement(skillId, out int reqLv, out int reqSt, out _);
+                            _martialFeedbackMsg = $"需{(reqSt > 0 ? $"通关第 {reqSt} 关或升至 {reqLv} 级" : $"升至 {reqLv} 级")}解锁【{sk.Name}】！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            OpenSkillRuneDetailModal(skillId);
+                            return;
+                        }
+                        if (skLv >= 20)
+                        {
+                            _martialFeedbackMsg = $"【{sk.Name}】已达满级 Lv.20！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            OpenSkillRuneDetailModal(skillId);
+                            return;
+                        }
+                        int beforePw = _session.Battle.Stats.TotalPower;
                         if (_session.TryUpgradeSkill(skillId))
                         {
-                            _martialFeedbackMsg = $"【{sk.Name}】升至 Lv.{skLv + 1}，技能威能提升 +14%！";
+                            int pwGain = Math.Max(0, _session.Battle.Stats.TotalPower - beforePw);
+                            _martialFeedbackMsg = pwGain > 0
+                                ? $"【{sk.Name}】升至 Lv.{skLv + 1} · 威能+14% · 战力 +{pwGain:N0}！"
+                                : $"【{sk.Name}】升至 Lv.{skLv + 1}，技能威能提升 +14%！";
                             ProceduralSfx.I?.Play("levelup", 0.8f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Martial);
                             OpenSkillRuneDetailModal(skillId);
                         }
-                    }, canSk);
+                        else
+                        {
+                            _martialFeedbackMsg = $"心法残卷不足（需 {skCost} 卷，当前 {scrolls}）· 无尽剑塔与主线任务可获！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            OpenSkillRuneDetailModal(skillId);
+                        }
+                    }, true);
             });
         }
 
@@ -892,14 +962,22 @@ namespace ShadowForge.UI
                     rBtnRt.gameObject.AddComponent<UiPressScale>();
                     rBtnRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                     {
+                        if (!unlocked)
+                        {
+                            GameSession.GetSkillUnlockRequirement(skId, out int reqLv, out int reqSt, out _);
+                            string cond = reqSt > 0 ? $"升至 {reqLv} 级或通关第 {reqSt} 关" : $"升至 {reqLv} 级";
+                            _martialFeedbackMsg = $"{cond}解锁【{sk.Name}】后可自由切换符文！";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Martial);
+                            return;
+                        }
                         if (sel)
                         {
                             ProceduralSfx.I?.Play("click", 0.5f);
                             OpenSkillRuneDetailModal(skId);
                         }
-                        else
+                        else if (_session.SetSkillRune(skId, runeIdx))
                         {
-                            _session.SetSkillRune(skId, runeIdx);
                             _martialFeedbackMsg = $"【{sk.Name}】已换装【{rDef.Name}】：{rDef.Desc}（0 消耗生效！）";
                             ProceduralSfx.I?.Play("equip", 0.65f);
                             _onChanged?.Invoke();
@@ -942,23 +1020,28 @@ namespace ShadowForge.UI
                 UiTokens.AddImage(altarGlow, ArtLib.CircleSoft, new Color(0.32f, 0.88f, 0.95f, 0.36f), false, Image.Type.Simple);
                 UiTokens.AddIcon(stage, "AltarCrystal", UiTokens.UiSprite("ic_crystal_5"), new Vector2(0.5f, 0.45f), Vector2.zero, new Vector2(196f, 196f));
 
-                // 中段实时修为收益卡
+                // 中段实时修为收益卡（勾选「极速连抽」后同步在原地播报本次自动突破与战力增量！）
                 var statStrip = UiTokens.MakeRect("EngStat", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -542f), new Vector2(880f, 128f));
                 UiTokens.AddImage(statStrip, UiTokens.UiSprite("ui_parchment_card"), Color.white);
-                UiTokens.AddText(statStrip,
-                    $"已自动突破符文修为：+{totalRuneLv} 级\n攻击 +{totalRuneLv * 18}   ·   气血 +{totalRuneLv * 105}   ·   技能伤害 +{totalRuneLv * 0.9f:0.#}%",
-                    28, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true).lineSpacing = 1.24f;
+                string statLine = !string.IsNullOrEmpty(_martialFeedbackMsg) && _session.Profile.SkipEngravingAnim
+                    ? $"<color=#145C2B>★ {_martialFeedbackMsg}</color>\n累计符文修为 +{totalRuneLv} 级 · 攻+{totalRuneLv * 18} · 血+{totalRuneLv * 105} · 技+{totalRuneLv * 0.9f:0.#}%"
+                    : $"已自动突破符文修为：+{totalRuneLv} 级\n攻击 +{totalRuneLv * 18}   ·   气血 +{totalRuneLv * 105}   ·   技能伤害 +{totalRuneLv * 0.9f:0.#}%";
+                UiTokens.AddText(statStrip, statLine, 27, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true).lineSpacing = 1.24f;
 
-                // 跳过动画复选框
-                var skipRow = UiTokens.MakeRect("SkipRow", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 146f), new Vector2(340f, 58f));
+                // 跳过动画复选框（必须自带透明 raycast=true 触控底图，真实生效：勾选后跳过结算二级弹窗原地极速连抽！）
+                var skipRow = UiTokens.MakeRect("SkipRow", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 146f), new Vector2(400f, 62f));
+                UiTokens.AddImage(skipRow, ArtLib.WhiteRect, new Color(0f, 0f, 0f, 0f), true);
                 UiTokens.AddIcon(skipRow, "Cb", UiTokens.UiSprite(_session.Profile.SkipEngravingAnim ? "ui_checkbox_on" : "ui_checkbox_off"),
-                    new Vector2(0f, 0.5f), new Vector2(28f, 0f), new Vector2(42f, 42f));
-                var skipTxt = UiTokens.AddText(UiTokens.MakeRect("T", skipRow, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(80f, 0f), new Vector2(-84f, 46f)),
-                    "跳过刻印演出", 28, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                    new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(44f, 44f));
+                var skipTxt = UiTokens.AddText(UiTokens.MakeRect("T", skipRow, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(78f, 0f), new Vector2(-82f, 46f)),
+                    "跳过结算弹窗（极速连抽）", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
                 skipTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
+                skipRow.gameObject.AddComponent<UiPressScale>();
                 skipRow.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                 {
+                    ProceduralSfx.I?.Play("click", 0.45f);
                     _session.Profile.SkipEngravingAnim = !_session.Profile.SkipEngravingAnim;
+                    _session.SaveDirty = true;
                     OpenRuneEngravingModal();
                 });
 
@@ -973,13 +1056,18 @@ namespace ShadowForge.UI
                             _lastEngravingDrops = drops;
                             _lastEngravingLevelsGained = lvGain;
                             _lastEngravingPowerDelta = pwDelta;
+                            string firstNm = drops.Count > 0 ? SkillAndTalentConfig.GetRune(drops[0].Skill, drops[0].RuneIndex).Name : "符文";
+                            int firstSh = drops.Count > 0 ? drops[0].Shards : 0;
                             _martialFeedbackMsg = lvGain > 0
-                                ? $"刻印突破 +{lvGain} 级符文，战力 +{UiTokens.FormatCompactNum(pwDelta)}！"
-                                : "已获符文碎片！集满 4 片立即自动突破涨战";
+                                ? $"【{firstNm}】突破 +{lvGain} 级 · 战力 +{UiTokens.FormatCompactNum(pwDelta)}！"
+                                : $"获【{firstNm}】碎片 ×{firstSh} · 集满自动突破涨战";
                             ProceduralSfx.I?.Play("levelup", 0.80f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Martial);
-                            OpenEngravingResultModal(drops, lvGain, pwDelta);
+                            if (_session.Profile.SkipEngravingAnim)
+                                OpenRuneEngravingModal();
+                            else
+                                OpenEngravingResultModal(drops, lvGain, pwDelta);
                         }
                         else
                         {
@@ -1003,12 +1091,15 @@ namespace ShadowForge.UI
                             _lastEngravingLevelsGained = lvGain;
                             _lastEngravingPowerDelta = pwDelta;
                             _martialFeedbackMsg = lvGain > 0
-                                ? $"十连刻印自动突破 +{lvGain} 级符文，战力暴涨 +{UiTokens.FormatCompactNum(pwDelta)}！"
-                                : "十连碎片已入库！";
+                                ? $"十连自动突破 +{lvGain} 级 · 战力暴涨 +{UiTokens.FormatCompactNum(pwDelta)}！"
+                                : "十连符文碎片已全部入库！";
                             ProceduralSfx.I?.Play("levelup", 0.92f);
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Martial);
-                            OpenEngravingResultModal(drops, lvGain, pwDelta);
+                            if (_session.Profile.SkipEngravingAnim)
+                                OpenRuneEngravingModal();
+                            else
+                                OpenEngravingResultModal(drops, lvGain, pwDelta);
                         }
                         else
                         {

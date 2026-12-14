@@ -212,7 +212,10 @@ namespace ShadowForge
                 PhoneRoot.anchoredPosition = Vector2.zero;
                 float scale = Mathf.Min(canvasSize.x / DesignW, canvasSize.y / DesignH);
                 PhoneRoot.localScale = new Vector3(scale, scale, 1f);
-                UpdateSafeInsets(0f, 0f);
+
+                // 关键修复：标准 9:16 / iPad / 微信开发者工具窗口亦存在微信原生右上胶囊，必须同等避让 TopSafeDesignPx！
+                ComputeSafeInsetsDesignPx(sa, DesignH, out float topDesign, out float botDesign);
+                UpdateSafeInsets(topDesign, botDesign);
             }
             else
             {
@@ -226,29 +229,34 @@ namespace ShadowForge
                 PhoneRoot.offsetMin = Vector2.zero;
                 PhoneRoot.offsetMax = Vector2.zero;
 
-                float physH = Mathf.Max(1f, Screen.height);
-                float topPhys = Mathf.Max(Screen.height - sa.yMax, _simTopScreenPx);
-                float botPhys = Mathf.Max(sa.y, _simBottomScreenPx);
-#if MOHUO_WX_VP
-                try
-                {
-                    var win = WX.GetWindowInfo();
-                    var menu = WX.GetMenuButtonBoundingClientRect();
-                    if (win != null && win.windowHeight > 1)
-                    {
-                        float wxScale = physH / (float)win.windowHeight;
-                        if (menu != null && menu.bottom > 0)
-                            topPhys = Mathf.Max(topPhys, (float)(menu.bottom + 4.0) * wxScale);
-                        if (win.safeArea != null && win.safeArea.bottom > 0)
-                            botPhys = Mathf.Max(botPhys, Mathf.Max(0f, (float)(win.windowHeight - win.safeArea.bottom)) * wxScale);
-                    }
-                }
-                catch { }
-#endif
-                float topDesign = Mathf.Clamp(topPhys * canvasSize.y / physH, 0f, canvasSize.y * 0.14f);
-                float botDesign = Mathf.Clamp(botPhys * canvasSize.y / physH, 0f, canvasSize.y * 0.08f);
+                ComputeSafeInsetsDesignPx(sa, canvasSize.y, out float topDesign, out float botDesign);
                 UpdateSafeInsets(topDesign, botDesign);
             }
+        }
+
+        static void ComputeSafeInsetsDesignPx(Rect sa, float refDesignH, out float topDesign, out float botDesign)
+        {
+            float physH = Mathf.Max(1f, Screen.height);
+            float topPhys = Mathf.Max(Screen.height - sa.yMax, _simTopScreenPx);
+            float botPhys = Mathf.Max(sa.y, _simBottomScreenPx);
+#if MOHUO_WX_VP
+            try
+            {
+                var win = WX.GetWindowInfo();
+                var menu = WX.GetMenuButtonBoundingClientRect();
+                if (win != null && win.windowHeight > 1)
+                {
+                    float wxScale = physH / (float)win.windowHeight;
+                    if (menu != null && menu.bottom > 0)
+                        topPhys = Mathf.Max(topPhys, (float)(menu.bottom + 4.0) * wxScale);
+                    if (win.safeArea != null && win.safeArea.bottom > 0)
+                        botPhys = Mathf.Max(botPhys, Mathf.Max(0f, (float)(win.windowHeight - win.safeArea.bottom)) * wxScale);
+                }
+            }
+            catch { }
+#endif
+            topDesign = Mathf.Clamp(topPhys * refDesignH / physH, 0f, refDesignH * 0.14f);
+            botDesign = Mathf.Clamp(botPhys * refDesignH / physH, 0f, refDesignH * 0.08f);
         }
 
         static void UpdateSafeInsets(float topDesign, float botDesign)
