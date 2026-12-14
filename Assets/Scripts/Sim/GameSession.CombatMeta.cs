@@ -112,6 +112,8 @@ namespace ShadowForge.Sim
 
         public bool[] GetMartialTabRedDots()
         {
+            // 统一 5 位语义索引（保持老单测与红点总线 100% 兼容）：
+            // [0]=流派心法 [1]=神技装配/符文(尊重60s免打扰冷却) [2]=藏经阁免费参悟 [3]=经脉赐福 [4]=全身强化(DrawerKind.SlotEnhance)
             bool[] dots = new bool[5];
             int scrolls = GetCurrency(CurrencyType.TalentScroll);
             int activeSpec = Math.Clamp(Profile.ActiveSpecIndex, 0, 2);
@@ -138,7 +140,11 @@ namespace ShadowForge.Sim
             for (int s = 0; s < 5; s++)
             {
                 var sid = (SkillId)s;
-                if (HasDedicatedRuneShardUpgrade(sid) || (!dots[0] && !runeScrollCooldown && CanUpgradeSkillOnly(sid)))
+                int bookId = GetEquippedSkillBookId(s);
+                bool canUpEquipped = IsSkillUnlocked(sid) && IsHeroSkillOwned(bookId)
+                    && GetHeroSkillLevel(bookId) < 20
+                    && scrolls >= GetHeroSkillUpgradeScrollCost(bookId);
+                if (HasDedicatedRuneShardUpgrade(sid) || (!dots[0] && !runeScrollCooldown && (CanUpgradeSkillOnly(sid) || canUpEquipped)))
                 {
                     dots[1] = true;
                     break;
@@ -445,12 +451,17 @@ namespace ShadowForge.Sim
         {
             int idx = (int)id;
             if (idx < 0 || idx >= 5) return 0;
-            int oldLv = Profile.SkillLevels[idx];
+            Profile.EnsureArrayIntegrity();
+            int oldLv = Math.Max(Profile.SkillLevels[idx], Profile.OwnedSkillLevels[idx]);
             if (oldLv >= 20) return 0;
             int curPwr = Battle.Stats.TotalPower;
+            int oldLegacy = Profile.SkillLevels[idx];
+            int oldOwned = Profile.OwnedSkillLevels[idx];
             Profile.SkillLevels[idx] = oldLv + 1;
+            Profile.OwnedSkillLevels[idx] = oldLv + 1;
             int nextPwr = StatAggregator.EvaluateHeroStatsSnapshot(Battle.HeroLevel, Battle.Equipped, Profile).TotalPower;
-            Profile.SkillLevels[idx] = oldLv;
+            Profile.SkillLevels[idx] = oldLegacy;
+            Profile.OwnedSkillLevels[idx] = oldOwned;
             return Math.Max(0, nextPwr - curPwr);
         }
 
@@ -459,11 +470,14 @@ namespace ShadowForge.Sim
             int idx = (int)id;
             if (idx < 0 || idx >= 5) return false;
             if (!IsSkillUnlocked(id)) return false;
-            if (Profile.SkillLevels[idx] >= 20) return false;
-            int cost = GetSkillUpgradeScrollCost(id);
+            Profile.EnsureArrayIntegrity();
+            int lv = Math.Max(Profile.SkillLevels[idx], Profile.OwnedSkillLevels[idx]);
+            if (lv >= 20) return false;
+            int cost = 1 + lv;
             if (!SpendCurrency(CurrencyType.TalentScroll, cost)) return false;
 
-            Profile.SkillLevels[idx]++;
+            Profile.SkillLevels[idx] = lv + 1;
+            Profile.OwnedSkillLevels[idx] = lv + 1;
             CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
@@ -472,8 +486,10 @@ namespace ShadowForge.Sim
         {
             int idx = (int)id;
             if (idx < 0 || idx >= 5) return false;
+            Profile.EnsureArrayIntegrity();
             runeIdx = Math.Clamp(runeIdx, 0, 2);
             Profile.SkillRunes[idx] = runeIdx;
+            Profile.OwnedSkillRunes[idx] = runeIdx;
             int p = Math.Clamp(Profile.ActivePresetIndex, 0, 2);
             Profile.PresetRunes[p * 5 + idx] = runeIdx;
             CommitMutation(MutationFlags.Loadout | MutationFlags.Save);
@@ -482,14 +498,25 @@ namespace ShadowForge.Sim
 
         public bool SwitchBuildPreset(int presetIdx)
         {
+            Profile.EnsureArrayIntegrity();
             presetIdx = Math.Clamp(presetIdx, 0, 2);
             int cur = Math.Clamp(Profile.ActivePresetIndex, 0, 2);
             Profile.PresetSpecs[cur] = Profile.ActiveSpecIndex;
-            for (int i = 0; i < 5; i++) Profile.PresetRunes[cur * 5 + i] = Profile.SkillRunes[i];
+            for (int i = 0; i < 5; i++)
+            {
+                Profile.PresetRunes[cur * 5 + i] = Profile.SkillRunes[i];
+                Profile.PresetSkillIds[cur * 5 + i] = Profile.EquippedSkillIds[i];
+            }
 
             Profile.ActivePresetIndex = presetIdx;
             Profile.ActiveSpecIndex = Math.Clamp(Profile.PresetSpecs[presetIdx], 0, 2);
-            for (int i = 0; i < 5; i++) Profile.SkillRunes[i] = Math.Clamp(Profile.PresetRunes[presetIdx * 5 + i], 0, 2);
+            for (int i = 0; i < 5; i++)
+            {
+                Profile.SkillRunes[i] = Math.Clamp(Profile.PresetRunes[presetIdx * 5 + i], 0, 2);
+                Profile.OwnedSkillRunes[i] = Profile.SkillRunes[i];
+                int savedBook = Math.Clamp(Profile.PresetSkillIds[presetIdx * 5 + i], 0, SkillAndTalentConfig.TotalHeroSkills - 1);
+                Profile.EquippedSkillIds[i] = IsHeroSkillOwned(savedBook) ? savedBook : i;
+            }
 
             CommitMutation(MutationFlags.Loadout | MutationFlags.Stats | MutationFlags.Save | MutationFlags.RedDots);
             return true;
@@ -497,12 +524,16 @@ namespace ShadowForge.Sim
 
         public void SyncBattleSkillsAndSpirits()
         {
+            Profile.EnsureArrayIntegrity();
             int sp0 = Profile.EquippedSpiritIds[0];
             int sp1 = Profile.EquippedSpiritIds[1];
             Battle.SetActiveSpec(Profile.ActiveSpecIndex);
             Battle.ForgeLuckBoost = 0f;
-            Battle.SyncSkillsAndSpirits(
-                Profile.SkillLevels, Profile.SkillRunes,
+            Battle.SyncHeroSkillLoadout(
+                Profile.EquippedSkillIds,
+                Profile.OwnedSkillLevels,
+                Profile.OwnedSkillStars,
+                Profile.OwnedSkillRunes,
                 sp0, GetSpiritStar(sp0),
                 sp1, GetSpiritStar(sp1));
             for (int i = 0; i < Battle.Skills.Count; i++)

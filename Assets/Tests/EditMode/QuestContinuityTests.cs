@@ -112,7 +112,7 @@ namespace ShadowForge.Tests
                 {
                     Assert.GreaterOrEqual(reqFeat, 0, $"Q{q.Id} 路由必须声明前置功能");
                     Assert.GreaterOrEqual(drawerId, 1, $"Q{q.Id} drawerId 无效");
-                    Assert.LessOrEqual(drawerId, 10, $"Q{q.Id} drawerId 越界");
+                    Assert.LessOrEqual(drawerId, 13, $"Q{q.Id} drawerId 越界");
                     var f = (FeatureId)reqFeat;
                     Assert.Greater(i, unlockIdxByFeature[f],
                         $"Q{q.Id}【{q.Title}】出现在系统 {f} 解锁节点（Q{unlockIdxByFeature[f] + 1}）之前，会导致引导顺序倒置！");

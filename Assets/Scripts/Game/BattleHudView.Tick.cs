@@ -136,14 +136,28 @@ namespace ShadowForge
             }
 
             // 仅主界面可见时驱动背后 5 技能 / 自动战斗光环 / 魂晶球 / 徽章呼吸，杜绝全屏殿堂（如武学心法树）每帧被隐藏 Canvas 节点强制重建导致帧耗 >20ms！
+            if (_trialBannerTimer > 0f)
+            {
+                _trialBannerTimer -= dt;
+                if (_trialBannerTimer <= 0f && _trialBannerGo != null && _trialBannerGo.activeSelf)
+                    _trialBannerGo.SetActive(false);
+            }
             if (!fullDrawerCoveringHud)
             {
-            // 5 技能独立冷却、秒数读数、渐进解锁态与就绪金晕呼吸（主线 0 魂晶时技能停放并标「需晶」，普攻照常砍怪绝不罚站！）
+            // 5 技能动态图标同步、独立冷却、秒数读数、渐进解锁态与就绪流光呼吸
             bool starvedOfSoul = _sim.IsSkillStarvedOfSoul;
             for (int i = 0; i < _skillCdOverlays.Length && i < _sim.Skills.Count; i++)
             {
                 var sk = _sim.Skills[i];
                 bool unlocked = sk.Unlocked;
+                if (_skillIcons != null && i < _skillIcons.Length && _skillIcons[i] != null
+                    && _renderedSkillBookIds != null && i < _renderedSkillBookIds.Length
+                    && _renderedSkillBookIds[i] != sk.SkillBookId)
+                {
+                    _renderedSkillBookIds[i] = sk.SkillBookId;
+                    var sp = ArtLib.Load(sk.IconKey);
+                    if (sp != null) _skillIcons[i].sprite = sp;
+                }
                 if (_skillLocks != null && i < _skillLocks.Length && _skillLocks[i] != null && _skillLocks[i].activeSelf != !unlocked)
                     _skillLocks[i].SetActive(!unlocked);
                 if (_skillIcons != null && i < _skillIcons.Length && _skillIcons[i] != null)
@@ -177,7 +191,9 @@ namespace ShadowForge
                 }
                 bool ready = unlocked && !starvedOfSoul && sk.CooldownLeft <= 0f;
                 float pulse = ready ? (0.48f + 0.34f * Mathf.Sin(Time.time * 8f + i)) : 0f;
-                _skillGlowRings[i].color = new Color(1f, 0.84f, 0.24f, pulse);
+                Color ringCol = string.IsNullOrEmpty(sk.ElementHex) ? new Color(1f, 0.84f, 0.24f, pulse) : Color.Lerp(ArtLib.Hex(sk.ElementHex), new Color(1f, 0.88f, 0.34f), 0.45f);
+                ringCol.a = pulse;
+                _skillGlowRings[i].color = ringCol;
             }
 
             // 右端【自动战斗】持续双轨旋转光圈 + 彗星光点 + 内轮转动（暂停时定格、手动技能时切青蓝清晰提示！）
@@ -1181,6 +1197,23 @@ namespace ShadowForge
                 if (_realmLock != null) _realmLock.SetActive(!uRealm);
                 if (_treeLock != null) _treeLock.SetActive(!uTree);
                 if (_autoLock != null) _autoLock.SetActive(false);
+
+                bool uMartial = _session.IsFeatureUnlocked(FeatureId.MartialHall);
+                if (_slotForgeLock != null) _slotForgeLock.SetActive(!uMartial);
+                if (_slotForgeBtnDot != null)
+                {
+                    bool[] mTabs = _session.GetMartialTabRedDots();
+                    _slotForgeBtnDot.gameObject.SetActive(uMartial && mTabs[4]);
+                }
+                if (_txtSlotForgeResonance != null)
+                {
+                    int minEnh = int.MaxValue;
+                    for (int k = 0; k < 12; k++)
+                        if (_session.Profile.SlotEnhanceLevels[k] < minEnh) minEnh = _session.Profile.SlotEnhanceLevels[k];
+                    int resTier = (minEnh / 5) * 5;
+                    string forgeSub = resTier > 0 ? $"共鸣+{resTier}" : "12槽继承";
+                    if (_txtSlotForgeResonance.text != forgeSub) _txtSlotForgeResonance.text = forgeSub;
+                }
 
                 // 右侧 2 枚纹章采用单焦点红点克制（优先级：世界之树 > 境界渡劫），杜绝红点噪声！
                 bool treeReady = uTree && rd.WorldTree;

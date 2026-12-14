@@ -120,6 +120,7 @@ namespace ShadowForge
         Text[] _skillCdTexts;
         Image[] _skillGlowRings;
         Image[] _skillIcons;
+        int[] _renderedSkillBookIds;
         GameObject[] _skillLocks;
         Text[] _skillNames;
         RectTransform _autoWheelRt;
@@ -146,6 +147,17 @@ namespace ShadowForge
         Text[] _slotLvs = new Text[12];
         Text[] _slotEnhs = new Text[12];
         float[] _slotPulseTimers = new float[12];
+        Image _slotForgeBtnDot;
+        Text _txtSlotForgeResonance;
+        GameObject _slotForgeLock;
+
+        // 实机试招顶部浮条（武学殿点「试招」立刻退隐抽屉放全屏特效，支持一键「再放一次」或「返回武学殿」）
+        GameObject _trialBannerGo;
+        Text _txtTrialBanner;
+        float _trialBannerTimer;
+        int _trialBookId = -1;
+        int _trialRuneIdx;
+        int _trialReturnTab;
 
         // 全面屏安全区（微信右上胶囊 + 底部 Home Indicator）动态锚定引用
         RectTransform _topLeftRt, _resBarRt, _stagePanelRt, _bossBarRt, _dungeonBarRt;
@@ -383,6 +395,38 @@ namespace ShadowForge
         public void InspectDrawerTab(DrawerKind kind, int subTab, bool openSubOverlay = false)
             => _drawerHost?.SetInspectState(kind, subTab, openSubOverlay);
 
+        /// <summary>实机试招：立刻收起武学殿，0 消耗 0 冷却当场在活战场挥出选定神技全套特效，并展示顶部返殿浮条。</summary>
+        public void StartLiveSkillTrial(int skillBookId, int runeIdx, int returnTab)
+        {
+            if (_sim == null) return;
+            int bookId = Math.Clamp(skillBookId, 0, SkillAndTalentConfig.TotalHeroSkills - 1);
+            int rune = Math.Clamp(runeIdx, 0, 2);
+            _trialBookId = bookId;
+            _trialRuneIdx = rune;
+            _trialReturnTab = Math.Clamp(returnTab, 0, 2);
+            _trialBannerTimer = 11.0f;
+
+            _drawerHost?.HideSubModal();
+            _router?.CloseDrawer();
+            if (_sim.IsPaused) _sim.IsPaused = false;
+
+            int lv = (_session != null && _session.IsHeroSkillOwned(bookId)) ? _session.GetHeroSkillLevel(bookId) : 5;
+            int star = (_session != null && _session.IsHeroSkillOwned(bookId)) ? _session.GetHeroSkillStar(bookId) : 3;
+            _sim.TryCastPreviewSkill(bookId, rune, lv, star);
+
+            if (_trialBannerGo != null)
+            {
+                var def = SkillAndTalentConfig.GetHeroSkill(bookId);
+                var rDef = SkillAndTalentConfig.GetHeroSkillRune(bookId, rune);
+                if (_txtTrialBanner != null)
+                    _txtTrialBanner.text = $"试招【{def.Name}】· {rDef.VisualTag}";
+                _trialBannerGo.SetActive(true);
+                _trialBannerGo.transform.SetAsLastSibling();
+            }
+            ShadowForge.Platform.Haptics.Light();
+            RefreshAll(true);
+        }
+
         public void ShowVersionGateNotice(Gp.PublishSdk.VersionGateResult gate)
             => _drawerHost?.ShowVersionGateNotice(gate);
 
@@ -408,6 +452,7 @@ namespace ShadowForge
             BuildBottomPanel(uiRoot);
             BuildSwordIntentWidget(uiRoot);
             BuildEncounterWidget(uiRoot);
+            BuildLiveSkillTrialBanner(uiRoot);
 
             if (_session != null)
             {
@@ -415,8 +460,14 @@ namespace ShadowForge
                 hostGo.transform.SetParent(transform, false);
                 _drawerHost = hostGo.AddComponent<MetaDrawerHost>();
                 _drawerHost.Init(_session, _router, uiRoot, () => RefreshAll(true));
+                _drawerHost.OnRequestLiveSkillTrial = StartLiveSkillTrial;
                 _router.OnDrawerChanged += kind =>
                 {
+                    if (kind != DrawerKind.None && _trialBannerGo != null && _trialBannerGo.activeSelf)
+                    {
+                        _trialBannerGo.SetActive(false);
+                        _trialBannerTimer = 0f;
+                    }
                     UpdateNavHighlight(kind);
                     RefreshLootModal();
                     RefreshGmQuickButton();

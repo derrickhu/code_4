@@ -205,6 +205,41 @@ namespace ShadowForge.Sim
             public int MaxTargets;
             public bool SuppressImpactEvent;
         }
+        struct PendingSkillWave
+        {
+            public float Delay;
+            public int SkillBookId;
+            public int RuneIndex;
+            public int WaveIndex;
+            public float DamageMult;
+            public float Reach;
+            public float Knockback;
+            public float StunSeconds;
+            public bool ApplyVulnerable;
+            public float BossBonusDmgPct;
+            public float ExtraCritRate;
+            public float ExtraCritDmgBonus;
+            public int BurnStacksToAdd;
+            public float ShieldShredMult;
+            public float DirectBossShieldStripPct;
+            public float HealMaxHpPct;
+            public float ShieldMaxHpPct;
+            public float LifestealBonusPct;
+            public bool OverflowHealToShield;
+            public float RageGain;
+            public float SwordIntentGain;
+            public bool IgnoreIronArmor;
+            public bool RefundCdOnKillOrBreak;
+            public int SourceSlotIdx;
+            public bool Heavy;
+        }
+        readonly List<PendingSkillWave> _pendingSkillWaves = new List<PendingSkillWave>(16);
+
+        float _whirlwindDamageMult = 0.76f;
+        int _whirlwindRuneIndex = 0;
+        float _swordRainDamageMult = 1.38f;
+        int _swordRainRuneIndex = 0;
+
         readonly List<PendingStrike> _pendingStrikes = new List<PendingStrike>(8);
 
         struct PendingEnemyStrike
@@ -258,57 +293,59 @@ namespace ShadowForge.Sim
         {
             Skills.Clear();
             // 对标《无尽宝藏》《英雄没有闪》独立冷却循环体系（RageCost = 0，彻底消灭低费技能吸干怒气导致高阶技能永不自动释放的饿死病！）
-            // 怒气条改为「战意沸腾」通用增伤引擎（>=60 怒气自动触发技能伤害 +12%），所有已解锁技能均按各自独立冷却流畅轮换自动施放！
-            Skills.Add(new SkillSlotState
+            // 5 个战斗槽默认装载首发 5 招（bookId = 0..4），玩家可在武学殿自由替换 15 招国潮神技秘籍！
+            for (int i = 0; i < 5; i++)
             {
-                Id = SkillId.HeavySlash,
-                Name = "破空焰斩",
-                IconKey = "Icons/skill_slash",
-                Cooldown = 2.8f,
-                RageCost = 0f,
-                Unlocked = true,
-                DamageMult = 2.55f
-            });
-            Skills.Add(new SkillSlotState
+                var def = SkillAndTalentConfig.GetHeroSkill(i);
+                Skills.Add(new SkillSlotState
+                {
+                    Id = (SkillId)i,
+                    SkillBookId = def.Id,
+                    Name = def.Name,
+                    IconKey = def.IconKey,
+                    Rarity = def.Rarity,
+                    RoleTag = def.RoleTag,
+                    FeelSummary = def.FeelLine,
+                    ElementHex = def.ElementHex,
+                    Cooldown = def.Cooldown,
+                    RageCost = 0f,
+                    Unlocked = true,
+                    Level = 1,
+                    Star = 1,
+                    RuneIndex = 0,
+                    DamageMult = def.DamageMult
+                });
+            }
+        }
+
+        public void SyncHeroSkillLoadout(int[] equippedBookIds, int[] ownedLevels, int[] ownedStars, int[] ownedRunes, int sp0, int star0, int sp1, int star1)
+        {
+            for (int i = 0; i < Skills.Count; i++)
             {
-                Id = SkillId.Whirlwind,
-                Name = "墨火旋风",
-                IconKey = "Icons/skill_whirlwind",
-                Cooldown = 6.8f,
-                RageCost = 0f,
-                Unlocked = true,
-                DamageMult = 0.76f // 6段旋转 = 4.56x AOE
-            });
-            Skills.Add(new SkillSlotState
-            {
-                Id = SkillId.EarthCleave,
-                Name = "崩山裂地",
-                IconKey = "Icons/skill_cleave",
-                Cooldown = 9.8f,
-                RageCost = 0f,
-                Unlocked = true,
-                DamageMult = 3.35f
-            });
-            Skills.Add(new SkillSlotState
-            {
-                Id = SkillId.IronShield,
-                Name = "金钟血怒",
-                IconKey = "Icons/skill_shield",
-                Cooldown = 12.2f,
-                RageCost = 0f,
-                Unlocked = true,
-                DamageMult = 0.35f // 护盾/回复比例基准
-            });
-            Skills.Add(new SkillSlotState
-            {
-                Id = SkillId.SwordRain,
-                Name = "万剑归宗",
-                IconKey = "Icons/skill_rain",
-                Cooldown = 14.5f,
-                RageCost = 0f,
-                Unlocked = true,
-                DamageMult = 1.38f // 每波伤害倍率（默认 3 波 = 4.14x 全屏）
-            });
+                int bookId = (equippedBookIds != null && i < equippedBookIds.Length)
+                    ? Math.Clamp(equippedBookIds[i], 0, SkillAndTalentConfig.TotalHeroSkills - 1)
+                    : i;
+                var def = SkillAndTalentConfig.GetHeroSkill(bookId);
+                var sk = Skills[i];
+                sk.SkillBookId = bookId;
+                sk.Name = def.Name;
+                sk.IconKey = def.IconKey;
+                sk.Rarity = def.Rarity;
+                sk.RoleTag = def.RoleTag;
+                sk.FeelSummary = def.FeelLine;
+                sk.ElementHex = def.ElementHex;
+                sk.Cooldown = def.Cooldown;
+                sk.DamageMult = def.DamageMult;
+                if (sk.CooldownLeft > sk.Cooldown) sk.CooldownLeft = sk.Cooldown;
+
+                sk.Level = (ownedLevels != null && bookId < ownedLevels.Length) ? Math.Max(1, ownedLevels[bookId]) : Math.Max(1, sk.Level);
+                sk.Star = (ownedStars != null && bookId < ownedStars.Length) ? Math.Max(1, ownedStars[bookId]) : 1;
+                sk.RuneIndex = (ownedRunes != null && bookId < ownedRunes.Length) ? Math.Clamp(ownedRunes[bookId], 0, 2) : 0;
+            }
+            _equippedSpiritIds[0] = sp0;
+            _equippedSpiritStars[0] = Math.Max(1, star0);
+            _equippedSpiritIds[1] = sp1;
+            _equippedSpiritStars[1] = Math.Max(1, star1);
         }
 
         public void SyncSkillsAndSpirits(int[] skillLevels, int[] skillRunes, int sp0, int star0, int sp1, int star1)
@@ -513,6 +550,7 @@ namespace ShadowForge.Sim
                 {
                     ScrollSpeed = 1.55f;
                     _pendingStrikes.Clear();
+                    _pendingSkillWaves.Clear();
                     _pendingEnemyStrikes.Clear();
                     _phaseTimer -= dt;
                     if (_phaseTimer <= 0f)
@@ -541,6 +579,7 @@ namespace ShadowForge.Sim
                 {
                     ScrollSpeed = 0f;
                     _pendingStrikes.Clear();
+                    _pendingSkillWaves.Clear();
                     _pendingEnemyStrikes.Clear();
                     _whirlwindTicksLeft = 0;
                     _swordRainWavesLeft = 0;
@@ -562,9 +601,10 @@ namespace ShadowForge.Sim
 
                 // 推进精准命中帧（前摇结束、刀锋触敌瞬间结算伤害与刀光！）
                 TickPendingStrikes(dt);
+                TickPendingSkillWaves(dt);
                 TickPendingEnemyStrikes(dt);
 
-                // 旋风斩多段持续判定
+                // 旋风斩多段持续判定（使用施放时锁定的倍率与符文，支持任意槽位装配与实机试招！）
                 if (_whirlwindTicksLeft > 0)
                 {
                     _whirlwindTickTimer -= dt;
@@ -572,14 +612,12 @@ namespace ShadowForge.Sim
                     {
                         _whirlwindTicksLeft--;
                         _whirlwindTickTimer = 0.16f;
-                        var ww = Skills[(int)SkillId.Whirlwind];
-                        float wwMult = ww.DamageMult * (1f + (ww.Level - 1) * 0.14f) * (ww.RuneIndex == 1 ? 1.28f : 1f);
-                        Emit(new BattleEvent { Type = BattleEventType.HeroStrikeImpact, IntParam = 11 });
-                        DealAoeDamage(wwMult, 2.25f, 0.22f, isSkill: true, lifestealScale: _whirlwindBloodRune ? 2.0f : 1.0f, isWhirlwindTick: true);
+                        Emit(new BattleEvent { Type = BattleEventType.HeroStrikeImpact, IntParam = 11, TargetId = _whirlwindRuneIndex });
+                        DealAoeDamage(_whirlwindDamageMult, 2.25f, 0.22f, isSkill: true, lifestealScale: _whirlwindBloodRune ? 2.0f : 1.0f, isWhirlwindTick: true);
                     }
                 }
 
-                // 万剑归宗多波剑雨判定（所见即所打：先落剑雨特效，0.22s 飞剑真正贯地瞬间再结算伤害，杜绝走着的怪还没被剑碰到就凭空消失！）
+                // 万剑归宗多波剑雨判定（使用施放时锁定的倍率与符文，支持任意槽位装配与实机试招！）
                 if (_swordRainWavesLeft > 0)
                 {
                     _swordRainTimer -= dt;
@@ -587,13 +625,11 @@ namespace ShadowForge.Sim
                     {
                         _swordRainWavesLeft--;
                         _swordRainTimer = 0.28f;
-                        var sr = Skills[(int)SkillId.SwordRain];
-                        float srMult = sr.DamageMult * (1f + (sr.Level - 1) * 0.15f) * (_swordRainSingleBurst ? 1.65f : 1.0f);
-                        Emit(new BattleEvent { Type = BattleEventType.SwordRainStrike, IntParam = _swordRainWavesLeft });
+                        Emit(new BattleEvent { Type = BattleEventType.SwordRainStrike, IntParam = _swordRainWavesLeft, TargetId = _swordRainRuneIndex });
                         _pendingStrikes.Add(new PendingStrike
                         {
                             Delay = 0.22f,
-                            DamageMult = srMult,
+                            DamageMult = _swordRainDamageMult,
                             Reach = _swordRainWavesLeft == 0 ? 4.55f : 4.05f,
                             Knockback = 0.20f,
                             StrikeKind = 14,
@@ -666,6 +702,7 @@ namespace ShadowForge.Sim
                 if (!anyAlive)
                 {
                     _pendingStrikes.Clear();
+                    _pendingSkillWaves.Clear();
                     _pendingEnemyStrikes.Clear();
                     _whirlwindTicksLeft = 0;
                     _swordRainWavesLeft = 0;
@@ -732,6 +769,151 @@ namespace ShadowForge.Sim
                 else
                 {
                     _pendingStrikes[i] = s;
+                }
+            }
+        }
+
+        void TickPendingSkillWaves(float dt)
+        {
+            for (int i = _pendingSkillWaves.Count - 1; i >= 0; i--)
+            {
+                var w = _pendingSkillWaves[i];
+                w.Delay -= dt;
+                if (w.Delay > 0f)
+                {
+                    _pendingSkillWaves[i] = w;
+                    continue;
+                }
+                _pendingSkillWaves.RemoveAt(i);
+
+                float fxX = HeroX + 1.85f;
+                for (int k = 0; k < Enemies.Count; k++)
+                {
+                    if (!Enemies[k].Dead && Enemies[k].X <= MaxVisibleCombatX + 0.6f)
+                    {
+                        fxX = Enemies[k].X;
+                        break;
+                    }
+                }
+                Emit(new BattleEvent
+                {
+                    Type = BattleEventType.HeroSkillWave,
+                    TargetId = w.RuneIndex,
+                    IntParam = w.SkillBookId,
+                    IntParam2 = w.WaveIndex,
+                    FloatParam = fxX,
+                    BoolParam = w.Heavy
+                });
+
+                long totalDealt = 0;
+                bool anyKillOrBreak = false;
+                if (w.DamageMult > 0f)
+                {
+                    float skillFactor = 1f + Stats.SkillDamageBonus;
+                    float missingHpRatio = Stats.MaxHp > 0 ? Math.Clamp(1f - (float)HeroHp / Stats.MaxHp, 0f, 0.85f) : 0f;
+                    float bulwarkDmgBoost = ActiveSpecIndex == 2 ? (1f + missingHpRatio * 0.55f) : 1f;
+                    float shieldShred = w.ShieldShredMult > 0f ? w.ShieldShredMult : 1.75f;
+
+                    for (int k = 0; k < Enemies.Count; k++)
+                    {
+                        var e = Enemies[k];
+                        if (e.Dead || e.X > MaxVisibleCombatX + 0.8f) continue;
+                        if (e.X - HeroX > w.Reach) continue;
+
+                        if (w.DirectBossShieldStripPct > 0f && e.Shield > 0 && e.ShieldMax > 0)
+                        {
+                            long strip = Math.Max(1L, (long)Math.Round(e.ShieldMax * w.DirectBossShieldStripPct));
+                            e.Shield = Math.Max(0L, e.Shield - strip);
+                            if (e.Shield <= 0)
+                            {
+                                anyKillOrBreak = true;
+                                e.IsTelegraphing = false;
+                                e.BossSkillInterruptible = false;
+                                e.ActiveBossSkill = BossSkillKind.None;
+                                e.StunTimer = Math.Max(e.StunTimer, 1.4f);
+                                e.ShieldBreakWeakTimer = Math.Max(e.ShieldBreakWeakTimer, 3.6f);
+                                LastBossShieldBreaks++;
+                                Emit(new BattleEvent { Type = BattleEventType.BossMechanicState, TargetId = e.Id, IntParam = 1, FloatParam = e.ShieldBreakWeakTimer });
+                            }
+                        }
+
+                        float effCritRate = Math.Min(1.0f, Stats.CritRate + (ActiveSpecIndex == 0 ? 0.14f : 0f) + w.ExtraCritRate);
+                        bool isCrit = _rng.NextDouble() < effCritRate;
+                        float variance = 0.93f + (float)_rng.NextDouble() * 0.14f;
+                        float bossFactor = (e.IsBoss || e.IsElite) ? (1f + Stats.BossDamageBonus + w.BossBonusDmgPct) : 1f;
+                        float vulnFactor = e.VulnerableTimer > 0f ? 1.25f : 1f;
+                        float critMult = isCrit ? (Stats.CritMult + w.ExtraCritDmgBonus) : 1f;
+                        double raw = (double)Stats.Attack * w.DamageMult * skillFactor * bossFactor * vulnFactor * bulwarkDmgBoost * variance * critMult;
+                        int dmg = ApplyDamageToEnemy(e, (int)Math.Clamp(Math.Round(raw), 1.0, int.MaxValue / 2.0), isCrit, isTrueDot: w.IgnoreIronArmor, shieldShredMult: shieldShred, emitDamageEvent: true);
+                        totalDealt += dmg;
+                        if (e.Dead) anyKillOrBreak = true;
+
+                        if (!e.Dead)
+                        {
+                            if (w.ApplyVulnerable) e.VulnerableTimer = Math.Max(e.VulnerableTimer, 5.0f);
+                            if (w.BurnStacksToAdd > 0)
+                            {
+                                e.BurnStacks = Math.Min(8, e.BurnStacks + w.BurnStacksToAdd);
+                                e.BurnTimer = Math.Max(e.BurnTimer, 5.5f);
+                                if (e.BurnTickTimer <= 0f) e.BurnTickTimer = 0.55f;
+                            }
+                            if (w.StunSeconds > 0f && !e.IsDummy)
+                            {
+                                e.StunTimer = Math.Max(e.StunTimer, e.IsBoss ? w.StunSeconds * 0.55f : w.StunSeconds);
+                                if (e.IsBoss && e.IsTelegraphing && e.BossSkillInterruptible)
+                                {
+                                    var brokenSkill = e.ActiveBossSkill;
+                                    e.IsTelegraphing = false;
+                                    e.BossSkillInterruptible = false;
+                                    e.ActiveBossSkill = BossSkillKind.None;
+                                    e.SpecialTelegraphTimer = 0f;
+                                    e.SpecialCooldown = Math.Max(e.SpecialCooldown, 5.8f);
+                                    e.VulnerableTimer = Math.Max(e.VulnerableTimer, 4.0f);
+                                    e.ShieldBreakWeakTimer = Math.Max(e.ShieldBreakWeakTimer, 2.4f);
+                                    anyKillOrBreak = true;
+                                    Emit(new BattleEvent { Type = BattleEventType.BossSkillCast, TargetId = e.Id, IntParam = (int)brokenSkill, BoolParam = true });
+                                }
+                            }
+                            if (!e.IsBoss && !e.IsDummy && e.MoveSpeed > 0.01f && w.Knockback > 0f)
+                                e.X = Math.Min(MaxKnockbackX, e.X + w.Knockback * (e.IsElite ? 0.30f : 0.72f));
+                        }
+                    }
+                }
+
+                if (w.LifestealBonusPct > 0f && totalDealt > 0)
+                {
+                    int healAmt = Math.Max(1, (int)Math.Round(totalDealt * w.LifestealBonusPct));
+                    int before = HeroHp;
+                    int after = Math.Min(Stats.MaxHp, HeroHp + healAmt);
+                    HeroHp = after;
+                    int overflow = Math.Max(0, (before + healAmt) - Stats.MaxHp);
+                    if (after > before)
+                        Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = after - before });
+                    if (w.OverflowHealToShield && overflow > 0)
+                    {
+                        HeroShield = Math.Min(Stats.MaxHp, HeroShield + overflow);
+                        HeroShieldTimer = Math.Max(HeroShieldTimer, 5.5f);
+                    }
+                }
+                if (w.HealMaxHpPct > 0f)
+                {
+                    int heal = Math.Max(20, (int)Math.Round(Stats.MaxHp * w.HealMaxHpPct));
+                    int before = HeroHp;
+                    HeroHp = Math.Min(Stats.MaxHp, HeroHp + heal);
+                    if (HeroHp > before)
+                        Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = HeroHp - before });
+                }
+                if (w.ShieldMaxHpPct > 0f)
+                {
+                    int addSh = Math.Max(25, (int)Math.Round(Stats.MaxHp * w.ShieldMaxHpPct));
+                    HeroShield = Math.Min(Stats.MaxHp, HeroShield + addSh);
+                    HeroShieldTimer = Math.Max(HeroShieldTimer, 5.5f);
+                }
+                if (w.RageGain > 0f) AddRage(w.RageGain);
+                if (w.SwordIntentGain > 0f) AddSwordIntent(w.SwordIntentGain);
+                if (w.RefundCdOnKillOrBreak && anyKillOrBreak && w.SourceSlotIdx >= 0 && w.SourceSlotIdx < Skills.Count)
+                {
+                    Skills[w.SourceSlotIdx].CooldownLeft *= 0.60f;
                 }
             }
         }
@@ -1314,6 +1496,7 @@ namespace ShadowForge.Sim
             HeroShield = 0;
             Enemies.Clear();
             _pendingStrikes.Clear();
+            _pendingSkillWaves.Clear();
             _pendingEnemyStrikes.Clear();
             _whirlwindTicksLeft = 0;
             _swordRainWavesLeft = 0;
@@ -1332,6 +1515,7 @@ namespace ShadowForge.Sim
             DungeonResultAnimTimer = 0.65f;
             ScrollSpeed = 0f;
             _pendingStrikes.Clear();
+            _pendingSkillWaves.Clear();
             _pendingEnemyStrikes.Clear();
             _whirlwindTicksLeft = 0;
             _swordRainWavesLeft = 0;
@@ -1726,12 +1910,13 @@ namespace ShadowForge.Sim
             // 自动技能循环（受 AutoCastSkills 与主线魂晶余额控制；主线 0 魂晶时技能自动停放并无缝降级为下方免费普攻平 A，绝不卡死罚站！）
             if (AutoCastSkills && !IsSkillStarvedOfSoul && _skillLockTimer <= 0f && _autoSkillGcd <= 0f)
             {
-                // 优先高光输出大招：万剑归宗 → 崩山裂地 → 墨火旋风 → 破空焰斩；金钟血怒仅在盾弱/需防御或 Boss 战时智能施放
+                // 优先高阶槽位输出大招（槽5→槽3→槽2→槽1→槽4），防护/纯护盾技仅在需防御或 Boss 战时智能施放
                 SkillId[] autoOrder = { SkillId.SwordRain, SkillId.EarthCleave, SkillId.Whirlwind, SkillId.HeavySlash, SkillId.IronShield };
                 for (int k = 0; k < autoOrder.Length; k++)
                 {
                     var sid = autoOrder[k];
-                    if (sid == SkillId.IronShield)
+                    var slotSk = Skills[(int)sid];
+                    if (slotSk.SkillBookId == 3)
                     {
                         bool needDefense = HeroShield <= (int)(Stats.MaxHp * 0.12f)
                                         && (Phase == BattlePhase.BossFight || HeroHp < (int)(Stats.MaxHp * 0.94f) || HasEnemyInRange(MeleeReach + 0.45f));
@@ -1794,9 +1979,10 @@ namespace ShadowForge.Sim
                 return false;
             }
 
-            SkillId[] order = { SkillId.SwordRain, SkillId.EarthCleave, SkillId.Whirlwind, SkillId.HeavySlash };
+            SkillId[] order = { SkillId.SwordRain, SkillId.EarthCleave, SkillId.Whirlwind, SkillId.HeavySlash, SkillId.IronShield };
             for (int i = 0; i < order.Length; i++)
             {
+                if (Skills[(int)order[i]].SkillBookId == 3 && i < order.Length - 1) continue;
                 if (TryCastSkill(order[i], ignoreRage: true, bypassCooldownForOrb: false, out soulSpent))
                 {
                     _orbTapGcd = 0.24f;
@@ -1853,8 +2039,10 @@ namespace ShadowForge.Sim
             if (!sk.Unlocked) return false;
             if (!bypassCooldownForOrb && sk.CooldownLeft > 0f) return false;
             if (!ignoreRage && sk.RageCost > 0f && HeroRage < sk.RageCost) return false;
+            int bookId = Math.Clamp(sk.SkillBookId, 0, SkillAndTalentConfig.TotalHeroSkills - 1);
+            bool selfBuffOnly = bookId == 3;
             float reachCheck = bypassCooldownForOrb ? 6.8f : 5.2f;
-            if (id != SkillId.IronShield && !HasEnemyInRange(reachCheck)) return false;
+            if (!selfBuffOnly && !HasEnemyInRange(reachCheck)) return false;
 
             // 主线刷怪释放技能消耗魂晶（1:1 复刻《无尽宝藏》）：首领战与秘境副本 100% 免费放技！
             if (IsMainMobSkillCostActive && ConsumeSoulForSkillHook != null)
@@ -1866,13 +2054,12 @@ namespace ShadowForge.Sim
                 _soulEmpowerTimer = 8.0f;
                 GainExp(Math.Max(2, soulSpent * 2));
             }
-            // 对标《无尽宝藏》：无论主线或首领战，释放基础/主动技能均稳产 +10 怒气，形成流畅「技能→攒怒→过载爆发」节奏！
-            if (id != SkillId.IronShield)
+            if (!selfBuffOnly)
                 HeroRage = Math.Min(100f, HeroRage + 10f);
 
             // 战意沸腾加成：怒气 >= 60 时自动放大本次技能伤害 +12% 并消耗 35 怒气（绝不阻塞任何技能冷却释放！）
             float rageOverdrive = 1f;
-            if (id != SkillId.IronShield && HeroRage >= 60f)
+            if (!selfBuffOnly && HeroRage >= 60f)
             {
                 rageOverdrive = 1.12f;
                 HeroRage = Math.Max(0f, HeroRage - 35f);
@@ -1882,123 +2069,405 @@ namespace ShadowForge.Sim
                 HeroRage = Math.Max(0f, HeroRage - sk.RageCost);
             }
             float cd = sk.Cooldown;
-            if (id == SkillId.HeavySlash && sk.RuneIndex == 0) cd *= 0.75f; // 疾风符文：CD -25%
+            if (bookId == 0 && sk.RuneIndex == 0) cd *= 0.75f; // 疾风符：CD -25%
             sk.CooldownLeft = cd;
 
-            float levelMult = (1f + (sk.Level - 1) * 0.14f) * rageOverdrive;
             AddSwordIntent(12f);
-            Emit(new BattleEvent { Type = BattleEventType.HeroSkill, IntParam = idx, IntParam2 = soulSpent });
+            ExecuteHeroSkillPayload(bookId, sk.RuneIndex, sk.Level, Math.Max(1, sk.Star), rageOverdrive, soulSpent, idx, isTrialPreview: false);
+            return true;
+        }
 
-            if (id == SkillId.HeavySlash)
+        /// <summary>
+        /// 【实机试招】0 魂晶消耗、0 冷却占用、哪怕尚未拥有神话绝学也能直接在实机战场立刻挥出全套 5 层特效！
+        /// 让玩家在武学殿看一眼文字就忍不住点一下试招，切身体验每一招的炸屏手感！
+        /// </summary>
+        public bool TryCastPreviewSkill(int skillBookId, int runeIndex, int previewLevel = 5, int previewStar = 3)
+        {
+            int bookId = Math.Clamp(skillBookId, 0, SkillAndTalentConfig.TotalHeroSkills - 1);
+            int rune = Math.Clamp(runeIndex, 0, 2);
+            ExecuteHeroSkillPayload(bookId, rune, Math.Max(1, previewLevel), Math.Max(1, previewStar), 1.15f, soulSpent: 0, sourceSlotIdx: -1, isTrialPreview: true);
+            return true;
+        }
+
+        void ExecuteHeroSkillPayload(int bookId, int runeIdx, int skillLv, int skillStar, float rageOverdrive, int soulSpent, int sourceSlotIdx, bool isTrialPreview)
+        {
+            var def = SkillAndTalentConfig.GetHeroSkill(bookId);
+            float starMult = 1f + (Math.Clamp(skillStar, 1, 5) - 1) * 0.18f;
+            float levelMult = (1f + (Math.Max(1, skillLv) - 1) * 0.14f) * starMult * rageOverdrive;
+
+            Emit(new BattleEvent
             {
-                _skillLockTimer = 0.40f;
-                // 分两段沿剑气飞行波前推进命中：0.18s 剑气出鞘扫近身，0.34s 剑气飞至中远段再扫中远目标，彻底杜绝剑气未到怪先死！
-                _pendingStrikes.Add(new PendingStrike
-                {
-                    Delay = 0.18f,
-                    DamageMult = sk.DamageMult * levelMult,
-                    MinReach = 0f,
-                    Reach = 2.15f,
-                    Knockback = 0.36f,
-                    StrikeKind = 10,
-                    Heavy = true,
-                    RageGain = sk.RuneIndex == 2 ? 18f : 0f, // 聚怒符文：回怒 18
-                    ApplyVulnerable = sk.RuneIndex == 1,     // 破甲符文：挂易伤 5s
-                    IsSkill = true
-                });
-                _pendingStrikes.Add(new PendingStrike
-                {
-                    Delay = 0.34f,
-                    DamageMult = sk.DamageMult * levelMult,
-                    MinReach = 2.05f,
-                    Reach = 2.95f,
-                    Knockback = 0.36f,
-                    StrikeKind = 10,
-                    Heavy = true,
-                    ApplyVulnerable = sk.RuneIndex == 1,
-                    IsSkill = true,
-                    SuppressImpactEvent = true
-                });
-            }
-            else if (id == SkillId.Whirlwind)
+                Type = BattleEventType.HeroSkill,
+                TargetId = runeIdx,
+                IntParam = bookId,
+                IntParam2 = soulSpent,
+                BoolParam = isTrialPreview
+            });
+
+            switch (bookId)
             {
-                int ticks = sk.RuneIndex == 0 ? 8 : 6; // 狂飙符文：段数 6->8
-                _skillLockTimer = ticks == 8 ? 1.24f : 0.98f;
-                _whirlwindTicksLeft = ticks;
-                _whirlwindTickTimer = 0.08f;
-                _whirlwindBloodRune = sk.RuneIndex == 2; // 血旋符文：吸血翻倍
-            }
-            else if (id == SkillId.EarthCleave)
-            {
-                _skillLockTimer = 0.68f;
-                _pendingStrikes.Add(new PendingStrike
+                case 0: // 破空焰斩
                 {
-                    Delay = 0.34f, // 精准对齐 HeroRigView EarthCleave 落地暴砸瞬间与熔岩岩刺覆盖区
-                    DamageMult = sk.DamageMult * levelMult,
-                    Reach = 3.45f,
-                    Knockback = 0.56f,
-                    StrikeKind = 12,
-                    Heavy = true,
-                    StunSeconds = sk.RuneIndex == 0 ? 2.0f : 0f, // 震岳符文：眩晕 2s
-                    BonusBossDamage = sk.RuneIndex == 2,         // 斩首符文：对 Boss 额外 +35%
-                    IsSkill = true
-                });
-                if (sk.RuneIndex == 1) // 余震符文：0.24s 后追加二次震地波
-                {
+                    _skillLockTimer = 0.40f;
                     _pendingStrikes.Add(new PendingStrike
                     {
-                        Delay = 0.58f,
-                        DamageMult = 1.65f * levelMult,
-                        Reach = 3.65f,
-                        Knockback = 0.34f,
-                        StrikeKind = 12,
-                        Heavy = false,
+                        Delay = 0.18f,
+                        DamageMult = def.DamageMult * levelMult,
+                        MinReach = 0f,
+                        Reach = 2.15f,
+                        Knockback = 0.36f,
+                        StrikeKind = 10,
+                        Heavy = true,
+                        RageGain = runeIdx == 2 ? 18f : 0f,
+                        ApplyVulnerable = runeIdx == 1,
                         IsSkill = true
                     });
-                }
-            }
-            else if (id == SkillId.IronShield)
-            {
-                _skillLockTimer = 0.25f;
-                if (sk.RuneIndex == 0) // 金钟：高额 35% 护盾
-                {
-                    HeroShield = Math.Min(Stats.MaxHp, HeroShield + (int)Math.Round(Stats.MaxHp * 0.35f * levelMult));
-                    HeroShieldTimer = 6.5f;
-                }
-                else if (sk.RuneIndex == 1) // 血怒：6s 狂暴（攻速+35%、吸血+12%）+ 16% 护盾
-                {
-                    FrenzyTimer = 6.5f;
-                    HeroShield = Math.Min(Stats.MaxHp, HeroShield + (int)Math.Round(Stats.MaxHp * 0.16f * levelMult));
-                    HeroShieldTimer = Math.Max(HeroShieldTimer, 5.0f);
-                }
-                else // 回春：立即回复 24% 最大生命 + 20% 护盾
-                {
-                    int heal = (int)Math.Round(Stats.MaxHp * 0.24f * levelMult);
-                    int before = HeroHp;
-                    HeroHp = Math.Min(Stats.MaxHp, HeroHp + heal);
-                    if (HeroHp > before)
-                        Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = HeroHp - before });
-                    HeroShield = Math.Min(Stats.MaxHp, HeroShield + (int)Math.Round(Stats.MaxHp * 0.20f * levelMult));
-                    HeroShieldTimer = Math.Max(HeroShieldTimer, 5.0f);
-                }
-                Emit(new BattleEvent { Type = BattleEventType.HeroBuffed, IntParam = sk.RuneIndex, FloatParam = HeroShield });
-            }
-            else if (id == SkillId.SwordRain)
-            {
-                _skillLockTimer = 0.45f;
-                _swordRainSingleBurst = sk.RuneIndex == 1;
-                _swordRainWavesLeft = sk.RuneIndex == 0 ? 4 : (sk.RuneIndex == 1 ? 2 : 3);
-                _swordRainTimer = 0.10f;
-                if (sk.RuneIndex == 2) // 灵脉符文：缩短其余技能 45% 剩余冷却
-                {
-                    for (int k = 0; k < Skills.Count; k++)
+                    _pendingStrikes.Add(new PendingStrike
                     {
-                        if (k == idx) continue;
-                        Skills[k].CooldownLeft *= 0.55f;
+                        Delay = 0.34f,
+                        DamageMult = def.DamageMult * levelMult,
+                        MinReach = 2.05f,
+                        Reach = 2.95f,
+                        Knockback = 0.36f,
+                        StrikeKind = 10,
+                        Heavy = true,
+                        ApplyVulnerable = runeIdx == 1,
+                        IsSkill = true,
+                        SuppressImpactEvent = true
+                    });
+                    break;
+                }
+                case 1: // 墨火旋风
+                {
+                    int ticks = runeIdx == 0 ? 8 : 6;
+                    _skillLockTimer = ticks == 8 ? 1.24f : 0.98f;
+                    _whirlwindTicksLeft = ticks;
+                    _whirlwindTickTimer = 0.08f;
+                    _whirlwindRuneIndex = runeIdx;
+                    _whirlwindDamageMult = def.DamageMult * (1f + (Math.Max(1, skillLv) - 1) * 0.14f) * starMult * (runeIdx == 1 ? 1.28f : 1f);
+                    _whirlwindBloodRune = runeIdx == 2;
+                    break;
+                }
+                case 2: // 崩山裂地
+                {
+                    _skillLockTimer = 0.68f;
+                    _pendingStrikes.Add(new PendingStrike
+                    {
+                        Delay = 0.34f,
+                        DamageMult = def.DamageMult * levelMult,
+                        Reach = 3.45f,
+                        Knockback = 0.56f,
+                        StrikeKind = 12,
+                        Heavy = true,
+                        StunSeconds = runeIdx == 0 ? 2.0f : 0f,
+                        BonusBossDamage = runeIdx == 2,
+                        IsSkill = true
+                    });
+                    if (runeIdx == 1)
+                    {
+                        _pendingStrikes.Add(new PendingStrike
+                        {
+                            Delay = 0.58f,
+                            DamageMult = 1.65f * levelMult,
+                            Reach = 3.65f,
+                            Knockback = 0.34f,
+                            StrikeKind = 12,
+                            Heavy = false,
+                            IsSkill = true
+                        });
                     }
+                    break;
+                }
+                case 3: // 金钟血怒
+                {
+                    _skillLockTimer = 0.25f;
+                    if (runeIdx == 0)
+                    {
+                        HeroShield = Math.Min(Stats.MaxHp, HeroShield + (int)Math.Round(Stats.MaxHp * 0.35f * levelMult));
+                        HeroShieldTimer = 6.5f;
+                    }
+                    else if (runeIdx == 1)
+                    {
+                        FrenzyTimer = 6.5f;
+                        HeroShield = Math.Min(Stats.MaxHp, HeroShield + (int)Math.Round(Stats.MaxHp * 0.16f * levelMult));
+                        HeroShieldTimer = Math.Max(HeroShieldTimer, 5.0f);
+                    }
+                    else
+                    {
+                        int heal = (int)Math.Round(Stats.MaxHp * 0.24f * levelMult);
+                        int before = HeroHp;
+                        HeroHp = Math.Min(Stats.MaxHp, HeroHp + heal);
+                        if (HeroHp > before)
+                            Emit(new BattleEvent { Type = BattleEventType.HeroHeal, IntParam = HeroHp - before });
+                        HeroShield = Math.Min(Stats.MaxHp, HeroShield + (int)Math.Round(Stats.MaxHp * 0.20f * levelMult));
+                        HeroShieldTimer = Math.Max(HeroShieldTimer, 5.0f);
+                    }
+                    Emit(new BattleEvent { Type = BattleEventType.HeroBuffed, IntParam = runeIdx, FloatParam = HeroShield });
+                    break;
+                }
+                case 4: // 万剑归宗
+                {
+                    _skillLockTimer = 0.45f;
+                    _swordRainSingleBurst = runeIdx == 1;
+                    _swordRainRuneIndex = runeIdx;
+                    _swordRainDamageMult = def.DamageMult * (1f + (Math.Max(1, skillLv) - 1) * 0.15f) * starMult * rageOverdrive * (_swordRainSingleBurst ? 1.65f : 1.0f);
+                    _swordRainWavesLeft = runeIdx == 0 ? 4 : (runeIdx == 1 ? 2 : 3);
+                    _swordRainTimer = 0.10f;
+                    if (runeIdx == 2 && !isTrialPreview)
+                    {
+                        for (int k = 0; k < Skills.Count; k++)
+                        {
+                            if (k == sourceSlotIdx) continue;
+                            Skills[k].CooldownLeft *= 0.55f;
+                        }
+                    }
+                    break;
+                }
+                case 5: // 寒霜裂冰斩（冰冻控场）
+                {
+                    _skillLockTimer = 0.52f;
+                    _pendingSkillWaves.Add(new PendingSkillWave
+                    {
+                        Delay = 0.24f,
+                        SkillBookId = bookId,
+                        RuneIndex = runeIdx,
+                        WaveIndex = 0,
+                        DamageMult = def.DamageMult * levelMult,
+                        Reach = 4.10f,
+                        Knockback = 0.28f,
+                        StunSeconds = runeIdx == 0 ? 2.2f : 1.5f,
+                        ExtraCritRate = runeIdx == 1 ? 0.25f : 0f,
+                        ExtraCritDmgBonus = runeIdx == 1 ? 0.35f : 0f,
+                        ShieldMaxHpPct = runeIdx == 2 ? 0.18f : 0f,
+                        Heavy = true
+                    });
+                    break;
+                }
+                case 6: // 烈焰炎龙波（火龙灼烧穿甲）
+                {
+                    _skillLockTimer = 0.48f;
+                    _pendingSkillWaves.Add(new PendingSkillWave
+                    {
+                        Delay = 0.22f,
+                        SkillBookId = bookId,
+                        RuneIndex = runeIdx,
+                        WaveIndex = 0,
+                        DamageMult = def.DamageMult * levelMult,
+                        Reach = 5.40f,
+                        Knockback = 0.40f,
+                        BurnStacksToAdd = runeIdx == 0 ? 6 : 3,
+                        ShieldShredMult = runeIdx == 1 ? 2.60f : 1.80f,
+                        LifestealBonusPct = runeIdx == 2 ? 0.15f : 0f,
+                        Heavy = true
+                    });
+                    break;
+                }
+                case 7: // 瞬影五连斩（5~7段高频暴击）
+                {
+                    int slashes = runeIdx == 1 ? 7 : 5;
+                    _skillLockTimer = 0.12f * slashes + 0.14f;
+                    for (int s = 0; s < slashes; s++)
+                    {
+                        _pendingSkillWaves.Add(new PendingSkillWave
+                        {
+                            Delay = 0.10f + s * 0.11f,
+                            SkillBookId = bookId,
+                            RuneIndex = runeIdx,
+                            WaveIndex = s,
+                            DamageMult = def.DamageMult * levelMult,
+                            Reach = 3.85f,
+                            Knockback = 0.10f,
+                            ExtraCritRate = 0.25f,
+                            ExtraCritDmgBonus = runeIdx == 0 ? 0.45f : 0f,
+                            RageGain = runeIdx == 2 ? 5f : 0f,
+                            LifestealBonusPct = runeIdx == 2 ? 0.14f : 0f,
+                            Heavy = s == slashes - 1
+                        });
+                    }
+                    break;
+                }
+                case 8: // 噬血魔刃（巨幅血月十字吸血）
+                {
+                    _skillLockTimer = 0.50f;
+                    if (runeIdx == 1) FrenzyTimer = Math.Max(FrenzyTimer, 5.0f);
+                    _pendingSkillWaves.Add(new PendingSkillWave
+                    {
+                        Delay = 0.25f,
+                        SkillBookId = bookId,
+                        RuneIndex = runeIdx,
+                        WaveIndex = 0,
+                        DamageMult = def.DamageMult * levelMult,
+                        Reach = 4.10f,
+                        Knockback = 0.34f,
+                        LifestealBonusPct = runeIdx == 0 ? 0.55f : 0.35f,
+                        OverflowHealToShield = runeIdx == 0,
+                        ApplyVulnerable = runeIdx == 2,
+                        Heavy = true
+                    });
+                    break;
+                }
+                case 9: // 碧玉青莲阵（4跳回血+震伤）
+                {
+                    _skillLockTimer = 0.36f;
+                    if (runeIdx == 2)
+                    {
+                        HeroShield = Math.Min(Stats.MaxHp, HeroShield + (int)Math.Round(Stats.MaxHp * 0.24f));
+                        HeroShieldTimer = Math.Max(HeroShieldTimer, 6.0f);
+                    }
+                    for (int w = 0; w < 4; w++)
+                    {
+                        _pendingSkillWaves.Add(new PendingSkillWave
+                        {
+                            Delay = 0.20f + w * 0.38f,
+                            SkillBookId = bookId,
+                            RuneIndex = runeIdx,
+                            WaveIndex = w,
+                            DamageMult = def.DamageMult * levelMult,
+                            Reach = 5.20f,
+                            Knockback = 0.14f,
+                            HealMaxHpPct = runeIdx == 0 ? 0.11f : 0.08f,
+                            ApplyVulnerable = runeIdx == 1,
+                            Heavy = w == 0
+                        });
+                    }
+                    break;
+                }
+                case 10: // 紫霄天雷引（5~7道连雷麻痹破招）
+                {
+                    int bolts = runeIdx == 2 ? 7 : 5;
+                    _skillLockTimer = 0.54f;
+                    if (runeIdx == 1 && !isTrialPreview)
+                    {
+                        for (int k = 0; k < Skills.Count; k++)
+                        {
+                            if (k == sourceSlotIdx) continue;
+                            Skills[k].CooldownLeft *= 0.72f;
+                        }
+                    }
+                    for (int b = 0; b < bolts; b++)
+                    {
+                        _pendingSkillWaves.Add(new PendingSkillWave
+                        {
+                            Delay = 0.14f + b * 0.18f,
+                            SkillBookId = bookId,
+                            RuneIndex = runeIdx,
+                            WaveIndex = b,
+                            DamageMult = def.DamageMult * levelMult * (runeIdx == 0 ? 1.30f : 1f),
+                            Reach = 5.60f,
+                            Knockback = 0.16f,
+                            StunSeconds = b == 0 ? (runeIdx == 2 ? 2.2f : 1.6f) : 0.4f,
+                            ShieldShredMult = runeIdx == 0 ? 3.20f : 2.10f,
+                            Heavy = b == 0 || b == bolts - 1
+                        });
+                    }
+                    break;
+                }
+                case 11: // 太极剑域（5~7跳八卦领域）
+                {
+                    int pulses = runeIdx == 1 ? 7 : 5;
+                    _skillLockTimer = 0.44f;
+                    for (int p = 0; p < pulses; p++)
+                    {
+                        _pendingSkillWaves.Add(new PendingSkillWave
+                        {
+                            Delay = 0.18f + p * 0.28f,
+                            SkillBookId = bookId,
+                            RuneIndex = runeIdx,
+                            WaveIndex = p,
+                            DamageMult = def.DamageMult * levelMult,
+                            Reach = 5.60f,
+                            Knockback = 0.12f,
+                            ApplyVulnerable = true,
+                            BossBonusDmgPct = runeIdx == 0 ? 0.30f : 0f,
+                            HealMaxHpPct = runeIdx == 2 ? 0.06f : 0f,
+                            ShieldMaxHpPct = runeIdx == 2 ? 0.05f : 0f,
+                            SwordIntentGain = 3.0f,
+                            Heavy = p == 0
+                        });
+                    }
+                    break;
+                }
+                case 12: // 修罗分身斩（3~4段必暴分身十字斩）
+                {
+                    int hits = runeIdx == 2 ? 4 : 3;
+                    _skillLockTimer = 0.56f;
+                    if (runeIdx == 1) AddSwordIntent(35f);
+                    for (int h = 0; h < hits; h++)
+                    {
+                        _pendingSkillWaves.Add(new PendingSkillWave
+                        {
+                            Delay = 0.15f + h * 0.19f,
+                            SkillBookId = bookId,
+                            RuneIndex = runeIdx,
+                            WaveIndex = h,
+                            DamageMult = def.DamageMult * levelMult,
+                            Reach = 4.65f,
+                            Knockback = 0.24f,
+                            ExtraCritRate = 1.0f,
+                            IgnoreIronArmor = runeIdx == 0,
+                            BossBonusDmgPct = runeIdx == 0 ? 0.35f : 0f,
+                            LifestealBonusPct = (runeIdx == 2 && h == hits - 1) ? 0.40f : 0f,
+                            Heavy = h == hits - 1
+                        });
+                    }
+                    break;
+                }
+                case 13: // 焚天陨星坠（神话·4~5颗巨陨全屏轰炸）
+                {
+                    int meteors = runeIdx == 1 ? 5 : 4;
+                    _skillLockTimer = 0.60f;
+                    if (runeIdx == 2)
+                    {
+                        HeroShield = Math.Min(Stats.MaxHp, HeroShield + (int)Math.Round(Stats.MaxHp * 0.25f));
+                        HeroShieldTimer = Math.Max(HeroShieldTimer, 6.5f);
+                    }
+                    for (int m = 0; m < meteors; m++)
+                    {
+                        _pendingSkillWaves.Add(new PendingSkillWave
+                        {
+                            Delay = 0.18f + m * 0.22f,
+                            SkillBookId = bookId,
+                            RuneIndex = runeIdx,
+                            WaveIndex = m,
+                            DamageMult = def.DamageMult * levelMult,
+                            Reach = 6.00f,
+                            Knockback = 0.36f,
+                            ExtraCritRate = runeIdx == 0 ? 1.0f : 0.25f,
+                            ExtraCritDmgBonus = runeIdx == 0 ? 0.50f : 0f,
+                            StunSeconds = m == 0 ? (runeIdx == 2 ? 2.4f : 1.5f) : 0.4f,
+                            BurnStacksToAdd = 2,
+                            ShieldShredMult = 2.60f,
+                            Heavy = true
+                        });
+                    }
+                    break;
+                }
+                case 14: // 诛仙太古剑（神话·百丈天剑一击斩神）
+                {
+                    _skillLockTimer = 0.66f;
+                    _pendingSkillWaves.Add(new PendingSkillWave
+                    {
+                        Delay = 0.34f,
+                        SkillBookId = bookId,
+                        RuneIndex = runeIdx,
+                        WaveIndex = 0,
+                        DamageMult = def.DamageMult * levelMult,
+                        Reach = 6.20f,
+                        Knockback = 0.62f,
+                        ExtraCritRate = 0.65f,
+                        DirectBossShieldStripPct = runeIdx == 2 ? 0.45f : 0.30f,
+                        BossBonusDmgPct = runeIdx == 0 ? 0.60f : 0.25f,
+                        HealMaxHpPct = runeIdx == 2 ? 0.25f : 0f,
+                        StunSeconds = 1.8f,
+                        ApplyVulnerable = true,
+                        ShieldShredMult = 3.50f,
+                        RefundCdOnKillOrBreak = runeIdx == 1 && !isTrialPreview,
+                        SourceSlotIdx = sourceSlotIdx,
+                        Heavy = true
+                    });
+                    break;
                 }
             }
-            return true;
         }
 
         void DealAoeDamage(float mult, float reach, float knockback, bool isSkill = false,

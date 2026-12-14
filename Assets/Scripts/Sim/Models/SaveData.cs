@@ -56,12 +56,21 @@ namespace ShadowForge.Sim
         public int ForgeEpicPity = 0;
         public int ForgeLegPity = 0;
 
-        // 5. 武学心法、技能符文与 3 套流派预设（全部 100% JsonUtility 友好扁平数组）
+        // 5. 武学心法、15招神技秘籍池、视觉变身符文与 3 套流派预设（全部 100% JsonUtility 友好扁平数组）
         public int ActiveSpecIndex = 0; // 0=狂刃 1=墨风 2=霸体
         public int ActivePresetIndex = 0; // 0..2
         public int[] SkillLevels = new int[] { 1, 1, 1, 1, 1 };
         public int[] SkillRunes = new int[] { 0, 0, 0, 0, 0 };
-        public int[] RuneLevels = new int[] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }; // 5技能×3符文各自等级
+        public int[] EquippedSkillIds = new int[] { 0, 1, 2, 3, 4 }; // 5 个主动槽位当前装配的神技 ID（0..14）
+        public int[] OwnedSkillStars = new int[15];                  // 15 招神技星级（0=未习得，1..5=已习得星级）
+        public int[] OwnedSkillShards = new int[15];                 // 15 招神技升星残页
+        public int[] OwnedSkillLevels = new int[15];                 // 15 招神技各自等级（1..20，0..4 与 SkillLevels 镜像同步）
+        public int[] OwnedSkillRunes = new int[15];                  // 15 招神技各自装配的视觉变身符文（0..2）
+        public int[] PresetSkillIds = new int[15];                   // 3 套预设 × 5 槽装配神技 ID
+        public int SkillGachaPityEpic = 0;                           // 藏经阁 10 抽保底史诗+ 神技计数
+        public int SkillGachaPityLeg = 0;                            // 藏经阁 30 抽保底传说/神话神技计数
+        public int TotalSkillDraws = 0;                              // 藏经阁累计参悟次数
+        public int[] RuneLevels = new int[] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }; // 5核心技×3符文各自等级
         public int[] RuneShards = new int[15];
         public int EngravingPityCounter = 0;
         public int DailyFreeEngravingLeft = 2;
@@ -257,6 +266,59 @@ namespace ShadowForge.Sim
             }
             if (SkillLevels == null || SkillLevels.Length != 5) SkillLevels = new int[] { 1, 1, 1, 1, 1 };
             if (SkillRunes == null || SkillRunes.Length != 5) SkillRunes = new int[] { 0, 0, 0, 0, 0 };
+            if (EquippedSkillIds == null || EquippedSkillIds.Length != 5)
+                EquippedSkillIds = new int[] { 0, 1, 2, 3, 4 };
+            if (OwnedSkillStars == null || OwnedSkillStars.Length != 15)
+            {
+                var next = new int[15];
+                if (OwnedSkillStars != null) Array.Copy(OwnedSkillStars, next, Math.Min(OwnedSkillStars.Length, 15));
+                OwnedSkillStars = next;
+            }
+            if (OwnedSkillStars[0] < 1) OwnedSkillStars[0] = 1; // 初始必拥【破空焰斩】
+            if (OwnedSkillShards == null || OwnedSkillShards.Length != 15)
+            {
+                var next = new int[15];
+                if (OwnedSkillShards != null) Array.Copy(OwnedSkillShards, next, Math.Min(OwnedSkillShards.Length, 15));
+                OwnedSkillShards = next;
+            }
+            if (OwnedSkillLevels == null || OwnedSkillLevels.Length != 15)
+            {
+                var next = new int[15];
+                for (int i = 0; i < 15; i++) next[i] = 1;
+                if (OwnedSkillLevels != null) Array.Copy(OwnedSkillLevels, next, Math.Min(OwnedSkillLevels.Length, 15));
+                for (int i = 0; i < 5; i++) next[i] = Math.Max(1, Math.Max(next[i], SkillLevels[i]));
+                OwnedSkillLevels = next;
+            }
+            else
+            {
+                for (int i = 0; i < 15; i++) if (OwnedSkillLevels[i] < 1) OwnedSkillLevels[i] = 1;
+                for (int i = 0; i < 5; i++)
+                {
+                    int m = Math.Max(1, Math.Max(OwnedSkillLevels[i], SkillLevels[i]));
+                    OwnedSkillLevels[i] = m;
+                    SkillLevels[i] = m;
+                }
+            }
+            if (OwnedSkillRunes == null || OwnedSkillRunes.Length != 15)
+            {
+                var next = new int[15];
+                if (OwnedSkillRunes != null) Array.Copy(OwnedSkillRunes, next, Math.Min(OwnedSkillRunes.Length, 15));
+                for (int i = 0; i < 5; i++) next[i] = Math.Clamp(SkillRunes[i], 0, 2);
+                OwnedSkillRunes = next;
+            }
+            if (PresetSkillIds == null || PresetSkillIds.Length != 15)
+            {
+                PresetSkillIds = new int[15];
+                for (int p = 0; p < 3; p++)
+                    for (int s = 0; s < 5; s++)
+                        PresetSkillIds[p * 5 + s] = s;
+            }
+            // 防老档/异常档把未拥有或重复技能装入槽位：保持合法 0..14 且无重复
+            for (int s = 0; s < 5; s++)
+            {
+                int id = EquippedSkillIds[s];
+                if (id < 0 || id >= 15) EquippedSkillIds[s] = s;
+            }
             if (RuneLevels == null || RuneLevels.Length != 15)
             {
                 RuneLevels = new int[15];
@@ -418,6 +480,19 @@ namespace ShadowForge.Sim
             }
             winner.TotalCavernExplores = Math.Max(winner.TotalCavernExplores, other.TotalCavernExplores);
             winner.TotalSpiritSummons = Math.Max(winner.TotalSpiritSummons, other.TotalSpiritSummons);
+            winner.TotalSkillDraws = Math.Max(winner.TotalSkillDraws, other.TotalSkillDraws);
+            winner.EnsureArrayIntegrity();
+            other.EnsureArrayIntegrity();
+            for (int i = 0; i < 15; i++)
+            {
+                winner.OwnedSkillStars[i] = Math.Max(winner.OwnedSkillStars[i], other.OwnedSkillStars[i]);
+                winner.OwnedSkillShards[i] = Math.Max(winner.OwnedSkillShards[i], other.OwnedSkillShards[i]);
+                winner.OwnedSkillLevels[i] = Math.Max(winner.OwnedSkillLevels[i], other.OwnedSkillLevels[i]);
+                winner.RuneLevels[i] = Math.Max(winner.RuneLevels[i], other.RuneLevels[i]);
+                winner.RuneShards[i] = Math.Max(winner.RuneShards[i], other.RuneShards[i]);
+            }
+            for (int i = 0; i < 5; i++)
+                winner.SkillLevels[i] = Math.Max(winner.SkillLevels[i], winner.OwnedSkillLevels[i]);
             winner.TotalArenaBattles = Math.Max(winner.TotalArenaBattles, other.TotalArenaBattles);
             winner.TotalGuildDonates = Math.Max(winner.TotalGuildDonates, other.TotalGuildDonates);
             if (winner.UnlockedBestiaryIds == null) winner.UnlockedBestiaryIds = new List<int>();

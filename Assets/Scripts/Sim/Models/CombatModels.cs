@@ -236,6 +236,7 @@ namespace ShadowForge.Sim
         DungeonWavePhase,   // 秘境多段推进（IntParam: curPhase, IntParam2: totalPhases, BoolParam: isBossWave）
         SwordIntentUltimate,// 墨火剑意·一指斩天全屏大招（IntParam: totalDmg, IntParam2: hitCount, FloatParam: shieldStripped, BoolParam: manualTap, BoolParam2: anyKillOrBreak）
         SpiritBondCombo,    // 双灵合击羁绊大招（IntParam: bondId 0..3, IntParam2: totalDmg, BoolParam: bossShieldChunked）
+        HeroSkillWave,      // 15 招神技多段/连雷/剑域/分身/陨星视觉与命中波次（TargetId: runeIdx, IntParam: skillBookId, IntParam2: waveIdx, FloatParam: xPos, BoolParam: heavy）
     }
 
     public struct BattleEvent

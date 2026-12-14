@@ -946,7 +946,13 @@ namespace ShadowForge
                         break;
 
                     case BattleEventType.HeroSkill:
-                        var sk = (SkillId)ev.IntParam;
+                    {
+                        int bookId = Math.Clamp(ev.IntParam, 0, SkillAndTalentConfig.TotalHeroSkills - 1);
+                        int runeIdx = Math.Clamp(ev.TargetId, 0, 2);
+                        var skDef = SkillAndTalentConfig.GetHeroSkill(bookId);
+                        var runeDef = SkillAndTalentConfig.GetHeroSkillRune(bookId, runeIdx);
+                        Color runeCol = ArtLib.Hex(runeDef.TintHex);
+
                         if (ev.IntParam2 > 0)
                         {
                             // 每次消耗魂晶放技能时同步触发大球脉冲 + 复刻《无尽宝藏》金色「怒气 +10」飘字！
@@ -954,53 +960,67 @@ namespace ShadowForge
                             string soulCue = ev.IntParam2 >= 2 ? $"怒气+10 · 耗{ev.IntParam2}晶" : "怒气 +10";
                             SpawnFloatingText(soulCue, new Vector3(BattleSim.HeroX - 0.18f, GroundY + 0.55f, 0f), ArtLib.Hex("FFE66D"), 0.86f, false);
                         }
-                        if (sk == SkillId.HeavySlash)
+                        if (ev.BoolParam)
+                        {
+                            // 实机试招清晰横标：明确告知当前施放哪招 + 哪枚变身符文视觉形态！
+                            SpawnFloatingText($"★ 试招 · {skDef.Name}（{runeDef.VisualTag}）", new Vector3(BattleSim.HeroX + 0.8f, GroundY + 2.90f, 0f), runeCol, 1.30f, true);
+                        }
+
+                        if (bookId == 0)
                         {
                             Hero.PlayAnim(HeroAnimState.Attack3);
-                            // 利落剑锋聚气火星（克制预兆，不糊脸）
-                            SpawnHitSparks(new Vector3(BattleSim.HeroX + 0.10f, GroundY + 1.25f, 0f), Hero.GetSlashColor(), 4);
+                            SpawnHitSparks(new Vector3(BattleSim.HeroX + 0.10f, GroundY + 1.25f, 0f), runeCol, 6);
+                            SpawnShockwave(new Vector3(BattleSim.HeroX + 0.35f, GroundY + 0.95f, 0f), runeCol, 1.65f);
                             SpawnDustPuff(new Vector3(BattleSim.HeroX - 0.15f, GroundY + 0.02f, 0f), 2, 0.85f);
                             ProceduralSfx.I?.Play("slash_heavy", 0.80f);
                         }
-                        else if (sk == SkillId.Whirlwind)
+                        else if (bookId == 1)
                         {
                             Hero.PlayAnim(HeroAnimState.Whirlwind);
-                            // 旋风起手贴地电光气浪爆发 + 灰尘涡流（一瞬间拉满气场！）
                             SpawnWhirlwindStartBurst();
+                            SpawnShockwave(new Vector3(BattleSim.HeroX + 0.25f, GroundY + 0.35f, 0f), runeCol, 2.5f);
                             SpawnDustPuff(new Vector3(BattleSim.HeroX + 0.35f, GroundY + 0.03f, 0f), 4, 1.0f);
-                            TriggerScreenFlash(Hero.GetSlashColor(), 0.10f, 0.07f);
+                            TriggerScreenFlash(runeCol, 0.12f, 0.07f);
                             AddShake(0.28f);
-                            SpawnFloatingText("墨火旋风!", new Vector3(BattleSim.HeroX, GroundY + 2.25f, 0f), ArtLib.Hex("38D8F5"), 1.32f, true);
+                            SpawnFloatingText($"{skDef.Name}!", new Vector3(BattleSim.HeroX, GroundY + 2.25f, 0f), runeCol, 1.32f, true);
                             ProceduralSfx.I?.Play("whirlwind", 0.75f);
                         }
-                        else if (sk == SkillId.EarthCleave)
+                        else if (bookId == 2)
                         {
                             Hero.PlayAnim(HeroAnimState.EarthCleave);
-                            // 起跳脚底实感踏尘
                             SpawnDustPuff(new Vector3(BattleSim.HeroX, GroundY + 0.02f, 0f), 4, 1.05f);
-                            SpawnFloatingText("崩山裂地!", new Vector3(BattleSim.HeroX + 0.4f, GroundY + 2.45f, 0f), ArtLib.Hex("FF8C24"), 1.42f, true);
+                            SpawnShockwave(new Vector3(BattleSim.HeroX + 0.2f, GroundY + 0.15f, 0f), runeCol, 2.2f);
+                            SpawnFloatingText($"{skDef.Name}!", new Vector3(BattleSim.HeroX + 0.4f, GroundY + 2.45f, 0f), runeCol, 1.42f, true);
                         }
-                        else if (sk == SkillId.IronShield)
+                        else if (bookId == 3)
                         {
-                            // 金钟血怒 5 层手绘大招演出（与前 3 技能 100% 同级：八卦金阵起手 → 气旋聚能 → 龙纹金钟结界 → 血怒震爆星芒 → 护体余韵！）
-                            int runeIdx = _sim.Skills[(int)SkillId.IronShield].RuneIndex;
                             Hero.PlayAnim(HeroAnimState.Attack2);
                             SpawnIronShieldCastChoreography(runeIdx);
-                            TriggerScreenFlash(runeIdx == 1 ? ArtLib.Hex("FF6B3D") : (runeIdx == 2 ? ArtLib.Hex("4BF27C") : ArtLib.Hex("FFE068")), 0.16f, 0.09f);
+                            TriggerScreenFlash(runeCol, 0.16f, 0.09f);
                             TriggerHitStop(0.036f);
                             AddShake(0.34f);
                             ProceduralSfx.I?.Play("upgrade", 0.86f);
                         }
-                        else if (sk == SkillId.SwordRain)
+                        else if (bookId == 4)
                         {
-                            // 万剑归宗 5 层手绘大招演出：起手天幕太极剑阵展开 → 多波手绘青金飞剑贯地 → 星芒爆裂 + 地面剑痕残影！
                             Hero.PlayAnim(HeroAnimState.Attack2);
                             SpawnSwordRainPortal();
-                            TriggerScreenFlash(ArtLib.Hex("38E0FF"), 0.16f, 0.10f);
+                            SpawnShockwave(new Vector3(BattleSim.HeroX + 0.8f, GroundY + 2.65f, 0f), runeCol, 2.8f);
+                            TriggerScreenFlash(runeCol, 0.16f, 0.10f);
                             AddShake(0.36f);
-                            SpawnFloatingText("万剑归宗!", new Vector3(BattleSim.HeroX + 0.35f, GroundY + 2.55f, 0f), ArtLib.Hex("6CF5FF"), 1.46f, true);
+                            SpawnFloatingText($"{skDef.Name}!", new Vector3(BattleSim.HeroX + 0.35f, GroundY + 2.55f, 0f), runeCol, 1.46f, true);
                             ProceduralSfx.I?.Play("sword_rain", 0.88f);
                         }
+                        else
+                        {
+                            // 10 招全新可收集稀世神技（5..14）专属起手动画 + 符文变身辉光 + 招式呼喝！
+                            SpawnCollectedHeroSkillCast(bookId, runeIdx, skDef, runeCol);
+                        }
+                        break;
+                    }
+
+                    case BattleEventType.HeroSkillWave:
+                        SpawnCollectedHeroSkillWave(ev.IntParam, ev.TargetId, ev.IntParam2, ev.FloatParam, ev.BoolParam);
                         break;
 
                     case BattleEventType.HeroStrikeImpact:
@@ -1965,6 +1985,270 @@ namespace ShadowForge
                 });
                 SpawnDustPuff(new Vector3(gx, GroundY + 0.04f, 0f), 2, 0.90f, 0.20f + c * 0.06f);
             }
+        }
+
+        /// <summary>10 招全新可收集国潮神技（5..14）起手前摇演出 + 符文变身元素爆发。</summary>
+        void SpawnCollectedHeroSkillCast(int bookId, int runeIdx, HeroSkillBookDef def, Color runeCol)
+        {
+            Vector3 heroPos = new Vector3(BattleSim.HeroX, GroundY + 0.95f, 0f);
+            HeroAnimState anim = bookId switch
+            {
+                5 or 14 => HeroAnimState.EarthCleave,
+                7 or 12 => HeroAnimState.Whirlwind,
+                6 or 8 => HeroAnimState.Attack3,
+                _ => HeroAnimState.Attack2
+            };
+            Hero.PlayAnim(anim);
+            SpawnDustPuff(new Vector3(BattleSim.HeroX - 0.1f, GroundY + 0.02f, 0f), bookId >= 13 ? 5 : 3, 1.05f);
+            SpawnHitSparks(heroPos + new Vector3(0.2f, 0.25f, 0f), runeCol, bookId >= 13 ? 10 : 6);
+            SpawnShockwave(heroPos, runeCol, bookId >= 13 ? 3.2f : 2.1f);
+            TriggerScreenFlash(runeCol, bookId >= 13 ? 0.24f : 0.14f, bookId >= 13 ? 0.14f : 0.08f);
+            AddShake(bookId >= 13 ? 0.42f : 0.24f);
+            SpawnFloatingText($"{def.Name}!", new Vector3(BattleSim.HeroX + 0.35f, GroundY + 2.48f, 0f), runeCol, bookId >= 13 ? 1.54f : 1.38f, true);
+
+            string sfx = bookId switch
+            {
+                5 => "cleave",
+                6 => "slash_heavy",
+                7 => "whirlwind",
+                8 => "slash_heavy",
+                9 => "upgrade",
+                10 => "sword_rain",
+                11 => "upgrade",
+                12 => "whirlwind",
+                13 => "boss_slam",
+                _ => "cleave"
+            };
+            ProceduralSfx.I?.Play(sfx, bookId >= 13 ? 0.94f : 0.82f);
+
+            // 领域类起手即刻铺开大地法阵（碧玉青莲阵 / 太极剑域）与天际裂隙预兆（诛仙太古剑）
+            if (bookId == 9)
+            {
+                Vector3 c = new Vector3(BattleSim.HeroX + 0.65f, GroundY + 0.42f, 0f);
+                SpawnDualPassOpticalFx("LotusCastSeal", c, 0f, ArtLib.HeroFxLotusSeal, 148,
+                    Color.Lerp(Color.white, runeCol, 0.32f), runeCol, 1.35f,
+                    new Vector3(0.55f, 0.42f, 1f), new Vector3(2.35f, 1.85f, 1f), Vector3.zero, 45f, false);
+            }
+            else if (bookId == 11)
+            {
+                Vector3 c = new Vector3(BattleSim.HeroX + 1.55f, GroundY + 0.35f, 0f);
+                SpawnDualPassOpticalFx("TaijiCastDomain", c, 0f, ArtLib.HeroFxTaijiDomain, 98,
+                    Color.Lerp(Color.white, runeCol, 0.26f), runeCol, 1.65f,
+                    new Vector3(0.70f, 0.48f, 1f), new Vector3(3.10f, 2.05f, 1f), Vector3.zero, -78f, false);
+            }
+            else if (bookId == 14)
+            {
+                Vector3 sky = new Vector3(BattleSim.HeroX + 1.75f, GroundY + 4.35f, 0f);
+                SpawnShockwave(sky, runeCol, 3.8f);
+                SpawnHitSparks(sky, ArtLib.Hex("FFF6CC"), 12);
+            }
+        }
+
+        /// <summary>10 招全新神技（5..14）双通 AlphaBlend + AdditiveSoft 光学特效波次编排（零黑晕、明背景高饱和、符文真实变色！）。</summary>
+        void SpawnCollectedHeroSkillWave(int bookId, int runeIdx, int waveIdx, float targetX, bool heavy)
+        {
+            var rDef = SkillAndTalentConfig.GetHeroSkillRune(bookId, runeIdx);
+            Color runeCol = ArtLib.Hex(rDef.TintHex);
+            Color coreTint = Color.Lerp(Color.white, runeCol, 0.35f);
+            float baseX = Mathf.Clamp(targetX, BattleSim.HeroX + 0.85f, BattleSim.MaxVisibleCombatX + 0.2f);
+
+            switch (bookId)
+            {
+                case 5: // 寒霜裂冰斩：破土玄冰剑刺 + 极寒霜环
+                {
+                    Vector3 gPos = new Vector3(baseX, GroundY + 0.02f, 0f);
+                    SpawnDualPassOpticalFx("FrostSpears", gPos, 0f, ArtLib.HeroFxFrostSpears, 154,
+                        coreTint, runeCol, 0.62f,
+                        new Vector3(0.85f, 0.32f, 1f), new Vector3(2.15f, 2.05f, 1f), Vector3.zero, 0f, true);
+                    var novaSp = ArtLib.Load("Fx/fx_boss_frost_nova") ?? ArtLib.ShockWave;
+                    SpawnDualPassOpticalFx("FrostNovaRing", gPos + Vector3.up * 0.25f, 0f, novaSp, 148,
+                        coreTint, runeCol, 0.48f,
+                        new Vector3(0.65f, 0.38f, 1f), new Vector3(2.65f, 1.35f, 1f), Vector3.zero, 25f, false);
+                    SpawnHitSparks(gPos + Vector3.up * 0.95f, runeCol, 10);
+                    SpawnDustPuff(gPos, 5, 1.1f);
+                    AddSlamPunch(0.18f);
+                    TriggerHitStop(0.042f);
+                    AddShake(0.44f);
+                    ProceduralSfx.I?.Play("cleave", 0.86f);
+                    break;
+                }
+                case 6: // 烈焰炎龙波：巨幅咆哮炎龙横贯全屏推进
+                {
+                    Vector3 start = new Vector3(BattleSim.HeroX + 0.75f, GroundY + 1.05f, 0f);
+                    SpawnDualPassOpticalFx("DragonWave", start, 0f, ArtLib.HeroFxDragonWave, 158,
+                        coreTint, runeCol, 0.54f,
+                        new Vector3(1.15f, 0.95f, 1f), new Vector3(2.55f, 1.85f, 1f), new Vector3(5.4f, 0.12f, 0f), 0f, false);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Vector3 p = new Vector3(BattleSim.HeroX + 1.2f + k * 1.15f, GroundY + 0.85f, 0f);
+                        SpawnHitSparks(p, runeCol, 6);
+                        SpawnDustPuff(new Vector3(p.x, GroundY + 0.04f, 0f), 2, 0.95f, k * 0.05f);
+                    }
+                    TriggerScreenFlash(runeCol, 0.18f, 0.10f);
+                    TriggerHitStop(0.036f);
+                    AddShake(0.42f);
+                    ProceduralSfx.I?.Play("crit", 0.85f);
+                    break;
+                }
+                case 7: // 瞬影五连斩：高频错角紫电/青电月牙瞬斩连闪
+                {
+                    float ox = baseX + ((waveIdx % 3) - 1) * 0.45f;
+                    float oy = GroundY + 0.85f + (waveIdx % 2 == 0 ? 0.30f : -0.10f);
+                    float ang = (waveIdx % 2 == 0 ? 22f : -28f) + waveIdx * 7f;
+                    SpawnDualPassOpticalFx($"PhantomSlash_{waveIdx}", new Vector3(ox, oy, 0f), ang, ArtLib.HeroFxPhantomSlash, 156,
+                        coreTint, runeCol, 0.24f,
+                        new Vector3(0.95f, 0.85f, 1f), new Vector3(1.95f, 1.55f, 1f), new Vector3(1.4f, 0f, 0f), 0f, false);
+                    SpawnHitSparks(new Vector3(ox, oy, 0f), runeCol, heavy ? 8 : 4);
+                    AddShake(heavy ? 0.30f : 0.12f);
+                    if (heavy) TriggerHitStop(0.034f);
+                    ProceduralSfx.I?.Play(heavy ? "crit" : "slash", heavy ? 0.82f : 0.48f);
+                    break;
+                }
+                case 8: // 噬血魔刃：猩红巨幅血月十字斩 + 血气回流治疗星尘
+                {
+                    Vector3 pos = new Vector3(baseX, GroundY + 1.08f, 0f);
+                    var clawSp = ArtLib.Load("Fx/fx_boss_blood_claw") ?? ArtLib.HeroFxCloneCross;
+                    SpawnDualPassOpticalFx("BloodMoonSlash", pos, -6f, clawSp, 158,
+                        coreTint, runeCol, 0.46f,
+                        new Vector3(0.95f, 0.95f, 1f), new Vector3(2.35f, 2.20f, 1f), Vector3.zero, 0f, false);
+                    SpawnShockwave(pos, runeCol, 2.9f);
+                    SpawnHitSparks(pos, runeCol, 10);
+                    SpawnHitSparks(new Vector3(BattleSim.HeroX, GroundY + 1.0f, 0f), ArtLib.Hex("FF5C78"), 6);
+                    TriggerScreenFlash(runeCol, 0.18f, 0.09f);
+                    TriggerHitStop(0.045f);
+                    AddShake(0.46f);
+                    ProceduralSfx.I?.Play("crit", 0.88f);
+                    break;
+                }
+                case 9: // 碧玉青莲阵：4 跳圣莲灵波绽放 + 翠玉回血粒子
+                {
+                    Vector3 c = new Vector3(BattleSim.HeroX + 0.95f, GroundY + 0.65f, 0f);
+                    SpawnDualPassOpticalFx($"LotusPulse_{waveIdx}", c, waveIdx * 18f, ArtLib.HeroFxLotusSeal, 150,
+                        coreTint, runeCol, 0.42f,
+                        new Vector3(0.95f, 0.72f, 1f), new Vector3(2.15f, 1.65f, 1f), Vector3.zero, 30f, false);
+                    SpawnShockwave(c, runeCol, 2.8f);
+                    SpawnHitSparks(new Vector3(BattleSim.HeroX, GroundY + 1.15f, 0f), ArtLib.Hex("68FFAE"), 7);
+                    AddShake(0.14f);
+                    ProceduralSfx.I?.Play("upgrade", 0.56f);
+                    break;
+                }
+                case 10: // 紫霄天雷引：5~7 道九霄天雷纵贯劈落全场
+                {
+                    float tx = Mathf.Clamp(BattleSim.HeroX + 1.15f + (waveIdx % 4) * 0.78f, BattleSim.HeroX + 0.9f, BattleSim.MaxVisibleCombatX);
+                    Vector3 gPos = new Vector3(tx, GroundY + 0.02f, 0f);
+                    SpawnDualPassOpticalFx($"ThunderPillar_{waveIdx}", gPos, UnityEngine.Random.Range(-5f, 5f), ArtLib.HeroFxThunderPillar, 160,
+                        coreTint, runeCol, 0.34f,
+                        new Vector3(0.85f, 1.45f, 1f), new Vector3(1.55f, 2.35f, 1f), Vector3.zero, 0f, true);
+                    SpawnShockwave(gPos + Vector3.up * 0.18f, runeCol, heavy ? 2.8f : 2.0f);
+                    SpawnHitSparks(gPos + Vector3.up * 0.9f, runeCol, heavy ? 9 : 5);
+                    SpawnDustPuff(gPos, 3, 1.0f);
+                    TriggerScreenFlash(runeCol, heavy ? 0.18f : 0.09f, 0.06f);
+                    AddShake(heavy ? 0.42f : 0.20f);
+                    if (heavy) TriggerHitStop(0.036f);
+                    ProceduralSfx.I?.Play(heavy ? "cleave" : "crit", heavy ? 0.86f : 0.62f);
+                    break;
+                }
+                case 11: // 太极剑域：八卦域内多波阴阳剑罡绞杀
+                {
+                    float tx = Mathf.Clamp(baseX + ((waveIdx % 3) - 1) * 0.65f, BattleSim.HeroX + 0.8f, BattleSim.MaxVisibleCombatX);
+                    Vector3 p = new Vector3(tx, GroundY + 0.95f, 0f);
+                    SpawnDualPassOpticalFx($"TaijiPulse_{waveIdx}", p, waveIdx * 36f, ArtLib.HeroFxTaijiDomain, 152,
+                        coreTint, runeCol, 0.36f,
+                        new Vector3(0.75f, 0.55f, 1f), new Vector3(2.15f, 1.60f, 1f), Vector3.zero, -90f, false);
+                    SpawnHitSparks(p, runeCol, 6);
+                    AddShake(0.16f);
+                    ProceduralSfx.I?.Play("slash", 0.54f);
+                    break;
+                }
+                case 12: // 修罗分身斩：墨影双刀必暴十字交叉斩
+                {
+                    float tx = Mathf.Clamp(baseX + (waveIdx % 2 == 0 ? -0.25f : 0.35f), BattleSim.HeroX + 0.9f, BattleSim.MaxVisibleCombatX);
+                    Vector3 p = new Vector3(tx, GroundY + 1.05f, 0f);
+                    SpawnDualPassOpticalFx($"CloneCross_{waveIdx}", p, (waveIdx - 1) * 14f, ArtLib.HeroFxCloneCross, 159,
+                        coreTint, runeCol, 0.34f,
+                        new Vector3(0.92f, 0.92f, 1f), new Vector3(2.30f, 2.15f, 1f), new Vector3(0.8f, 0f, 0f), 0f, false);
+                    SpawnShockwave(p, runeCol, heavy ? 3.1f : 2.1f);
+                    SpawnHitSparks(p, runeCol, heavy ? 11 : 6);
+                    if (heavy) { TriggerScreenFlash(runeCol, 0.20f, 0.09f); TriggerHitStop(0.048f); }
+                    AddShake(heavy ? 0.48f : 0.24f);
+                    ProceduralSfx.I?.Play("crit", heavy ? 0.90f : 0.68f);
+                    break;
+                }
+                case 13: // 焚天陨星坠（神话）：天外巨陨连环斜坠爆熔岩柱！
+                {
+                    float tx = Mathf.Clamp(BattleSim.HeroX + 1.15f + (waveIdx % 4) * 0.72f, BattleSim.HeroX + 0.95f, BattleSim.MaxVisibleCombatX);
+                    Vector3 gPos = new Vector3(tx, GroundY + 0.04f, 0f);
+                    var meteorSp = ArtLib.Load("Fx/fx_boss_meteor_burst") ?? ArtLib.HeroFxDragonWave;
+                    var magmaSp = ArtLib.Load("Fx/fx_boss_magma_pillar") ?? ArtLib.EarthCleaveFrames[1];
+                    SpawnDualPassOpticalFx($"MythicMeteor_{waveIdx}", gPos + new Vector3(-0.9f, 2.3f, 0f), -42f, meteorSp, 162,
+                        coreTint, runeCol, 0.32f,
+                        new Vector3(1.20f, 1.20f, 1f), new Vector3(2.15f, 2.15f, 1f), new Vector3(3.1f, -6.8f, 0f), 0f, false);
+                    SpawnDualPassOpticalFx($"MythicMagma_{waveIdx}", gPos, 0f, magmaSp, 160,
+                        coreTint, runeCol, 0.48f,
+                        new Vector3(1.05f, 0.42f, 1f), new Vector3(1.95f, 2.05f, 1f), Vector3.zero, 0f, true);
+                    SpawnShockwave(gPos + Vector3.up * 0.15f, runeCol, 3.2f);
+                    SpawnHitSparks(gPos + Vector3.up * 0.9f, ArtLib.Hex("FFE678"), 11);
+                    SpawnDustPuff(gPos, 5, 1.25f);
+                    TriggerScreenFlash(runeCol, 0.22f, 0.10f);
+                    AddSlamPunch(0.20f);
+                    AddShake(0.54f);
+                    if (waveIdx == 0) TriggerHitStop(0.055f);
+                    ProceduralSfx.I?.Play("boss_slam", 0.90f);
+                    break;
+                }
+                case 14: // 诛仙太古剑（神话）：百丈黄金太古神剑从天劈落斩神！
+                {
+                    Vector3 gPos = new Vector3(baseX, GroundY + 0.02f, 0f);
+                    // 天剑主刀身从天贯下并稳稳钉地留驻辉光
+                    SpawnDualPassOpticalFx("GodSwordDescend", gPos + new Vector3(0f, 2.8f, 0f), 0f, ArtLib.HeroFxGodSwordBlade, 166,
+                        coreTint, runeCol, 0.20f,
+                        new Vector3(2.15f, 2.55f, 1f), new Vector3(2.40f, 2.85f, 1f), new Vector3(0f, -13.5f, 0f), 0f, false);
+                    SpawnDualPassOpticalFx("GodSwordImpact", gPos, 0f, ArtLib.HeroFxGodSwordBlade, 165,
+                        Color.white, runeCol, 0.78f,
+                        new Vector3(2.35f, 2.75f, 1f), new Vector3(2.55f, 2.95f, 1f), Vector3.zero, 0f, true);
+                    SpawnDualPassOpticalFx("GodSwordSeal", gPos + Vector3.up * 0.18f, 0f, ArtLib.HeroFxTaijiDomain, 152,
+                        coreTint, runeCol, 0.68f,
+                        new Vector3(1.1f, 0.55f, 1f), new Vector3(3.6f, 1.75f, 1f), Vector3.zero, 40f, false);
+                    SpawnShockwave(gPos + Vector3.up * 0.20f, runeCol, 4.4f);
+                    SpawnShockwave(gPos + Vector3.up * 0.85f, ArtLib.Hex("FFF9D0"), 3.2f);
+                    SpawnHitSparks(gPos + Vector3.up * 1.1f, ArtLib.Hex("FFE97A"), 16);
+                    SpawnDustPuff(gPos, 7, 1.45f);
+                    TriggerScreenFlash(ArtLib.Hex("FFF2B0"), 0.34f, 0.16f);
+                    TriggerHitStop(0.072f);
+                    AddSlamPunch(0.28f);
+                    AddShake(0.84f);
+                    ProceduralSfx.I?.Play("cleave", 0.98f);
+                    break;
+                }
+            }
+        }
+
+        void SpawnDualPassOpticalFx(string name, Vector3 pos, float rotZ, Sprite sp, int sortingOrder,
+            Color baseTint, Color glowTint, float life, Vector3 startScale, Vector3 endScale,
+            Vector3 vel, float spinDeg, bool pinBottom)
+        {
+            if (sp == null) return;
+            var srCore = CreateFxObj(name, pos, rotZ, sp, sortingOrder, baseTint, FxMatKind.Normal);
+            _fxList.Add(new TransientFx
+            {
+                Go = srCore.gameObject, Sr = srCore, Life = life,
+                Vel = vel, RotSpeed = spinDeg,
+                StartScale = startScale, EndScale = endScale,
+                ScalePower = 5f, FadeStartU = 0.52f,
+                PinBottom = pinBottom, PinBottomY = GroundY - 0.02f,
+                BaseCol = baseTint
+            });
+            Color gCol = new Color(glowTint.r, glowTint.g, glowTint.b, 0.64f);
+            var srGlow = CreateFxObj(name + "_Glow", pos, rotZ, sp, sortingOrder + 1, gCol, FxMatKind.AdditiveSoft);
+            _fxList.Add(new TransientFx
+            {
+                Go = srGlow.gameObject, Sr = srGlow, Life = life * 0.90f,
+                Vel = vel, RotSpeed = spinDeg,
+                StartScale = startScale * 1.12f, EndScale = endScale * 1.16f,
+                ScalePower = 5f, FadeStartU = 0.42f,
+                PinBottom = pinBottom, PinBottomY = GroundY - 0.02f,
+                BaseCol = gCol
+            });
         }
 
         void SyncHeroVisualEquipment(bool playPopFx = false)

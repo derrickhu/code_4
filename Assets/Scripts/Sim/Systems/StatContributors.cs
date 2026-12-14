@@ -256,16 +256,37 @@ namespace ShadowForge.Sim
             if (totalRuneLevels > 0)
                 ctx.AddOffenseVitalPct(Math.Min(0.22f, totalRuneLevels * 0.0016f));
 
-            // 主动技能等级修为同步计入面板战力（消灭「耗残卷升技能却战力 +0」的体验断层！）
-            if (profile.SkillLevels != null)
+            // 主动技能等级修为 + 15 招神技秘籍图鉴星级永久加成（新秘籍 1★ 立涨、首发技 2★+ 升星立涨！）
+            for (int s = 0; s < SkillAndTalentConfig.TotalHeroSkills; s++)
             {
-                for (int s = 0; s < 5 && s < profile.SkillLevels.Length; s++)
+                bool owned = s < 5 || (profile.OwnedSkillStars != null && s < profile.OwnedSkillStars.Length && profile.OwnedSkillStars[s] > 0);
+                if (!owned) continue;
+                int ownedLv = (profile.OwnedSkillLevels != null && s < profile.OwnedSkillLevels.Length) ? profile.OwnedSkillLevels[s] : 1;
+                int legacyLv = (s < 5 && profile.SkillLevels != null && s < profile.SkillLevels.Length) ? profile.SkillLevels[s] : 1;
+                int skLv = Math.Max(1, Math.Max(ownedLv, legacyLv)) - 1;
+                if (skLv > 0)
                 {
-                    int skLv = Math.Max(1, profile.SkillLevels[s]) - 1;
-                    if (skLv <= 0) continue;
                     stats.Attack += skLv * 14;
                     stats.SkillDamageBonus += skLv * 0.012f;
                 }
+            }
+
+            if (profile.OwnedSkillStars != null)
+            {
+                int bonusBooks = 0;
+                for (int s = 0; s < SkillAndTalentConfig.TotalHeroSkills && s < profile.OwnedSkillStars.Length; s++)
+                {
+                    int star = profile.OwnedSkillStars[s];
+                    if (star <= 0) continue;
+                    if (s < 5 && star <= 1) continue;
+                    bonusBooks++;
+                    SkillAndTalentConfig.CalcHeroSkillCodexBonus(s, star, out int cAtk, out int cHp, out float cSk);
+                    stats.Attack += cAtk;
+                    stats.MaxHp += cHp;
+                    stats.SkillDamageBonus += cSk;
+                }
+                if (bonusBooks > 0)
+                    ctx.AddOffenseVitalPct(Math.Min(0.24f, bonusBooks * 0.015f));
             }
         }
     }

@@ -305,6 +305,7 @@ namespace ShadowForge.Sim
                         AddCurrency(CurrencyType.SoulStone, clearSoul);
                         _lastMartialVisitUtcSec = -999999; // 过关节点刷新强化提醒静默期
                         _lastRuneTabVisitUtcSec = -999999;
+                        SyncOwnedHeroSkillMilestones(true);
                         CommitMutation(MutationFlags.AutoSettings | MutationFlags.Loadout | MutationFlags.Unlocks | MutationFlags.Quests | MutationFlags.Save);
                         Events.PublishStageCleared(clearedStage);
                         break;

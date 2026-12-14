@@ -162,6 +162,16 @@ namespace ShadowForge
             return Load(key) ?? CircleSoft;
         }
 
+        // 15 招主角可收集神技专属手绘光学特效贴图（零黑晕光学去底，供 BattleStageView 双通 AlphaBlend + AdditiveSoft 编排）
+        public static Sprite HeroFxThunderPillar => Load("Fx/fx_skill_thunder_pillar") ?? SparkStar;
+        public static Sprite HeroFxDragonWave => Load("Fx/fx_skill_dragon_wave") ?? SlashArc;
+        public static Sprite HeroFxLotusSeal => Load("Fx/fx_skill_lotus_seal") ?? CircleRing;
+        public static Sprite HeroFxPhantomSlash => Load("Fx/fx_skill_phantom_slash") ?? SlashArc;
+        public static Sprite HeroFxTaijiDomain => Load("Fx/fx_skill_taiji_domain") ?? CircleRing;
+        public static Sprite HeroFxCloneCross => Load("Fx/fx_skill_clone_cross") ?? SlashArc;
+        public static Sprite HeroFxGodSwordBlade => Load("Fx/fx_skill_godsword_blade") ?? SparkStar;
+        public static Sprite HeroFxFrostSpears => Load("Fx/fx_skill_frost_spears") ?? SparkStar;
+
         public static Material CreateWhirlVortexMaterial(int mode, bool additive)
         {
             var sh = LoadShader("Shaders/WhirlVortex", "ShadowForge/WhirlVortex");

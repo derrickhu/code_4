@@ -70,8 +70,7 @@ namespace ShadowForge
                 }
             });
             bool isWeapon = slot == EquipSlot.Weapon;
-            bool isWide = slot == EquipSlot.Charm;
-            var silSize = isWeapon ? new Vector2(size.x * 0.60f, size.y * 0.62f) : (isWide ? new Vector2(size.x * 0.66f, size.y * 0.56f) : new Vector2(size.x * 0.58f, size.y * 0.56f));
+            var silSize = isWeapon ? new Vector2(size.x * 0.60f, size.y * 0.62f) : new Vector2(size.x * 0.58f, size.y * 0.56f);
             _slotSils[idx] = UiTokens.AddIcon(rt, "Silhouette", UiTokens.UiSprite($"ui_sil_{idx}"), new Vector2(0.5f, 0.50f), Vector2.zero, silSize, new Color(1f, 1f, 1f, 0.92f));
 
             // 层 2：已穿戴时的水彩晕光品阶底 + 粗焦墨高光外框

@@ -7,7 +7,7 @@ namespace ShadowForge.UI
         None = 0,
         Sect = 1,         // 宗门（聚灵阵 / 签到 / 图鉴）
         Spirit = 2,       // 剑灵阁
-        Martial = 3,      // 武学殿（心法树 / 符文 / 刻印 / 赐福 / 强化）
+        Martial = 3,      // 武学殿（神技装配 / 流派心法 / 藏经阁）
         Furnace = 4,      // 世界之树（装备掉落概率升级表 / 倒计时加速）
         WorldTree = 4,    // 语义别名：世界之树
         Dungeon = 5,      // 妖窟秘境（4 副本 + 灵脉洞穴）
@@ -17,7 +17,8 @@ namespace ShadowForge.UI
         Guild = 9,        // 仙盟（公会：捐献 / 科技 / 讨伐魔尊 / 仙盟宝阁）
         Arena = 10,       // 演武场（竞技场：段位排位 / 对手列表 / 荣誉兑换）
         BossPreview = 11, // 关卡首领挑战预览弹窗（对标《无尽宝藏》顶部 Boss 弹窗！）
-        SoulAltar = 12    // 魂晶聚灵台（战斗催化倍率快切 / 聚魂直爆 / 纯IAA补给闭环）
+        SoulAltar = 12,   // 魂晶聚灵台（战斗催化倍率快切 / 聚魂直爆 / 纯IAA补给闭环）
+        SlotEnhance = 13  // 神兵锻造 · 12 槽全身强化（100% 换装继承 + 共鸣加成，从武学殿剥离归位装备侧）
     }
 
     /// <summary>

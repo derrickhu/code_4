@@ -587,8 +587,7 @@ namespace ShadowForge.UI
                     "全身强化", UiBtnStyle.Crimson, 34, () =>
                     {
                         HideSubModal();
-                        _martialTab = 3;
-                        _router.OpenDrawer(DrawerKind.Martial);
+                        _router.OpenDrawer(DrawerKind.SlotEnhance);
                     });
             });
         }

@@ -84,15 +84,21 @@ namespace ShadowForge.Sim
 
     public sealed class SkillSlotState
     {
-        public SkillId Id;
+        public SkillId Id;          // 槽位索引 0..4（固定 5 个主动技能槽）
+        public int SkillBookId;     // 当前槽位装配的神技秘籍 ID（0..14，支持 15 招自由切换！）
         public string Name;
         public string IconKey;
+        public Rarity Rarity = Rarity.Rare;
+        public string RoleTag = "";
+        public string FeelSummary = "";
+        public string ElementHex = "FF7A38";
         public float Cooldown;
         public float CooldownLeft;
         public float RageCost;
         public bool Unlocked;
         public float DamageMult;
         public int Level = 1;
-        public int RuneIndex = 0; // 0 / 1 / 2 对应 3 选 1 符文变体
+        public int Star = 1;        // 1..5 星（藏经阁重复秘籍自动升星，大幅提威能与永久图鉴属性！）
+        public int RuneIndex = 0;   // 0 / 1 / 2 对应 3 选 1 视觉变身符文
     }
 }

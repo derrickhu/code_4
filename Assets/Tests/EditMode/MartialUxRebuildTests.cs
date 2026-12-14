@@ -92,18 +92,23 @@ namespace ShadowForge.Tests
         }
 
         [Test]
-        public void Martial4TabRoutes_MatchCleanQuestAndDailyActivityMapping()
+        public void Martial3TabAndSlotForgeRoutes_MatchCleanQuestAndDailyActivityMapping()
         {
             Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.StudyTalent, out var rTalent));
             Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.UpgradeRuneTotal, out var rRune));
             Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.AllocateBlessing, out var rBless));
             Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.EnhanceAnySlot, out var rEnh));
 
-            Assert.AreEqual(0, rTalent.SubTab, "StudyTalent -> tab 0 (流派心法)");
-            Assert.AreEqual(1, rRune.SubTab, "UpgradeRuneTotal -> tab 1 (技能符文)");
-            Assert.AreEqual(2, rBless.SubTab, "AllocateBlessing -> tab 2 (经脉赐福)");
-            Assert.AreEqual(3, rEnh.SubTab, "EnhanceAnySlot -> tab 3 (槽位强化)");
-            Assert.AreEqual(3, GameSession.DailyActivityTasks[2].TargetSubTab, "Daily enhance task -> tab 3");
+            Assert.AreEqual(3, rTalent.DrawerId, "StudyTalent -> Martial (3)");
+            Assert.AreEqual(1, rTalent.SubTab, "StudyTalent -> tab 1 (流派心法)");
+            Assert.AreEqual(3, rRune.DrawerId, "UpgradeRuneTotal -> Martial (3)");
+            Assert.AreEqual(2, rRune.SubTab, "UpgradeRuneTotal -> tab 2 (藏经阁)");
+            Assert.AreEqual(3, rBless.DrawerId, "AllocateBlessing -> Martial (3)");
+            Assert.AreEqual(1, rBless.SubTab, "AllocateBlessing -> tab 1 (流派心法·经脉赐福)");
+            Assert.AreEqual(13, rEnh.DrawerId, "EnhanceAnySlot -> DrawerKind.SlotEnhance (13)");
+            Assert.AreEqual(0, rEnh.SubTab, "EnhanceAnySlot -> SlotEnhance tab 0");
+            Assert.AreEqual(13, GameSession.DailyActivityTasks[2].TargetDrawerId, "Daily enhance task -> SlotEnhance (13)");
+            Assert.AreEqual(0, GameSession.DailyActivityTasks[2].TargetSubTab, "Daily enhance task -> SlotEnhance tab 0");
         }
     }
 }

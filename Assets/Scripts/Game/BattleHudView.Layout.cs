@@ -454,6 +454,8 @@ namespace ShadowForge
             _skillCdTexts = new Text[skCount];
             _skillGlowRings = new Image[skCount];
             _skillIcons = new Image[skCount];
+            _renderedSkillBookIds = new int[skCount];
+            for (int k = 0; k < skCount; k++) _renderedSkillBookIds[k] = -1;
             _skillLocks = new GameObject[skCount];
             _skillNames = new Text[skCount];
 
@@ -486,6 +488,7 @@ namespace ShadowForge
                     var imgIc = UiTokens.AddImage(icRt, iconSp, Color.white, false, Image.Type.Simple);
                     imgIc.preserveAspect = true;
                     _skillIcons[i] = imgIc;
+                    _renderedSkillBookIds[i] = sk.SkillBookId;
                 }
                 else
                 {
@@ -609,10 +612,31 @@ namespace ShadowForge
             for (int i = 0; i < row1.Length; i++)
                 CreateEquipSlotBox(gearArea, row1[i], new Vector2(startX + i * (cellW + gap), -12f), new Vector2(cellW, 164f));
             for (int i = 0; i < row2.Length; i++)
+                CreateEquipSlotBox(gearArea, row2[i], new Vector2(startX + i * (cellW + gap), -184f), new Vector2(cellW, 164f));
+
+            // 第二行第 6 格（136×164 严丝合缝对称）：神兵锻造 · 全身强化直达卡（从武学殿剥离归位装备区，一眼就懂！）
+            var forgeRt = UiTokens.MakeRect("SlotForgeQuickBtn", gearArea, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(startX + 5 * (cellW + gap), -184f), new Vector2(cellW, 164f));
+            forgeRt.pivot = new Vector2(0f, 1f);
+            UiTokens.AddImage(forgeRt, UiTokens.UiSprite("ui_slot_equipped"), new Color(0.95f, 0.72f, 0.28f, 0.96f), true);
+            UiTokens.AddImage(UiTokens.MakeStretch("ForgeInkRim", forgeRt), UiTokens.UiSprite("ui_slot_frame"), Color.white, false);
+            var forgeIc = UiTokens.AddIcon(forgeRt, "ForgeIcon", UiTokens.UiSprite("ic_stone"), new Vector2(0.5f, 0.64f), Vector2.zero, new Vector2(72f, 72f));
+            forgeIc.preserveAspect = true;
+            UiTokens.AddText(UiTokens.MakeRect("ForgeLbl", forgeRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 34f), new Vector2(-8f, 32f)),
+                "全身强化", 26, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
+            var resRt = UiTokens.MakeRect("ForgeRes", forgeRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 6f), new Vector2(-8f, 28f));
+            resRt.pivot = new Vector2(0.5f, 0f);
+            _txtSlotForgeResonance = UiTokens.AddText(resRt, "12槽继承", 26, ArtLib.Hex("FFE678"), TextAnchor.MiddleCenter, true, true);
+            _slotForgeBtnDot = UiTokens.MakeRedDot(forgeRt, new Vector2(-4f, -4f), 22f);
+            _slotForgeLock = BuildLockPill(forgeRt, FeatureRegistry.GetShortLockTag(FeatureId.MartialHall), new Vector2(0f, 12f));
+            forgeRt.gameObject.AddComponent<UiPressScale>();
+            forgeRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
-                float w = i == 4 ? cellW * 2f + gap : cellW;
-                CreateEquipSlotBox(gearArea, row2[i], new Vector2(startX + i * (cellW + gap), -184f), new Vector2(w, 164f));
-            }
+                if (!CheckFeatureUnlockedOrToast(FeatureId.MartialHall)) return;
+                ProceduralSfx.I?.Play("click", 0.55f);
+                ShadowForge.Platform.Haptics.Light();
+                _router?.ToggleDrawer(DrawerKind.SlotEnhance);
+            });
 
             // ----- D. 主线宣纸任务带（满宽紧排零空档：左 52px 战报 + 350×106 大号主线卡 | 中央魂晶核心 | 右侧 120×104 演武场/境界 + 142×110 世界之树！） -----
             var questStrip = UiTokens.MakeRect("QuestStrip", bottom, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 172f), new Vector2(0f, 118f));
@@ -873,6 +897,54 @@ namespace ShadowForge
             rt.gameObject.AddComponent<UiPressScale>();
             rt.gameObject.AddComponent<Button>().onClick.AddListener(OnClickSwordIntentUltimate);
             rt.gameObject.SetActive(false);
+        }
+
+        void BuildLiveSkillTrialBanner(RectTransform root)
+        {
+            var bar = UiTokens.MakeRect("LiveSkillTrialBanner", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -220f), new Vector2(1012f, 88f));
+            bar.pivot = new Vector2(0.5f, 1f);
+            UiTokens.AddImage(bar, UiTokens.UiSprite("ui_bar_frame"), new Color(0.14f, 0.10f, 0.08f, 0.96f), true);
+            UiTokens.AddImage(UiTokens.MakeStretch("Inner", bar, 4f, 4f, 4f, 4f), ArtLib.WhiteRect, new Color(0.24f, 0.16f, 0.09f, 0.92f), false);
+
+            var ic = UiTokens.AddIcon(bar, "TrialIc", ArtLib.Load("Icons/ic_skill_trial") ?? UiTokens.UiSprite("nav_martial"),
+                new Vector2(0f, 0.5f), new Vector2(46f, 0f), new Vector2(64f, 64f));
+            ic.preserveAspect = true;
+
+            var txtRt = UiTokens.MakeRect("TrialTxt", bar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(88f, 0f), new Vector2(520f, 62f));
+            txtRt.pivot = new Vector2(0f, 0.5f);
+            _txtTrialBanner = UiTokens.AddText(txtRt, "实机试招中...", 28, ArtLib.Hex("FFE98A"), TextAnchor.MiddleLeft, true, true);
+            _txtTrialBanner.verticalOverflow = VerticalWrapMode.Truncate;
+
+            // 「再放一次」按钮（显式 raycast=true，0 消耗无限爽放！）
+            var replayRt = UiTokens.MakeRect("TrialReplayBtn", bar, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-216f, 0f), new Vector2(168f, 62f));
+            replayRt.pivot = new Vector2(1f, 0.5f);
+            UiTokens.AddImage(replayRt, UiTokens.UiSprite("ui_btn_jade"), Color.white, true);
+            UiTokens.AddText(replayRt, "再放一次", 26, Color.white, TextAnchor.MiddleCenter, true, true);
+            replayRt.gameObject.AddComponent<UiPressScale>();
+            replayRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                if (_trialBookId >= 0)
+                    StartLiveSkillTrial(_trialBookId, _trialRuneIdx, _trialReturnTab);
+            });
+
+            // 「返回武学殿」按钮（显式 raycast=true）
+            var backRt = UiTokens.MakeRect("TrialBackBtn", bar, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(186f, 62f));
+            backRt.pivot = new Vector2(1f, 0.5f);
+            UiTokens.AddImage(backRt, UiTokens.UiSprite("ui_btn_gold"), Color.white, true);
+            UiTokens.AddText(backRt, "返回武学殿", 26, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+            backRt.gameObject.AddComponent<UiPressScale>();
+            backRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                ProceduralSfx.I?.Play("click", 0.52f);
+                ShadowForge.Platform.Haptics.Light();
+                _trialBannerTimer = 0f;
+                if (_trialBannerGo != null) _trialBannerGo.SetActive(false);
+                _drawerHost?.PrepareExactTabForDrawer(DrawerKind.Martial, _trialReturnTab);
+                _router?.OpenDrawer(DrawerKind.Martial);
+            });
+
+            _trialBannerGo = bar.gameObject;
+            _trialBannerGo.SetActive(false);
         }
 
         void OnClickSwordIntentUltimate()

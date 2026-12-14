@@ -62,12 +62,16 @@ namespace ShadowForge.UI
         bool _wtRenderedInCd;
 
         // 各系统子页签与交互状态
-        int _martialTab = 0;         // 0流派心法 1技能符文(含顶栏刻印神坛) 2经脉赐福 3槽位强化
+        int _martialTab = 0;         // 0神技装配(默认进门页·15招自由换招+实机试招) 1流派心法(含右上经脉赐福/总属性/方案) 2藏经阁(15招秘籍+符文参悟)
+        int _selectedSkillSlotIdx = 0; // 神技装配页当前选中待替换的战斗槽位 (0..4)
+        bool _pendingMartialBlessingModal = false; // 主线引导分配赐福点时进武学殿直弹经脉赐福窗
         int _viewingSpecIndex = -1;  // 心法页当前预览查看的流派 (0狂刃/1墨风/2霸体，与真正启用的 ActiveSpecIndex 彻底分离！)
         int _selectedTalentLocalIdx = 0; // 当前选中查看详情的心法节点 (0..11)
         string _martialFeedbackMsg = ""; // 武学殿全页签零静默交互反馈横幅
         int _lastEngravingLevelsGained;
         int _lastEngravingPowerDelta;
+        List<SkillTomeDrop> _lastSkillTomeDrops;
+        public Action<int, int, int> OnRequestLiveSkillTrial; // (skillBookId, runeIdx, returnMartialTab) 触发实机试招！
         int _spiritTab = 0;          // 0上阵 1培养 2招募 3图鉴
         int _selectedSpiritId = 0;
         int _dungeonTab = 0;         // 0秘境副本 1灵脉探矿 2灵晶打磨 3灵阵共鸣
@@ -214,7 +218,7 @@ namespace ShadowForge.UI
         internal void AuditStageBlessingPreview(int statIdx, int pts)
         {
             if (statIdx >= 0 && statIdx < 8) _pendingBless[statIdx] = Math.Max(0, pts);
-            RebuildContent(DrawerKind.Martial);
+            OpenMeridianBlessingModal();
         }
         internal void AuditOpenEquippedSlotInspect(EquipSlot slot) => OpenEquippedSlotInspect(slot);
         internal void AuditOpenChronicleModal() => OpenChronicleLogModal();
@@ -232,7 +236,7 @@ namespace ShadowForge.UI
         {
             if (kind == DrawerKind.Martial)
             {
-                _martialTab = Mathf.Clamp(subTab, 0, 3);
+                _martialTab = Mathf.Clamp(subTab, 0, 2);
                 _viewingSpecIndex = _session != null ? Mathf.Clamp(_session.Profile.ActiveSpecIndex, 0, 2) : 0;
                 _martialFeedbackMsg = "";
                 ClearPendingBless();
@@ -255,8 +259,10 @@ namespace ShadowForge.UI
             if (openSubOverlay)
             {
                 if (kind == DrawerKind.Martial && subTab == 0)
-                    OpenSkillRuneDetailModal(SkillId.HeavySlash);
+                    OpenHeroSkillDetailModal(0);
                 else if (kind == DrawerKind.Martial && subTab == 1)
+                    OpenMeridianBlessingModal();
+                else if (kind == DrawerKind.Martial && subTab == 2)
                     OpenRuneEngravingModal();
                 else if (kind == DrawerKind.Sect)
                     OpenSectLandmarkModal(subTab);
@@ -504,11 +510,13 @@ namespace ShadowForge.UI
                 case DrawerKind.Martial:
                     topic = _martialTab switch
                     {
-                        0 => GuideTopic.MartialTalent,
-                        1 => GuideTopic.MartialRunes,
-                        2 => GuideTopic.MartialBlessing,
-                        _ => GuideTopic.MartialEnhance
+                        0 => GuideTopic.MartialRunes,
+                        1 => GuideTopic.MartialTalent,
+                        _ => GuideTopic.MartialRunes
                     };
+                    return true;
+                case DrawerKind.SlotEnhance:
+                    topic = GuideTopic.MartialEnhance;
                     return true;
                 case DrawerKind.Spirit: topic = GuideTopic.Spirit; return true;
                 case DrawerKind.Dungeon: topic = _dungeonTab == 0 ? GuideTopic.Dungeon : GuideTopic.Cavern; return true;
@@ -757,15 +765,18 @@ namespace ShadowForge.UI
                 }
                 case DrawerKind.Martial:
                 {
-                    int gold = _session.GetCurrency(CurrencyType.Gold);
-                    int stones = _session.GetCurrency(CurrencyType.EnhanceStone);
                     int scrolls = _session.GetCurrency(CurrencyType.TalentScroll);
                     int jade = _session.GetCurrency(CurrencyType.Jade);
-                    _txtFullRes.text = _martialTab == 1
-                        ? $"残卷 {UiTokens.FormatCompactNum(scrolls)}  |  灵玉 {UiTokens.FormatCompactNum(jade)}  |  免费刻印 {_session.Profile.DailyFreeEngravingLeft}"
-                        : _martialTab == 2
-                            ? $"可用赐福点 {_session.GetFreeBlessingPoints()} / {_session.GetTotalBlessingPoints()}"
-                            : $"残卷 {UiTokens.FormatCompactNum(scrolls)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  精铁 {UiTokens.FormatCompactNum(stones)}";
+                    _txtFullRes.text = _martialTab == 2
+                        ? $"残卷 {UiTokens.FormatCompactNum(scrolls)}  |  灵玉 {UiTokens.FormatCompactNum(jade)}  |  免费参悟 {_session.Profile.DailyFreeEngravingLeft}"
+                        : $"已习得 {_session.GetOwnedHeroSkillCount()}/{SkillAndTalentConfig.TotalHeroSkills} 招  |  残卷 {UiTokens.FormatCompactNum(scrolls)}  |  赐福点 {_session.GetFreeBlessingPoints()}";
+                    break;
+                }
+                case DrawerKind.SlotEnhance:
+                {
+                    int gold = _session.GetCurrency(CurrencyType.Gold);
+                    int stones = _session.GetCurrency(CurrencyType.EnhanceStone);
+                    _txtFullRes.text = $"铜钱 {UiTokens.FormatCompactNum(gold)}  |  强化精铁 {UiTokens.FormatCompactNum(stones)}  |  100% 换装继承";
                     break;
                 }
                 case DrawerKind.Arena:
@@ -820,6 +831,15 @@ namespace ShadowForge.UI
             else
             {
                 _pendingSectLandmarkModal = -1;
+            }
+            if (kind == DrawerKind.Martial && _pendingMartialBlessingModal)
+            {
+                _pendingMartialBlessingModal = false;
+                OpenMeridianBlessingModal();
+            }
+            else
+            {
+                _pendingMartialBlessingModal = false;
             }
         }
 
@@ -903,15 +923,19 @@ namespace ShadowForge.UI
             {
                 _viewingSpecIndex = Mathf.Clamp(_session.Profile.ActiveSpecIndex, 0, 2);
                 _martialFeedbackMsg = "";
+                _pendingMartialBlessingModal = q != null && !_session.CanClaimCurrentQuest() && q.GoalType == QuestGoalType.AllocateBlessing;
                 if (questSubTab >= 0)
                 {
-                    _martialTab = Mathf.Clamp(questSubTab, 0, 3);
+                    _martialTab = Mathf.Clamp(questSubTab, 0, 2);
                     return;
                 }
-                bool[] dots = ComputeMartial4TabRedDots();
-                if (_martialTab < 0 || _martialTab >= dots.Length || !dots[_martialTab])
+                // 默认进入 Tab 0【神技装配】让玩家第一时间看到 5 槽神技与实机试招！仅藏经阁免费抽或流派心法有红点且当前无红点时引导
+                bool[] dots = ComputeMartial3TabRedDots();
+                if (_martialTab < 0 || _martialTab >= dots.Length)
+                    _martialTab = 0;
+                if (!dots[_martialTab])
                 {
-                    int[] prio = { 0, 3, 1, 2 };
+                    int[] prio = { 0, 2, 1 };
                     for (int k = 0; k < prio.Length; k++)
                     {
                         if (dots[prio[k]]) { _martialTab = prio[k]; break; }
@@ -930,7 +954,7 @@ namespace ShadowForge.UI
         {
             PrepareSmartTabForDrawer(kind);
             if (subTab < 0) return;
-            if (kind == DrawerKind.Martial) _martialTab = Mathf.Clamp(subTab, 0, 3);
+            if (kind == DrawerKind.Martial) _martialTab = Mathf.Clamp(subTab, 0, 2);
             else if (kind == DrawerKind.Spirit) _spiritTab = subTab;
             else if (kind == DrawerKind.Dungeon) _dungeonTab = subTab;
             else if (kind == DrawerKind.Shop) _shopTab = subTab;
@@ -948,19 +972,9 @@ namespace ShadowForge.UI
             var q = _session.CurrentQuest;
             if (q == null) return false;
 
-            if (drawer == DrawerKind.Martial && q.GoalType == QuestGoalType.EnhanceAnySlot)
+            if (drawer == DrawerKind.SlotEnhance && q.GoalType == QuestGoalType.EnhanceAnySlot)
             {
-                if (_martialTab != 3)
-                {
-                    var tab3 = _fullSubTabs != null ? _fullSubTabs.Find("HexTab_3") as RectTransform : null;
-                    if (tab3 != null)
-                    {
-                        target = tab3;
-                        tip = "点击切换【槽位强化】页签强化装备槽！";
-                        return true;
-                    }
-                }
-                else if (_fullBody != null)
+                if (_fullBody != null)
                 {
                     // 单焦点引导：优先框选顶部焦点大钮【一键强化】，其次精确指向最低阶推荐槽位！
                     var oneKeyTr = _fullBody.Find("EnhTopBar/OneKeyEnhance") as RectTransform;
@@ -1045,6 +1059,7 @@ namespace ShadowForge.UI
             switch (kind)
             {
                 case DrawerKind.Martial: BuildMartialTemple(); break;
+                case DrawerKind.SlotEnhance: BuildSlotEnhanceHall(); break;
                 case DrawerKind.Spirit: BuildSpiritHall(); break;
                 case DrawerKind.Dungeon: BuildDungeonAndCavernHall(); break;
                 case DrawerKind.Sect: BuildSectCourtyardMap(); break;

@@ -1500,7 +1500,7 @@ namespace Mohuo.TestHarness
         private IEnumerator OpenMartialSpecPreview(int specIdx)
         {
             ClearLootPopups();
-            Hud.InspectDrawerTab(DrawerKind.Martial, 0, false);
+            Hud.InspectDrawerTab(DrawerKind.Martial, 1, false);
             yield return null;
             Hud.AuditDrawerHost?.AuditPreviewSpec(specIdx);
             yield return null;
@@ -1509,7 +1509,7 @@ namespace Mohuo.TestHarness
         private IEnumerator OpenMartialEngravingResultPreview()
         {
             ClearLootPopups();
-            Hud.InspectDrawerTab(DrawerKind.Martial, 1, false);
+            Hud.InspectDrawerTab(DrawerKind.Martial, 2, false);
             yield return null;
             Session.AddCurrency(CurrencyType.Jade, 300);
             if (Session.TryEngraveRunes(true, false, out var drops, out int lvGain, out int pwDelta))
@@ -1520,7 +1520,7 @@ namespace Mohuo.TestHarness
         private IEnumerator OpenMartialBlessingWithPreview()
         {
             ClearLootPopups();
-            Hud.InspectDrawerTab(DrawerKind.Martial, 2, false);
+            Hud.InspectDrawerTab(DrawerKind.Martial, 1, false);
             yield return null;
             if (Session.GetFreeBlessingPoints() >= 5)
                 Hud.AuditDrawerHost?.AuditStageBlessingPreview(3, 5);
@@ -1530,7 +1530,7 @@ namespace Mohuo.TestHarness
         private IEnumerator OpenMartialTotalStats()
         {
             ClearLootPopups();
-            Hud.InspectDrawerTab(DrawerKind.Martial, 0, false);
+            Hud.InspectDrawerTab(DrawerKind.Martial, 1, false);
             yield return null;
             Hud.AuditDrawerHost?.AuditOpenTotalStatsModal();
             yield return null;
@@ -1539,7 +1539,7 @@ namespace Mohuo.TestHarness
         private IEnumerator OpenMartialPresets()
         {
             ClearLootPopups();
-            Hud.InspectDrawerTab(DrawerKind.Martial, 0, false);
+            Hud.InspectDrawerTab(DrawerKind.Martial, 1, false);
             yield return null;
             Hud.AuditDrawerHost?.AuditOpenBuildPresetModal();
             yield return null;
