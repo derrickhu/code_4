@@ -17,11 +17,25 @@
       },
       "hash": "aa5fc638d623f56178d50329d9ad8c541a57fe66"
     },
+    "com.gp.publish-sdk": {
+      "version": "file:../../publish_sdk/packages/sdk-unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.qq.weixin.minigame": {
       "version": "file:com.qq.weixin.minigame",
       "depth": 0,
       "source": "embedded",
       "dependencies": {}
+    },
+    "com.studio.test-harness": {
+      "version": "file:com.studio.test-harness",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.unity.ugui": "1.0.0"
+      }
     },
     "com.unity.ext.nunit": {
       "version": "1.0.6",

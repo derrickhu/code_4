@@ -603,8 +603,8 @@ namespace ShadowForge
                 }
                 else if (q != null && q.GoalType == QuestGoalType.EnhanceAnySlot && _session.IsFeatureUnlocked(FeatureId.MartialHall))
                 {
-                    target = _martialNavRt;
-                    tip = "前往【武学】强化装备槽！";
+                    target = _slotForgeBtnRt != null ? _slotForgeBtnRt : _martialNavRt;
+                    tip = "点击【全身强化】提升装备槽！";
                 }
             }
 
@@ -1207,12 +1207,22 @@ namespace ShadowForge
                 }
                 if (_txtSlotForgeResonance != null)
                 {
-                    int minEnh = int.MaxValue;
-                    for (int k = 0; k < 12; k++)
-                        if (_session.Profile.SlotEnhanceLevels[k] < minEnh) minEnh = _session.Profile.SlotEnhanceLevels[k];
-                    int resTier = (minEnh / 5) * 5;
-                    string forgeSub = resTier > 0 ? $"共鸣+{resTier}" : "12槽继承";
-                    if (_txtSlotForgeResonance.text != forgeSub) _txtSlotForgeResonance.text = forgeSub;
+                    if (!uMartial)
+                    {
+                        string lockSub = FeatureRegistry.GetShortLockTag(FeatureId.MartialHall) + "解锁";
+                        if (_txtSlotForgeResonance.text != lockSub) _txtSlotForgeResonance.text = lockSub;
+                        _txtSlotForgeResonance.color = ArtLib.Hex("FFBF7A");
+                    }
+                    else
+                    {
+                        int minEnh = int.MaxValue;
+                        for (int k = 0; k < 12; k++)
+                            if (_session.Profile.SlotEnhanceLevels[k] < minEnh) minEnh = _session.Profile.SlotEnhanceLevels[k];
+                        int resTier = (minEnh / 5) * 5;
+                        string forgeSub = resTier > 0 ? $"共鸣+{resTier}" : "12槽继承";
+                        if (_txtSlotForgeResonance.text != forgeSub) _txtSlotForgeResonance.text = forgeSub;
+                        _txtSlotForgeResonance.color = ArtLib.Hex("FFE678");
+                    }
                 }
 
                 // 右侧 2 枚纹章采用单焦点红点克制（优先级：世界之树 > 境界渡劫），杜绝红点噪声！

@@ -138,15 +138,15 @@ namespace ShadowForge.Sim
         };
         public static readonly string[] SpecFeelLines =
         {
-            "刀刀红字暴击 → 4 暴击炸穿妖王护盾，秒杀快感拉满！",
-            "攻速飞起叠墨焰 → 灼烧穿甲真伤，技能大招连放不停！",
-            "硬吃妖王大招不掉血 → 挨打反震弹死 Boss，站撸无敌！"
+            "4次暴击炸穿妖王护盾",
+            "墨焰真伤无视减伤连放技",
+            "凝盾反震弹伤 · 残血更硬"
         };
         public static readonly string[] SpecCounterTags =
         {
-            "克制【狂怒护盾】首领",
-            "克制【玄铁金身】首领",
-            "克制【嗜血狂攻】首领"
+            "克·护盾王",
+            "克·金身王",
+            "克·狂攻王"
         };
 
         /// <summary>15 招可收集国潮神技全池（5 招首发启蒙 + 10 招稀世秘籍，全部支持自由装配至 5 个战斗槽与实机试招！）。</summary>
@@ -203,7 +203,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 0, Name = "破空焰斩", Rarity = Rarity.Rare, IconKey = "Icons/skill_slash",
-                    RoleTag = "剑气·高频", FeelLine = "挥出炽焰剑气贯穿前排，短冷却高频补刀",
+                    RoleTag = "剑气·高频", FeelLine = "两段烈焰剑气贯穿前排",
                     DetailDesc = "朝前方斩出两段推进式烈焰剑气，击退小怪并迅速积累战意怒气。",
                     ElementHex = "FF6E24", Cooldown = 2.8f, DamageMult = 2.55f, RecommendedSpec = 0, MilestoneStage = 0,
                     CodexAtk = 22, CodexHp = 140, CodexSkillDmg = 0.010f,
@@ -217,7 +217,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 1, Name = "墨火旋风", Rarity = Rarity.Rare, IconKey = "Icons/skill_whirlwind",
-                    RoleTag = "群攻·旋斩", FeelLine = "原地化身剑刃风暴，6~8 段高速绞杀身边妖潮",
+                    RoleTag = "群攻·旋斩", FeelLine = "6段重剑旋风高速清群",
                     DetailDesc = "挥动重剑卷起贴地旋风，连续 6 段切割周围所有敌人，清小怪极快。",
                     ElementHex = "34D8F0", Cooldown = 6.8f, DamageMult = 0.76f, RecommendedSpec = 1, MilestoneStage = 0,
                     CodexAtk = 24, CodexHp = 160, CodexSkillDmg = 0.012f,
@@ -231,7 +231,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 2, Name = "崩山裂地", Rarity = Rarity.Rare, IconKey = "Icons/skill_cleave",
-                    RoleTag = "重击·破招", FeelLine = "腾空巨剑砸地引爆岩刺，震飞眩晕打断妖王蓄力",
+                    RoleTag = "重击·破招", FeelLine = "跃劈岩刺震飞并打断蓄力",
                     DetailDesc = "跃起猛劈地面引爆三道岩刺，击退并可打断妖王可打断大招。",
                     ElementHex = "FF8C24", Cooldown = 9.8f, DamageMult = 3.35f, RecommendedSpec = 2, MilestoneStage = 0,
                     CodexAtk = 28, CodexHp = 190, CodexSkillDmg = 0.014f,
@@ -245,7 +245,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 3, Name = "金钟血怒", Rarity = Rarity.Rare, IconKey = "Icons/skill_shield",
-                    RoleTag = "护盾·保命", FeelLine = "撑起立体金钟结界硬抗大招，残血救急不暴毙",
+                    RoleTag = "护盾·保命", FeelLine = "展开35%气血金钟硬抗重击",
                     DetailDesc = "展开 5 层立体护体结界吸收巨量伤害，可切换狂暴或瞬间回血形态。",
                     ElementHex = "FFD84A", Cooldown = 12.2f, DamageMult = 0.35f, RecommendedSpec = 2, MilestoneStage = 0,
                     CodexAtk = 20, CodexHp = 260, CodexSkillDmg = 0.010f,
@@ -259,7 +259,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 4, Name = "万剑归宗", Rarity = Rarity.Epic, IconKey = "Icons/skill_rain",
-                    RoleTag = "全屏·剑雨", FeelLine = "天空展开太极剑阵，万剑倾泻清扫全屏妖群",
+                    RoleTag = "全屏·剑雨", FeelLine = "3波全屏飞剑清扫妖群",
                     DetailDesc = "悬空凝聚太极剑阵降下多波青金灵剑，覆盖整个屏幕所有敌群。",
                     ElementHex = "46E6FF", Cooldown = 14.5f, DamageMult = 1.38f, RecommendedSpec = 1, MilestoneStage = 0,
                     CodexAtk = 46, CodexHp = 300, CodexSkillDmg = 0.020f,
@@ -275,7 +275,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 5, Name = "寒霜裂冰斩", Rarity = Rarity.Rare, IconKey = "Icons/skill_frost",
-                    RoleTag = "冰控·冻结", FeelLine = "引爆极寒冰晶剑刺，冻结前方妖群稳稳控场",
+                    RoleTag = "冰控·冻结", FeelLine = "冰刺爆发并冻结敌人1.5秒",
                     DetailDesc = "释放寒霜新星并拔起玄冰剑刺，造成大范围冰伤并冰冻眩晕 1.5 秒。",
                     ElementHex = "5CE8FF", Cooldown = 7.4f, DamageMult = 3.05f, RecommendedSpec = 2, MilestoneStage = 4,
                     CodexAtk = 32, CodexHp = 240, CodexSkillDmg = 0.015f,
@@ -289,7 +289,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 6, Name = "烈焰炎龙波", Rarity = Rarity.Epic, IconKey = "Icons/skill_dragon",
-                    RoleTag = "火龙·灼烧", FeelLine = "召唤咆哮火龙直贯全屏，引燃妖群持续烧穿金身",
+                    RoleTag = "火龙·灼烧", FeelLine = "火龙贯屏并叠3层墨焰灼烧",
                     DetailDesc = "斩出一道巨型炽焰龙波横贯战场，命中即叠加 3 层墨焰灼烧真伤。",
                     ElementHex = "FF5E1E", Cooldown = 6.4f, DamageMult = 3.45f, RecommendedSpec = 1, MilestoneStage = 7,
                     CodexAtk = 54, CodexHp = 340, CodexSkillDmg = 0.022f,
@@ -303,7 +303,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 7, Name = "瞬影五连斩", Rarity = Rarity.Epic, IconKey = "Icons/skill_phantom",
-                    RoleTag = "高频·必暴", FeelLine = "化作紫影瞬劈 5 段月牙刀光，狂叠暴击印记",
+                    RoleTag = "高频·必暴", FeelLine = "5段紫电连斩 · 暴击+25%",
                     DetailDesc = "极速斩出 5 段紫电残影弧光，自带 +25% 暴击率，狂刃流派绝配。",
                     ElementHex = "C268FF", Cooldown = 5.8f, DamageMult = 0.88f, RecommendedSpec = 0, MilestoneStage = 0,
                     CodexAtk = 58, CodexHp = 310, CodexSkillDmg = 0.024f,
@@ -317,7 +317,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 8, Name = "噬血魔刃", Rarity = Rarity.Epic, IconKey = "Icons/skill_blood",
-                    RoleTag = "血月·站撸", FeelLine = "巨幅血月十字斩横扫吸血，越残越猛绝不倒下",
+                    RoleTag = "血月·吸血", FeelLine = "十字血斩并将35%伤害回血",
                     DetailDesc = "斩出猩红血月十字魔刃，造成高额范围伤害并将 35% 伤害化为自身气血。",
                     ElementHex = "F03248", Cooldown = 8.2f, DamageMult = 3.55f, RecommendedSpec = 2, MilestoneStage = 0,
                     CodexAtk = 52, CodexHp = 420, CodexSkillDmg = 0.020f,
@@ -331,7 +331,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 9, Name = "碧玉青莲阵", Rarity = Rarity.Epic, IconKey = "Icons/skill_lotus",
-                    RoleTag = "莲阵·回血", FeelLine = "绽放巨幅翠玉圣莲，连跳 4 次回血并震伤周围妖魔",
+                    RoleTag = "莲阵·回血", FeelLine = "4跳翠莲全屏震伤并回血",
                     DetailDesc = "在脚下盛开翠玉青莲法阵，连续 4 次大额回复气血并对全场敌群造成灵波伤害。",
                     ElementHex = "3CE898", Cooldown = 11.0f, DamageMult = 1.15f, RecommendedSpec = 2, MilestoneStage = 0,
                     CodexAtk = 44, CodexHp = 460, CodexSkillDmg = 0.020f,
@@ -345,7 +345,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 10, Name = "紫霄天雷引", Rarity = Rarity.Legendary, IconKey = "Icons/skill_thunder",
-                    RoleTag = "天雷·破招", FeelLine = "连召 5 道九霄紫雷轰劈全场，麻痹打断妖王大招",
+                    RoleTag = "天雷·破招", FeelLine = "5道紫雷劈击全场并眩晕破招",
                     DetailDesc = "引动九霄天雷连续劈击战场，附带 1.6 秒麻痹眩晕与高额破盾，清群打王全能。",
                     ElementHex = "B86BFF", Cooldown = 9.5f, DamageMult = 1.52f, RecommendedSpec = 0, MilestoneStage = 0,
                     CodexAtk = 115, CodexHp = 680, CodexSkillDmg = 0.036f,
@@ -359,7 +359,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 11, Name = "太极剑域", Rarity = Rarity.Legendary, IconKey = "Icons/skill_taiji",
-                    RoleTag = "领域·增伤", FeelLine = "展开巨幅水墨太极八卦阵，5 波剑罡绞杀并狂涨输出",
+                    RoleTag = "领域·增伤", FeelLine = "5跳八卦剑域附带易伤与剑意",
                     DetailDesc = "铺开水墨太极剑域持续 5 跳全屏剑气斩击，期间叠加易伤与剑意回复。",
                     ElementHex = "FFE066", Cooldown = 12.2f, DamageMult = 1.32f, RecommendedSpec = 1, MilestoneStage = 0,
                     CodexAtk = 108, CodexHp = 760, CodexSkillDmg = 0.040f,
@@ -373,7 +373,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 12, Name = "修罗分身斩", Rarity = Rarity.Legendary, IconKey = "Icons/skill_clone",
-                    RoleTag = "分身·必暴", FeelLine = "唤出墨影剑侠分身双刀十字必暴齐斩，爆发炸屏",
+                    RoleTag = "分身·必暴", FeelLine = "分身3段必暴十字斩击",
                     DetailDesc = "凝聚墨影分身同步挥出 3 段必暴十字交叉剑罡，无视部分减伤并猛涨剑意。",
                     ElementHex = "FF5442", Cooldown = 10.2f, DamageMult = 1.78f, RecommendedSpec = 0, MilestoneStage = 0,
                     CodexAtk = 124, CodexHp = 640, CodexSkillDmg = 0.038f,
@@ -387,7 +387,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 13, Name = "焚天陨星坠", Rarity = Rarity.Mythic, IconKey = "Icons/skill_meteor",
-                    RoleTag = "神话·灭世", FeelLine = "撕裂苍穹砸落 4 颗焚天巨陨，全屏烈焰毁灭清场",
+                    RoleTag = "神话·灭世", FeelLine = "4颗巨陨全屏轰炸并破盾眩晕",
                     DetailDesc = "神话绝学！从九天召唤 4 颗熔岩巨陨连续轰炸全屏，附带强力眩晕与破盾爆发。",
                     ElementHex = "FF4422", Cooldown = 13.5f, DamageMult = 2.05f, RecommendedSpec = 1, MilestoneStage = 0,
                     CodexAtk = 220, CodexHp = 1350, CodexSkillDmg = 0.060f,
@@ -401,7 +401,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 14, Name = "诛仙太古剑", Rarity = Rarity.Mythic, IconKey = "Icons/skill_godsword",
-                    RoleTag = "神话·斩神", FeelLine = "凝聚巨型太古神剑从天劈落，一剑斩碎妖王金身",
+                    RoleTag = "神话·斩神", FeelLine = "百丈神剑一击斩杀 · 削盾30%",
                     DetailDesc = "神话绝学！凝聚百丈太古黄金神剑贯云斩下，直接削减 30% 首领护盾并触发全游戏最高单发斩杀！",
                     ElementHex = "FFD84A", Cooldown = 14.8f, DamageMult = 7.40f, RecommendedSpec = 0, MilestoneStage = 0,
                     CodexAtk = 260, CodexHp = 1420, CodexSkillDmg = 0.068f,

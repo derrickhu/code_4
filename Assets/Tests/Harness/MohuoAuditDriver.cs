@@ -322,11 +322,11 @@ namespace Mohuo.TestHarness
                 VerifyFlowContract = () => VerifyMartialGuideContract(),
                 ExitRoutine = () => RestoreAfterGuideClickthrough(),
             },
-            // 09~12. 武学殿全部 5 个子页签 + 3 个二级弹窗（心法 / 符文 / 刻印 / 赐福 / 强化 + 详情 / 总属性 / 流派 / 十连结果）
+            // 09~12. 武学殿全部 3 页签 + 详情/经脉/总属性/方案 + 独立神兵锻造（全屏截图防文字墙与布局碰撞！）
             new AuditScenario
             {
-                Id = "09_martial_talent",
-                Label = "武学殿·流派心法(生效中)",
+                Id = "09_martial_skills",
+                Label = "武学殿·神技装配(3列视觉网格)",
                 SettleFrames = 10,
                 ExtraWaitSec = 0.25f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 0, false),
@@ -342,7 +342,7 @@ namespace Mohuo.TestHarness
             new AuditScenario
             {
                 Id = "10_martial_skill_modal",
-                Label = "武学殿·技能符文详情弹窗",
+                Label = "武学殿·神技详情弹窗(3形态符文)",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 0, true),
@@ -350,8 +350,8 @@ namespace Mohuo.TestHarness
             },
             new AuditScenario
             {
-                Id = "10b_martial_skills_tab",
-                Label = "武学殿·技能符文总览(含顶栏刻印入口)",
+                Id = "10b_martial_talent",
+                Label = "武学殿·流派心法(生效中)",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 1, false),
@@ -376,17 +376,16 @@ namespace Mohuo.TestHarness
             },
             new AuditScenario
             {
-                Id = "11_martial_engraving",
-                Label = "武学殿·符文刻印神坛弹窗",
+                Id = "11_martial_pavilion",
+                Label = "武学殿·藏经阁(神话展台+参悟)",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 1, true),
-                ExitRoutine = () => HideSubModalOnly(),
+                EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 2, false),
             },
             new AuditScenario
             {
                 Id = "11b_martial_engraving_result",
-                Label = "武学殿·刻印自动突破涨战结算窗",
+                Label = "武学殿·符文结算窗",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenMartialEngravingResultPreview(),
@@ -395,18 +394,19 @@ namespace Mohuo.TestHarness
             new AuditScenario
             {
                 Id = "12_martial_blessing",
-                Label = "武学殿·经脉赐福(含战力增量预览)",
+                Label = "武学殿·经脉赐福弹窗",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenMartialBlessingWithPreview(),
+                ExitRoutine = () => HideSubModalOnly(),
             },
             new AuditScenario
             {
-                Id = "12b_martial_enhance",
-                Label = "武学殿·12槽位强化页签",
+                Id = "12b_slot_enhance",
+                Label = "神兵锻造·12槽位全身强化",
                 SettleFrames = 6,
                 ExtraWaitSec = 0.10f,
-                EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 3, false),
+                EnterRoutine = () => OpenInspectTab(DrawerKind.SlotEnhance, 0, false),
             },
             // 13~14. 剑灵阁全部 4 个子页签（5★传说极限压力验证 + 培养强感知战力飙升验证 + 九霄唤灵 + 图鉴）
             new AuditScenario
@@ -1142,8 +1142,8 @@ namespace Mohuo.TestHarness
             var tipTxt = pillTr != null ? pillTr.GetComponent<Text>() : null;
             _martialGuideTipBeforeClick = tipTxt != null ? tipTxt.text : "";
 
-            // 真实点击底栏「武学」按钮（完全模拟玩家沿着指引点击）
-            var btn = Hud.AuditMartialNavRt != null ? Hud.AuditMartialNavRt.GetComponent<Button>() : null;
+            // 真实点击装备区「全身强化」入口按钮（完全模拟玩家沿着指引点击）
+            var btn = Hud.AuditSlotForgeBtnRt != null ? Hud.AuditSlotForgeBtnRt.GetComponent<Button>() : null;
             if (btn != null) btn.onClick.Invoke();
             for (int f = 0; f < 6; f++) yield return null;
         }
@@ -1160,34 +1160,21 @@ namespace Mohuo.TestHarness
                     severity = "P1",
                     code = "GUIDE_TRIGGER_MISSING",
                     category = "experience",
-                    message = "主线任务「强化任意装备槽」期间底栏武学引导未触发",
-                    nodePath = "BattleHud/BottomDock/Nav_武学",
+                    message = "主线任务「强化任意装备槽」期间装备区「全身强化」引导未触发",
+                    nodePath = "BattleHud/GearArea/SlotForgeQuickBtn",
                 });
             }
-            if (router == null || router.CurrentDrawer != DrawerKind.Martial)
+            if (router == null || router.CurrentDrawer != DrawerKind.SlotEnhance)
             {
                 issues.Add(new AuditIssue
                 {
                     severity = "P0",
                     code = "GUIDE_DEAD_END",
                     category = "experience",
-                    message = "点击武学引导入口后未能打开武学殿界面",
-                    nodePath = "BattleHud/BottomDock/Nav_武学",
+                    message = "点击全身强化引导入口后未能打开神兵锻造界面",
+                    nodePath = "BattleHud/GearArea/SlotForgeQuickBtn",
                 });
                 return issues;
-            }
-            // 核心契约：玩家是被「前往武学殿强化装备槽」引导进来的，点进去后必须直达强化页签(tab=3)且存在可点击强化按钮 + 延续引导高亮！
-            if (host == null || host.AuditMartialTab != 3)
-            {
-                issues.Add(new AuditIssue
-                {
-                    severity = "P0",
-                    code = "GUIDE_WRONG_DESTINATION_TAB",
-                    category = "experience",
-                    message = $"主线引导「{_martialGuideTipBeforeClick}」点击武学后误落入页签 {host?.AuditMartialTab}（非强化页签 3），导致玩家进去看不到强化目标！",
-                    nodePath = "MetaDrawerHost/FullSystemPanel",
-                    detail = "沿引导进入多页签系统时，必须智能直达目标任务对应的子页签并在界面内延续引导",
-                });
             }
             bool hasClickableEnhBtn = false;
             bool hasOneKeyFocalRedDot = false;

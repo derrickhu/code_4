@@ -618,17 +618,19 @@ namespace ShadowForge
             var forgeRt = UiTokens.MakeRect("SlotForgeQuickBtn", gearArea, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(startX + 5 * (cellW + gap), -184f), new Vector2(cellW, 164f));
             forgeRt.pivot = new Vector2(0f, 1f);
+            _slotForgeBtnRt = forgeRt;
             UiTokens.AddImage(forgeRt, UiTokens.UiSprite("ui_slot_equipped"), new Color(0.95f, 0.72f, 0.28f, 0.96f), true);
             UiTokens.AddImage(UiTokens.MakeStretch("ForgeInkRim", forgeRt), UiTokens.UiSprite("ui_slot_frame"), Color.white, false);
-            var forgeIc = UiTokens.AddIcon(forgeRt, "ForgeIcon", UiTokens.UiSprite("ic_stone"), new Vector2(0.5f, 0.64f), Vector2.zero, new Vector2(72f, 72f));
+            var forgeIc = UiTokens.AddIcon(forgeRt, "ForgeIcon", UiTokens.UiSprite("ic_stone"), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(56f, 56f));
             forgeIc.preserveAspect = true;
-            UiTokens.AddText(UiTokens.MakeRect("ForgeLbl", forgeRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 34f), new Vector2(-8f, 32f)),
-                "全身强化", 26, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
-            var resRt = UiTokens.MakeRect("ForgeRes", forgeRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 6f), new Vector2(-8f, 28f));
+            var forgeLblRt = UiTokens.MakeRect("ForgeLbl", forgeRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 46f), new Vector2(-8f, 38f));
+            forgeLblRt.pivot = new Vector2(0.5f, 0f);
+            UiTokens.AddText(forgeLblRt, "全身强化", 26, ArtLib.Hex("FFF6DC"), TextAnchor.MiddleCenter, true, true);
+            var resRt = UiTokens.MakeRect("ForgeRes", forgeRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 4f), new Vector2(-8f, 34f));
             resRt.pivot = new Vector2(0.5f, 0f);
             _txtSlotForgeResonance = UiTokens.AddText(resRt, "12槽继承", 26, ArtLib.Hex("FFE678"), TextAnchor.MiddleCenter, true, true);
             _slotForgeBtnDot = UiTokens.MakeRedDot(forgeRt, new Vector2(-4f, -4f), 22f);
-            _slotForgeLock = BuildLockPill(forgeRt, FeatureRegistry.GetShortLockTag(FeatureId.MartialHall), new Vector2(0f, 12f));
+            _slotForgeLock = null;
             forgeRt.gameObject.AddComponent<UiPressScale>();
             forgeRt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {

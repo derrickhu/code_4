@@ -150,6 +150,7 @@ namespace ShadowForge
         Image _slotForgeBtnDot;
         Text _txtSlotForgeResonance;
         GameObject _slotForgeLock;
+        RectTransform _slotForgeBtnRt;
 
         // 实机试招顶部浮条（武学殿点「试招」立刻退隐抽屉放全屏特效，支持一键「再放一次」或「返回武学殿」）
         GameObject _trialBannerGo;
@@ -283,6 +284,7 @@ namespace ShadowForge
 
 #if STUDIO_TEST_HARNESS
         internal RectTransform AuditMartialNavRt => _martialNavRt;
+        internal RectTransform AuditSlotForgeBtnRt => _slotForgeBtnRt;
         internal RectTransform AuditFtueGuideRoot => _ftueGuideRoot;
         internal RectTransform AuditSoulOrbRt => _soulOrbRt;
         internal RectTransform AuditReturnBattleRt => _returnBattleRt;

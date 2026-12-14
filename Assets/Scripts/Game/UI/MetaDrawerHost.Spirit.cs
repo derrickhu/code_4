@@ -864,12 +864,12 @@ namespace ShadowForge.UI
 
             // 跳过召唤演出复选框（自带 raycast=true 触控底图，勾选后十连/单抽直出庆典结算！）
             bool skipSpiritAnim = _session.Profile.GetExtInt("skip_spirit_gacha_anim", 0) != 0;
-            var skipSpiritRow = UiTokens.MakeRect("SkipSpiritGachaRow", altar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(360f, 54f));
+            var skipSpiritRow = UiTokens.MakeRect("SkipSpiritGachaRow", altar, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(436f, 56f));
             UiTokens.AddImage(skipSpiritRow, ArtLib.RoundedBox, new Color(0.06f, 0.08f, 0.14f, 0.78f), true);
             UiTokens.AddIcon(skipSpiritRow, "Cb", UiTokens.UiSprite(skipSpiritAnim ? "ui_checkbox_on" : "ui_checkbox_off"),
-                new Vector2(0f, 0.5f), new Vector2(28f, 0f), new Vector2(38f, 38f));
-            var skSpTxt = UiTokens.AddText(UiTokens.MakeRect("T", skipSpiritRow, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(78f, 0f), new Vector2(-82f, 42f)),
-                "跳过召唤演出（直出结果）", 26, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleLeft, true, true);
+                new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(38f, 38f));
+            var skSpTxt = UiTokens.AddText(UiTokens.MakeRect("T", skipSpiritRow, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(72f, 0f), new Vector2(-78f, 44f)),
+                "跳过召唤演出（极速）", 26, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleLeft, true, true);
             skSpTxt.rectTransform.pivot = new Vector2(0f, 0.5f);
             skipSpiritRow.gameObject.AddComponent<UiPressScale>();
             skipSpiritRow.gameObject.AddComponent<Button>().onClick.AddListener(() =>
