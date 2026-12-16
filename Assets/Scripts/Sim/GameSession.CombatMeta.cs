@@ -136,6 +136,8 @@ namespace ShadowForge.Sim
             bool questNeedsTalent = CurrentQuest != null && CurrentQuest.GoalType == QuestGoalType.StudyTalent && !CanClaimCurrentQuest();
             dots[0] = (specTotalLv < 4 || questNeedsTalent) ? (upgradeableNodes >= 1) : (upgradeableNodes >= 2 || canUpgradeKeystone);
 
+            bool questNeedsHeroSkill = CurrentQuest != null && CurrentQuest.GoalType == QuestGoalType.UseHeroSkill && !CanClaimCurrentQuest();
+            if (questNeedsHeroSkill) dots[1] = true;
             bool runeScrollCooldown = (Clock.UtcNowSeconds - _lastRuneTabVisitUtcSec) < 60;
             for (int s = 0; s < 5; s++)
             {

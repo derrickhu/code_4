@@ -129,7 +129,8 @@ namespace ShadowForge.Sim
         GuildDonate = 19,
         GuildTech = 20,
         UpgradeRuneTotal = 21,
-        DemonTrial = 22
+        DemonTrial = 22,
+        UseHeroSkill = 23
     }
 
     public sealed class QuestDef

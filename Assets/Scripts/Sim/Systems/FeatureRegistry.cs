@@ -78,7 +78,7 @@ namespace ShadowForge.Sim
                     ShortLockTag = "1关",
                     UnlockHint = "通关第 1 关",
                     IconKey = "nav_martial",
-                    Bullet1 = "15 招可收集神技自由装配 + 一键实机试招体验特效",
+                    Bullet1 = "15 招可收集神技自由装配升级，三枚符文零耗切换",
                     Bullet2 = "藏经阁参悟解锁升星永久涨战力，三系心法克制妖王",
                     TargetDrawerId = 3,
                     UnlockCondition = s => s.Profile.CurrentQuestIndex >= 7 || s.Profile.HighestStageCleared >= 1,

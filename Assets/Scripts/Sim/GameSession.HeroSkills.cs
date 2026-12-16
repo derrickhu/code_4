@@ -121,7 +121,7 @@ namespace ShadowForge.Sim
                     Profile.OwnedSkillStars[i] = 1;
                     changed = true;
                     if (emitLogs)
-                        PushLog($"★ 通关第 {def.MilestoneStage} 关领悟新神技【{def.Name}】！快去武学殿上阵或试招！");
+                        PushLog($"★ 通关第 {def.MilestoneStage} 关领悟新神技【{def.Name}】！可在武学殿装配出战！");
                 }
             }
             if (changed) SaveDirty = true;
@@ -163,6 +163,7 @@ namespace ShadowForge.Sim
 
             Profile.OwnedSkillLevels[skillBookId] = lv + 1;
             if (skillBookId < 5) Profile.SkillLevels[skillBookId] = lv + 1;
+            Profile.AddExtInt("total_hero_skill_ops", 1, monotonicMax: true);
             CommitMutation(MutationPresets.CombatGrowth);
             return true;
         }
@@ -179,6 +180,7 @@ namespace ShadowForge.Sim
                 int p = Math.Clamp(Profile.ActivePresetIndex, 0, 2);
                 Profile.PresetRunes[p * 5 + skillBookId] = runeIdx;
             }
+            Profile.AddExtInt("total_hero_skill_ops", 1, monotonicMax: true);
             CommitMutation(MutationFlags.Loadout | MutationFlags.Save);
             return true;
         }
@@ -197,7 +199,9 @@ namespace ShadowForge.Sim
             if (!IsHeroSkillOwned(skillBookId))
             {
                 var def = SkillAndTalentConfig.GetHeroSkill(skillBookId);
-                feedback = $"尚未习得【{def.Name}】· 可先点「实机试招」体验，或去「藏经阁」参悟获取！";
+                feedback = def.MilestoneStage > 0
+                    ? $"尚未习得【{def.Name}】· 通第 {def.MilestoneStage} 关赠或藏经阁参悟获取"
+                    : $"尚未习得【{def.Name}】· 请前往【藏经阁】参悟获取";
                 return false;
             }
 
@@ -219,6 +223,7 @@ namespace ShadowForge.Sim
             for (int s = 0; s < 5; s++)
                 Profile.PresetSkillIds[p * 5 + s] = Profile.EquippedSkillIds[s];
 
+            Profile.AddExtInt("total_hero_skill_ops", 1, monotonicMax: true);
             CommitMutation(MutationFlags.Loadout | MutationFlags.Save | MutationFlags.RedDots);
             feedback = $"已将【{SkillAndTalentConfig.GetHeroSkill(skillBookId).Name}】装入第 {slotIdx + 1} 槽！";
             return true;
@@ -278,7 +283,10 @@ namespace ShadowForge.Sim
             }
 
             if (skillsChanged > 0 || runesChanged > 0)
+            {
+                Profile.AddExtInt("total_hero_skill_ops", 1, monotonicMax: true);
                 CommitMutation(MutationFlags.Loadout | MutationFlags.Save | MutationFlags.RedDots);
+            }
             return skillsChanged + runesChanged;
         }
 

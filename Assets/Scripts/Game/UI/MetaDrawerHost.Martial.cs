@@ -7,10 +7,10 @@ using UnityEngine.UI;
 namespace ShadowForge.UI
 {
     /// <summary>
-    /// 武学殿 · 清爽视觉优先 3 页签（零文字墙、零 AI 话术、点击才看详情、全屏 26px+ 零重叠）：
-    /// - 页签 0【神技装配】：顶部 5 槽出战圆章 + 下方 3 列视觉卡片网格（大图标 + 技名 + 4字定位 + 试招/上阵）；点卡片才开详情弹窗！
+    /// 武学殿 · 业界顶级清爽视觉 3 页签（零卡片按钮噪音、零奇怪试招钮、点图标立看效果与获取途径、主线自然引导）：
+    /// - 页签 0【神技装配】：顶 5 槽出战条 + 中 4 列纯净大图标网格（卡片零按钮）+ 底选中神技详情操作卡（效果/获取/装配/升级/符文）；
     /// - 页签 1【流派心法】：清爽流派卡 + 经脉/属性/方案三章 + 纯被动星图；
-    /// - 页签 2【藏经阁】：画廊式双神话绝学展台（点击直接试招）+ 极简保底条 + 单抽/十连大钮；
+    /// - 页签 2【藏经阁】：画廊式双神话绝学展台（直接展示威能效果，轻触看详情）+ 极简保底条 + 单抽/十连大钮；
     /// - 独立全屏【神兵锻造 · 全身强化】（DrawerKind.SlotEnhance）：归位主界面装备区。
     /// </summary>
     public sealed partial class MetaDrawerHost
@@ -70,7 +70,7 @@ namespace ShadowForge.UI
             BuildMartialEnhanceTab(gold, stones, DrawerKind.SlotEnhance);
         }
 
-        // ==================== 页签 0：神技装配（清爽 5 槽条 + 3 列视觉大图标网格，点击才看详情！） ====================
+        // ==================== 页签 0：神技装配（顶5槽 + 中4列纯净图标网格零按钮 + 底选中神技效果/获取/操作卡） ====================
 
         static string FormatStars(int star)
         {
@@ -87,17 +87,25 @@ namespace ShadowForge.UI
             _ => ArtLib.Hex("5C5248")
         };
 
+        static string FormatSkillAcquireLine(HeroSkillBookDef def)
+        {
+            if (def.MilestoneStage > 0)
+                return $"获取：通关第 {def.MilestoneStage} 关赠送 · 或藏经阁参悟";
+            return "获取：藏经阁参悟（10抽保底史诗 · 30抽保底传说/神话）";
+        }
+
         void BuildMartialHeroSkillsTab(int scrolls)
         {
             int activeSpec = Mathf.Clamp(_session.Profile.ActiveSpecIndex, 0, 2);
             string activeSpecName = SkillAndTalentConfig.SpecNames[activeSpec];
             _session.SyncOwnedHeroSkillMilestones(false);
+            _selectedHeroSkillId = Mathf.Clamp(_selectedHeroSkillId, 0, SkillAndTalentConfig.TotalHeroSkills - 1);
 
-            // 1. 顶部清爽 5 槽出战条（1016 × 226，只有图标+短名+一键配齐，绝无多行废话！）
-            var loadCard = UiTokens.MakeRect("Active5SlotsCard", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(1016f, 226f));
+            // 1. 顶部清爽 5 槽出战条（1016 × 206）
+            var loadCard = UiTokens.MakeRect("Active5SlotsCard", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(1016f, 206f));
             UiTokens.AddImage(loadCard, UiTokens.UiSprite("ui_parchment_panel"), Color.white);
 
-            var hdrTxt = UiTokens.MakeRect("LoadHdr", loadCard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(20f, -10f), new Vector2(-240f, 48f));
+            var hdrTxt = UiTokens.MakeRect("LoadHdr", loadCard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(20f, -8f), new Vector2(-240f, 46f));
             hdrTxt.pivot = new Vector2(0f, 1f);
             UiTokens.AddText(hdrTxt, $"出战神技 · 选中槽{_selectedSkillSlotIdx + 1}", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
@@ -105,6 +113,7 @@ namespace ShadowForge.UI
                 "一键配齐", UiBtnStyle.Gold, 26, () =>
                 {
                     int changed = _session.ApplyBestBuildForSpec(activeSpec, out int skChg, out int rChg);
+                    _selectedHeroSkillId = _session.GetEquippedSkillBookId(_selectedSkillSlotIdx);
                     _martialFeedbackMsg = changed > 0
                         ? $"已配齐【{activeSpecName}】神技({skChg})与符文({rChg})"
                         : $"当前已是【{activeSpecName}】最佳搭配";
@@ -124,7 +133,7 @@ namespace ShadowForge.UI
                 int rarIdx = Mathf.Clamp((int)def.Rarity, 0, UiTokens.RaritySlotColors.Length - 1);
 
                 float cx = -396f + s * 198f;
-                var cell = UiTokens.MakeRect($"EquipSlot_{s}", loadCard, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(cx, 12f), new Vector2(186f, 148f));
+                var cell = UiTokens.MakeRect($"EquipSlot_{s}", loadCard, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(cx, 10f), new Vector2(186f, 134f));
                 UiTokens.AddImage(cell, UiTokens.UiSprite("ui_parchment_card"),
                     sel ? ArtLib.Hex("FFE699") : (unlocked ? Color.white : ArtLib.Hex("DDD4C4")), true);
 
@@ -134,17 +143,17 @@ namespace ShadowForge.UI
                     UiTokens.AddImage(rim, UiTokens.UiSprite("ui_slot_frame"), ArtLib.Hex("D88412"), false);
                 }
 
-                var icBox = UiTokens.MakeRect("IcBox", cell, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(84f, 84f));
+                var icBox = UiTokens.MakeRect("IcBox", cell, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(76f, 76f));
                 UiTokens.AddImage(UiTokens.MakeStretch("RarBg", icBox), ArtLib.CircleSoft, UiTokens.RaritySlotColors[rarIdx], false, Image.Type.Simple);
                 var sp = ArtLib.Load(def.IconKey);
                 if (sp != null)
                 {
-                    var img = UiTokens.AddIcon(icBox, "Sp", sp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(80f, 80f),
+                    var img = UiTokens.AddIcon(icBox, "Sp", sp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(72f, 72f),
                         unlocked ? Color.white : new Color(0.52f, 0.48f, 0.44f, 0.85f));
                     img.preserveAspect = true;
                 }
 
-                var idxPill = UiTokens.MakeColoredPill(cell, "Idx", new Vector2(0f, 1f), new Vector2(4f, -4f), new Vector2(64f, 32f),
+                var idxPill = UiTokens.MakeColoredPill(cell, "Idx", new Vector2(0f, 1f), new Vector2(4f, -4f), new Vector2(62f, 32f),
                     sel ? ArtLib.Hex("C85812") : ArtLib.Hex("4D3B28"), $"槽{s + 1}", 26);
                 idxPill.pivot = new Vector2(0f, 1f);
 
@@ -161,7 +170,7 @@ namespace ShadowForge.UI
                     botTxt = def.Name;
                     botCol = UiTokens.RarityTextOnPaper[rarIdx];
                 }
-                var nmRt = UiTokens.MakeRect("Nm", cell, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(178f, 44f));
+                var nmRt = UiTokens.MakeRect("Nm", cell, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(178f, 42f));
                 UiTokens.AddText(nmRt, botTxt, 26, botCol, TextAnchor.MiddleCenter, false, true);
 
                 cell.gameObject.AddComponent<UiPressScale>();
@@ -175,34 +184,35 @@ namespace ShadowForge.UI
                         RebuildContent(DrawerKind.Martial);
                         return;
                     }
-                    if (_selectedSkillSlotIdx == slotIdx)
-                    {
-                        ProceduralSfx.I?.Play("click", 0.52f);
-                        OpenHeroSkillDetailModal(bookId);
-                    }
-                    else
-                    {
-                        _selectedSkillSlotIdx = slotIdx;
-                        _martialFeedbackMsg = $"已选槽{slotIdx + 1} · 点下方神技【上阵】替换";
-                        ProceduralSfx.I?.Play("click", 0.48f);
-                        RebuildContent(DrawerKind.Martial);
-                    }
+                    _selectedSkillSlotIdx = slotIdx;
+                    _selectedHeroSkillId = bookId;
+                    _martialFeedbackMsg = "";
+                    ProceduralSfx.I?.Play("click", 0.48f);
+                    RebuildContent(DrawerKind.Martial);
                 });
             }
 
-            // 2. 仅在有操作回执时显示单行轻量提示，默认留白清爽无横幅！
-            bool hasFb = !string.IsNullOrEmpty(_martialFeedbackMsg);
-            if (hasFb)
+            // 2. 仅在有交互回执或当前主线正好引导神技时显示单行轻量提示，默认留白清爽！
+            var curQuest = _session.CurrentQuest;
+            bool questGuidesSkill = curQuest != null && curQuest.GoalType == QuestGoalType.UseHeroSkill && !_session.CanClaimCurrentQuest();
+            string tipText = !string.IsNullOrEmpty(_martialFeedbackMsg)
+                ? $"★ {_martialFeedbackMsg}"
+                : (questGuidesSkill ? "主线指引：点下方任意神技，再点【升级】或【装入槽位】即可完成" : "");
+            bool hasTip = !string.IsNullOrEmpty(tipText);
+            if (hasTip)
             {
-                var tipBar = UiTokens.MakeRect("HeroSkillRuleBar", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -236f), new Vector2(1016f, 52f));
-                UiTokens.AddImage(tipBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.28f, 0.14f, 0.06f, 0.94f));
-                UiTokens.AddText(UiTokens.MakeStretch("T", tipBar, 14f, 2f, 14f, 2f), $"★ {_martialFeedbackMsg}", 26,
+                var tipBar = UiTokens.MakeRect("HeroSkillRuleBar", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -218f), new Vector2(1016f, 50f));
+                UiTokens.AddImage(tipBar, UiTokens.UiSprite("ui_res_ribbon"),
+                    questGuidesSkill && string.IsNullOrEmpty(_martialFeedbackMsg)
+                        ? new Color(0.11f, 0.30f, 0.17f, 0.94f)
+                        : new Color(0.28f, 0.14f, 0.06f, 0.94f));
+                UiTokens.AddText(UiTokens.MakeStretch("T", tipBar, 14f, 2f, 14f, 2f), tipText, 26,
                     ArtLib.Hex("FFE680"), TextAnchor.MiddleCenter, true, true);
             }
 
-            // 3. 3 列清爽视觉图标网格（15 招 = 5 行 × 3 列：大图标为主角，每卡仅技名 + 4 字定位 + 试招/上阵，点卡看详情！）
-            float scrollTop = hasFb ? 294f : 238f;
-            var scrollRt = UiTokens.MakeStretch("HeroSkillScroll", _fullBody, 10f, 6f, 10f, scrollTop);
+            // 3. 中部 4 列纯净神技图标网格（卡片零按钮、零废话！15 招一眼全览，点击即在底部看效果与获取途径）
+            float scrollTop = hasTip ? 274f : 218f;
+            var scrollRt = UiTokens.MakeStretch("HeroSkillScroll", _fullBody, 10f, 304f, 10f, scrollTop);
             UiTokens.AddImage(scrollRt, ArtLib.WhiteRect, new Color(0f, 0f, 0f, 0.01f), true);
             var scroll = scrollRt.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
@@ -230,13 +240,13 @@ namespace ShadowForge.UI
                 return rarCmp != 0 ? rarCmp : a.CompareTo(b);
             });
 
-            const int cols = 3;
-            const float cardW = 324f;
-            const float cardH = 324f;
-            const float gapX = 14f;
-            const float gapY = 14f;
+            const int cols = 4;
+            const float cardW = 242f;
+            const float cardH = 212f;
+            const float gapX = 12f;
+            const float gapY = 12f;
             int rows = (ordered.Count + cols - 1) / cols;
-            float contentH = rows * (cardH + gapY) + 18f;
+            float contentH = rows * (cardH + gapY) + 12f;
             var content = UiTokens.MakeRect("Content", viewport, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(1012f, contentH));
             content.pivot = new Vector2(0.5f, 1f);
             scroll.content = content;
@@ -248,120 +258,234 @@ namespace ShadowForge.UI
                 bool owned = _session.IsHeroSkillOwned(bookId);
                 int star = _session.GetHeroSkillStar(bookId);
                 int lv = _session.GetHeroSkillLevel(bookId);
-                int runeIdx = _session.GetHeroSkillRuneIndex(bookId);
                 int eqSlot = _session.FindEquippedSlotOfSkill(bookId);
                 int rarIdx = Mathf.Clamp((int)def.Rarity, 0, UiTokens.RaritySlotColors.Length - 1);
+                bool isSel = bookId == _selectedHeroSkillId;
 
                 int col = idx % cols;
                 int row = idx / cols;
-                float x = (col - 1) * (cardW + gapX);
-                float y = -6f - row * (cardH + gapY);
+                float x = (-1.5f + col) * (cardW + gapX);
+                float y = -4f - row * (cardH + gapY);
 
                 var card = UiTokens.MakeRect($"HeroSkillCard_{bookId}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(cardW, cardH));
-                Color cardBg = eqSlot >= 0 ? ArtLib.Hex("FFF5D6") : (owned ? Color.white : ArtLib.Hex("E8E0D0"));
+                Color cardBg = isSel ? ArtLib.Hex("FFF2C4") : (eqSlot >= 0 ? ArtLib.Hex("FFF9E6") : (owned ? Color.white : ArtLib.Hex("E6DED0")));
                 UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), cardBg, true);
+                if (isSel)
+                {
+                    var selRim = UiTokens.MakeStretch("SelRim", card, 0f, 0f, 0f, 0f);
+                    UiTokens.AddImage(selRim, UiTokens.UiSprite("ui_slot_frame"), ArtLib.Hex("D88412"), false);
+                }
+
+                card.gameObject.AddComponent<UiPressScale>();
                 card.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                 {
-                    ProceduralSfx.I?.Play("click", 0.50f);
-                    OpenHeroSkillDetailModal(bookId);
+                    _selectedHeroSkillId = bookId;
+                    _martialFeedbackMsg = "";
+                    ProceduralSfx.I?.Play("click", 0.48f);
+                    RebuildContent(DrawerKind.Martial);
                 });
 
                 // 左上状态小章（槽1 / 2★ / 未得）
                 if (eqSlot >= 0)
                 {
-                    var p = UiTokens.MakeColoredPill(card, "EqPill", new Vector2(0f, 1f), new Vector2(8f, -8f), new Vector2(72f, 34f),
+                    var p = UiTokens.MakeColoredPill(card, "EqPill", new Vector2(0f, 1f), new Vector2(6f, -6f), new Vector2(66f, 34f),
                         ArtLib.Hex("1E8640"), $"槽{eqSlot + 1}", 26);
                     p.pivot = new Vector2(0f, 1f);
                 }
                 else if (owned)
                 {
-                    var p = UiTokens.MakeColoredPill(card, "StarPill", new Vector2(0f, 1f), new Vector2(8f, -8f), new Vector2(78f, 34f),
+                    var p = UiTokens.MakeColoredPill(card, "StarPill", new Vector2(0f, 1f), new Vector2(6f, -6f), new Vector2(66f, 34f),
                         ArtLib.Hex("9E5E10"), FormatStars(star), 26);
                     p.pivot = new Vector2(0f, 1f);
                 }
                 else
                 {
-                    var p = UiTokens.MakeColoredPill(card, "LockPill", new Vector2(0f, 1f), new Vector2(8f, -8f), new Vector2(92f, 34f),
-                        ArtLib.Hex("5E5448"), "未习得", 26);
+                    var p = UiTokens.MakeColoredPill(card, "LockPill", new Vector2(0f, 1f), new Vector2(6f, -6f), new Vector2(74f, 34f),
+                        ArtLib.Hex("5E5448"), "未得", 26);
                     p.pivot = new Vector2(0f, 1f);
                 }
 
                 // 右上品阶/等级小标
-                var rPill = UiTokens.MakeColoredPill(card, "RarPill", new Vector2(1f, 1f), new Vector2(-8f, -8f), new Vector2(86f, 34f),
+                var rPill = UiTokens.MakeColoredPill(card, "RarPill", new Vector2(1f, 1f), new Vector2(-6f, -6f), new Vector2(owned ? 82f : 74f, 34f),
                     RarityBadgeColor(def.Rarity), owned ? $"Lv.{lv}" : SimBalance.RarityNames[rarIdx], 26);
                 rPill.pivot = new Vector2(1f, 1f);
 
-                // 中央大圆章图标（112×112，画面主体！）
-                var icWrap = UiTokens.MakeRect("IconWrap", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(112f, 112f));
+                // 中央大圆章图标（108×108，纯净视觉焦点！）
+                var icWrap = UiTokens.MakeRect("IconWrap", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -46f), new Vector2(108f, 108f));
                 UiTokens.AddImage(UiTokens.MakeStretch("RarGlow", icWrap), ArtLib.CircleSoft, UiTokens.RaritySlotColors[rarIdx], false, Image.Type.Simple);
                 var sp = ArtLib.Load(def.IconKey);
                 if (sp != null)
                 {
-                    var img = UiTokens.AddIcon(icWrap, "Icon", sp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(106f, 106f),
+                    var img = UiTokens.AddIcon(icWrap, "Icon", sp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(102f, 102f),
                         owned ? Color.white : new Color(0.68f, 0.64f, 0.60f, 0.90f));
                     img.preserveAspect = true;
                 }
 
-                // 仅 1 行技名 + 1 行 4 字定位（44px 充足行高零裁切，点击看详情！）
-                UiTokens.AddText(UiTokens.MakeRect("Nm", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(304f, 44f)),
-                    def.Name, 28, UiTokens.RarityTextOnPaper[rarIdx], TextAnchor.MiddleCenter, false, true);
+                // 底部单行神技名称（无按钮无副行，极度清爽！）
+                UiTokens.AddText(UiTokens.MakeRect("Nm", card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(232f, 42f)),
+                    def.Name, 26, UiTokens.RarityTextOnPaper[rarIdx], TextAnchor.MiddleCenter, false, true);
+            }
 
-                UiTokens.AddText(UiTokens.MakeRect("Role", card, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -204f), new Vector2(304f, 40f)),
-                    def.RoleTag, 26, UiTokens.TextSub, TextAnchor.MiddleCenter, false, false);
+            // 4. 底部选中神技详情与操作卡（点任意图标即看：技能效果 + 获取途径 + 装配/升级/切换符文）
+            var selDef = SkillAndTalentConfig.GetHeroSkill(_selectedHeroSkillId);
+            bool selOwned = _session.IsHeroSkillOwned(_selectedHeroSkillId);
+            int selStar = _session.GetHeroSkillStar(_selectedHeroSkillId);
+            int selLv = _session.GetHeroSkillLevel(_selectedHeroSkillId);
+            int selRuneIdx = _session.GetHeroSkillRuneIndex(_selectedHeroSkillId);
+            var selRuneDef = SkillAndTalentConfig.GetHeroSkillRune(_selectedHeroSkillId, selRuneIdx);
+            int selEqSlot = _session.FindEquippedSlotOfSkill(_selectedHeroSkillId);
+            int selRarIdx = Mathf.Clamp((int)selDef.Rarity, 0, UiTokens.RaritySlotColors.Length - 1);
+            int selSkCost = _session.GetHeroSkillUpgradeScrollCost(_selectedHeroSkillId);
+            SkillAndTalentConfig.CalcHeroSkillCodexBonus(_selectedHeroSkillId, Math.Max(1, selStar), out int selCAtk, out int selCHp, out _);
 
-                // 底部双精简按钮：左「试招」+ 右「上阵 / 详情 / 获取」
-                UiTokens.MakeComicButton(card, $"TrialBtn_{bookId}", new Vector2(0.5f, 0f), new Vector2(-74f, 12f), new Vector2(142f, 56f),
-                    "试招", UiBtnStyle.Jade, 26, () =>
+            var insp = UiTokens.MakeRect("SelectedSkillInspector", _fullBody, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1016f, 288f));
+            UiTokens.AddImage(insp, UiTokens.UiSprite("ui_parchment_panel"), Color.white);
+
+            // 左：大圆章 + 品阶标
+            var sock = UiTokens.MakeRect("SelSock", insp, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -14f), new Vector2(118f, 118f));
+            sock.pivot = new Vector2(0f, 1f);
+            UiTokens.AddImage(UiTokens.MakeStretch("Bg", sock), ArtLib.CircleSoft, UiTokens.RaritySlotColors[selRarIdx], false, Image.Type.Simple);
+            var selSp = ArtLib.Load(selDef.IconKey);
+            if (selSp != null)
+                UiTokens.AddIcon(sock, "Ic", selSp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(112f, 112f),
+                    selOwned ? Color.white : new Color(0.70f, 0.66f, 0.62f, 0.92f)).preserveAspect = true;
+
+            var selRarPill = UiTokens.MakeColoredPill(insp, "SelRar", new Vector2(0f, 1f), new Vector2(18f, -138f), new Vector2(118f, 36f),
+                RarityBadgeColor(selDef.Rarity), SimBalance.RarityNames[selRarIdx], 26);
+            selRarPill.pivot = new Vector2(0f, 1f);
+
+            // 右上行1：技名/星级 + 冷却与威能
+            string headName = selOwned ? $"{selDef.Name} · Lv.{selLv} {FormatStars(selStar)}" : $"{selDef.Name} · 未习得";
+            var hNameRt = UiTokens.MakeRect("SelName", insp, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(154f, -12f), new Vector2(440f, 44f));
+            hNameRt.pivot = new Vector2(0f, 1f);
+            UiTokens.AddText(hNameRt, headName, 28, UiTokens.RarityTextOnPaper[selRarIdx], TextAnchor.MiddleLeft, false, true);
+
+            float selMultPct = selDef.DamageMult * (1f + (selLv - 1) * 0.14f) * (1f + (Math.Max(1, selStar) - 1) * 0.18f) * 100f;
+            var hStatRt = UiTokens.MakeRect("SelStat", insp, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -12f), new Vector2(390f, 44f));
+            hStatRt.pivot = new Vector2(1f, 1f);
+            UiTokens.AddText(hStatRt, $"冷却 {selDef.Cooldown:0.#}秒 · 威能 {selMultPct:0}%", 26, UiTokens.TextSub, TextAnchor.MiddleRight, false, true);
+
+            // 右中行2：技能效果（直白 1 句看懂！）
+            var effRt = UiTokens.MakeRect("SelEffect", insp, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(154f, -64f), new Vector2(-172f, 46f));
+            effRt.pivot = new Vector2(0f, 1f);
+            UiTokens.AddText(effRt, $"效果：{selDef.FeelLine}", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+
+            // 右下行3：获取途径（未得）或 当前符文+图鉴加成（已得）
+            string infoLine;
+            Color infoCol;
+            if (!selOwned)
+            {
+                infoLine = FormatSkillAcquireLine(selDef);
+                infoCol = selDef.MilestoneStage > 0 ? ArtLib.Hex("145C2B") : ArtLib.Hex("8A450A");
+            }
+            else if (selCAtk > 0)
+            {
+                infoLine = $"当前符文：{selRuneDef.Name} · 图鉴 攻+{selCAtk} 血+{selCHp}";
+                infoCol = ArtLib.Hex("145C2B");
+            }
+            else
+            {
+                infoLine = $"当前符文：{selRuneDef.Name}（{selRuneDef.Desc}）";
+                infoCol = ArtLib.Hex("145C2B");
+            }
+            var srcRt = UiTokens.MakeRect("SelSource", insp, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(154f, -116f), new Vector2(-172f, 46f));
+            srcRt.pivot = new Vector2(0f, 1f);
+            UiTokens.AddText(srcRt, infoLine, 26, infoCol, TextAnchor.MiddleLeft, false, true);
+
+            // 底部精简操作钮（全屏仅此处 2~3 个按钮，极度清爽！）
+            int selBookId = _selectedHeroSkillId;
+            if (!selOwned)
+            {
+                UiTokens.MakeComicButton(insp, "PreviewRuneBtn", new Vector2(0.5f, 0f), new Vector2(-326f, 14f), new Vector2(312f, 76f),
+                    "查看符文", UiBtnStyle.Stone, 27, () =>
                     {
-                        ProceduralSfx.I?.Play("slash_heavy", 0.72f);
-                        OnRequestLiveSkillTrial?.Invoke(bookId, runeIdx, 0);
+                        ProceduralSfx.I?.Play("click", 0.50f);
+                        OpenHeroSkillDetailModal(selBookId);
                     }, true);
 
-                if (!owned)
-                {
-                    UiTokens.MakeComicButton(card, $"GoDraw_{bookId}", new Vector2(0.5f, 0f), new Vector2(74f, 12f), new Vector2(142f, 56f),
-                        "获取", UiBtnStyle.Crimson, 26, () =>
+                UiTokens.MakeComicButton(insp, "GoPavilionBtn", new Vector2(0.5f, 0f), new Vector2(168f, 14f), new Vector2(644f, 76f),
+                    "前往藏经阁获取", UiBtnStyle.Crimson, 28, () =>
+                    {
+                        _martialTab = 2;
+                        _martialFeedbackMsg = "";
+                        ProceduralSfx.I?.Play("click", 0.55f);
+                        RebuildContent(DrawerKind.Martial);
+                    }, true);
+            }
+            else
+            {
+                bool alreadyInSlot = selEqSlot == _selectedSkillSlotIdx;
+                string eqLbl = alreadyInSlot
+                    ? $"已在槽{selEqSlot + 1}"
+                    : (selEqSlot >= 0 ? $"互换槽{_selectedSkillSlotIdx + 1}" : $"装入槽{_selectedSkillSlotIdx + 1}");
+                UiTokens.MakeComicButton(insp, "SelEquipBtn", new Vector2(0.5f, 0f), new Vector2(-326f, 14f), new Vector2(312f, 76f),
+                    eqLbl, alreadyInSlot ? UiBtnStyle.Stone : UiBtnStyle.Gold, 27, () =>
+                    {
+                        if (alreadyInSlot)
                         {
-                            _martialTab = 2;
-                            _martialFeedbackMsg = "";
-                            ProceduralSfx.I?.Play("click", 0.55f);
+                            _martialFeedbackMsg = $"【{selDef.Name}】已在槽{selEqSlot + 1} · 点顶部其它槽位可调整位置";
+                            ProceduralSfx.I?.Play("click", 0.45f);
                             RebuildContent(DrawerKind.Martial);
-                        }, true);
-                }
-                else if (eqSlot == _selectedSkillSlotIdx)
-                {
-                    UiTokens.MakeComicButton(card, $"DetailBtn_{bookId}", new Vector2(0.5f, 0f), new Vector2(74f, 12f), new Vector2(142f, 56f),
-                        "详情", UiBtnStyle.Gold, 26, () =>
+                            return;
+                        }
+                        if (_session.TryEquipHeroSkill(_selectedSkillSlotIdx, selBookId, out string fb))
                         {
-                            ProceduralSfx.I?.Play("click", 0.50f);
-                            OpenHeroSkillDetailModal(bookId);
-                        }, true);
-                }
-                else
-                {
-                    UiTokens.MakeComicButton(card, $"EquipBtn_{bookId}", new Vector2(0.5f, 0f), new Vector2(74f, 12f), new Vector2(142f, 56f),
-                        eqSlot >= 0 ? "互换" : "上阵", UiBtnStyle.Gold, 26, () =>
+                            _martialFeedbackMsg = fb;
+                            ProceduralSfx.I?.Play("equip", 0.80f);
+                            ShadowForge.Platform.Haptics.Light();
+                            _onChanged?.Invoke();
+                            RebuildContent(DrawerKind.Martial);
+                        }
+                        else
                         {
-                            if (_session.TryEquipHeroSkill(_selectedSkillSlotIdx, bookId, out string fb))
-                            {
-                                _martialFeedbackMsg = fb;
-                                ProceduralSfx.I?.Play("equip", 0.80f);
-                                ShadowForge.Platform.Haptics.Light();
-                                _onChanged?.Invoke();
-                                RebuildContent(DrawerKind.Martial);
-                            }
-                            else
-                            {
-                                _martialFeedbackMsg = fb;
-                                ProceduralSfx.I?.Play("click", 0.45f);
-                                RebuildContent(DrawerKind.Martial);
-                            }
-                        }, true);
-                }
+                            _martialFeedbackMsg = fb;
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Martial);
+                        }
+                    }, true);
+
+                bool canUp = selLv < 20 && scrolls >= selSkCost;
+                string upLbl = selLv >= 20 ? "已满级" : $"升级({selSkCost}卷)";
+                var upBtn = UiTokens.MakeComicButton(insp, "SelUpgradeBtn", new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(312f, 76f),
+                    upLbl, canUp ? UiBtnStyle.Gold : UiBtnStyle.Stone, 27, () =>
+                    {
+                        if (selLv >= 20)
+                        {
+                            _martialFeedbackMsg = "已达满级 Lv.20";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Martial);
+                            return;
+                        }
+                        int pBefore = _session.Battle.Stats.TotalPower;
+                        if (_session.TryUpgradeHeroSkill(selBookId))
+                        {
+                            int pGain = Math.Max(0, _session.Battle.Stats.TotalPower - pBefore);
+                            _martialFeedbackMsg = pGain > 0 ? $"【{selDef.Name}】升至 Lv.{selLv + 1} · 战力 +{UiTokens.FormatCompactNum(pGain)}" : $"【{selDef.Name}】升至 Lv.{selLv + 1}";
+                            ProceduralSfx.I?.Play("levelup", 0.78f);
+                            ShadowForge.Platform.Haptics.Light();
+                            _onChanged?.Invoke();
+                            RebuildContent(DrawerKind.Martial);
+                        }
+                        else
+                        {
+                            _martialFeedbackMsg = $"残卷不足（需 {selSkCost} 卷，当前 {scrolls}）";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Martial);
+                        }
+                    }, true);
+                if (canUp)
+                    UiTokens.MakeRedDot(upBtn.GetComponent<RectTransform>(), new Vector2(-8f, -8f), 22f, startActive: true);
+
+                UiTokens.MakeComicButton(insp, "SelRuneBtn", new Vector2(0.5f, 0f), new Vector2(326f, 14f), new Vector2(312f, 76f),
+                    "切换符文", UiBtnStyle.Jade, 27, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.50f);
+                        OpenHeroSkillDetailModal(selBookId);
+                    }, true);
             }
         }
 
-        // ==================== 点击才开：神技详情弹窗（克制精准、零 AI 话术、零重叠！） ====================
+        // ==================== 点击才开：神技符文弹窗（克制精准、零试招按钮、零 AI 话术！） ====================
 
         void OpenSkillRuneDetailModal(SkillId skillId) => OpenHeroSkillDetailModal((int)skillId);
 
@@ -383,19 +507,19 @@ namespace ShadowForge.UI
                 ? $"{def.Name} · Lv.{lv} {FormatStars(star)}"
                 : $"{def.Name} · {SimBalance.RarityNames[rarIdx]}";
 
-            ShowSubModal(titleStr, 964f, 1070f, body =>
+            ShowSubModal(titleStr, 956f, 940f, body =>
             {
-                // 顶部信息卡（h = 196，严格 3 行单行数值与机制，零溢行！）
-                var top = UiTokens.MakeRect("TopSk", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(892f, 196f));
+                // 顶部信息卡（h = 186，严格 3 行数值、效果与获取途径！）
+                var top = UiTokens.MakeRect("TopSk", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(892f, 186f));
                 UiTokens.AddImage(top, UiTokens.UiSprite("ui_parchment_card"), Color.white);
 
-                var sock = UiTokens.MakeRect("Sock", top, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(132f, 132f));
+                var sock = UiTokens.MakeRect("Sock", top, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(124f, 124f));
                 sock.pivot = new Vector2(0f, 0.5f);
                 UiTokens.AddImage(UiTokens.MakeStretch("Bg", sock), ArtLib.CircleSoft, UiTokens.RaritySlotColors[rarIdx], false, Image.Type.Simple);
                 var sp = ArtLib.Load(def.IconKey);
-                if (sp != null) UiTokens.AddIcon(sock, "Ic", sp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(124f, 124f)).preserveAspect = true;
+                if (sp != null) UiTokens.AddIcon(sock, "Ic", sp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(118f, 118f)).preserveAspect = true;
 
-                var rolePill = UiTokens.MakeColoredPill(top, "RolePill", new Vector2(0f, 1f), new Vector2(170f, -14f), new Vector2(226f, 40f),
+                var rolePill = UiTokens.MakeColoredPill(top, "RolePill", new Vector2(0f, 1f), new Vector2(162f, -14f), new Vector2(226f, 40f),
                     RarityBadgeColor(def.Rarity), $"{SimBalance.RarityNames[rarIdx]} · {def.RoleTag}", 26);
                 rolePill.pivot = new Vector2(0f, 1f);
 
@@ -404,20 +528,24 @@ namespace ShadowForge.UI
                 cdRt.pivot = new Vector2(1f, 1f);
                 UiTokens.AddText(cdRt, $"冷却 {def.Cooldown:0.#}秒  ·  威能 {multPct:0}%", 26, UiTokens.TextSub, TextAnchor.MiddleRight, false, true);
 
-                var effectRt = UiTokens.MakeRect("EffectLine", top, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(170f, -66f), new Vector2(-188f, 46f));
+                var effectRt = UiTokens.MakeRect("EffectLine", top, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(162f, -64f), new Vector2(-180f, 46f));
                 effectRt.pivot = new Vector2(0f, 1f);
-                UiTokens.AddText(effectRt, def.FeelLine, 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                UiTokens.AddText(effectRt, $"效果：{def.FeelLine}", 27, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
                 int skPwDelta = owned ? _session.PreviewHeroSkillUpgradePowerDelta(bookId) : 0;
-                string thirdLine = owned
-                    ? (skPwDelta > 0 ? $"图鉴 攻+{cAtk} 血+{cHp}  ·  升级战力 +{skPwDelta:N0}" : $"图鉴永久 攻+{cAtk} 血+{cHp}")
-                    : (def.MilestoneStage > 0 ? $"通第 {def.MilestoneStage} 关赠  ·  或藏经阁获取" : $"藏经阁参悟获取  ·  图鉴 攻+{cAtk} 血+{cHp}");
-                var codexRt = UiTokens.MakeRect("CodexLine", top, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(170f, 16f), new Vector2(-188f, 44f));
+                string thirdLine;
+                if (!owned)
+                    thirdLine = FormatSkillAcquireLine(def);
+                else if (cAtk > 0)
+                    thirdLine = skPwDelta > 0 ? $"图鉴 攻+{cAtk} 血+{cHp}  ·  升级战力 +{skPwDelta:N0}" : $"图鉴永久 攻+{cAtk} 血+{cHp}";
+                else
+                    thirdLine = skPwDelta > 0 ? $"升级战力 +{skPwDelta:N0}  ·  升星开启图鉴加成" : "已满级 · 藏经阁升星解锁图鉴加成";
+                var codexRt = UiTokens.MakeRect("CodexLine", top, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(162f, 14f), new Vector2(-180f, 44f));
                 codexRt.pivot = new Vector2(0f, 0f);
-                UiTokens.AddText(codexRt, thirdLine, 26, ArtLib.Hex("1D6A30"), TextAnchor.MiddleLeft, false, true);
+                UiTokens.AddText(codexRt, thirdLine, 26, !owned && def.MilestoneStage <= 0 ? ArtLib.Hex("8A450A") : ArtLib.Hex("1D6A30"), TextAnchor.MiddleLeft, false, true);
 
-                // 3 枚变身符文区（y = -216 header, -264 cards h = 470 -> 止于 -734，下方留足 120px 空气带！）
-                AddSectionHeader(body, -216f, "三枚形态符文（0 耗切换 · 特效变色）");
+                // 3 枚流派符文区（每卡仅 1 个切换钮，零试招杂钮！）
+                AddSectionHeader(body, -206f, "三枚流派符文（0 耗自由切换）");
                 for (int r = 0; r < 3; r++)
                 {
                     int rIdx = r;
@@ -426,28 +554,28 @@ namespace ShadowForge.UI
                     string specTag = SkillAndTalentConfig.SpecNames[Mathf.Clamp(rDef.RecommendedSpec, 0, 2)];
 
                     var rCard = UiTokens.MakeRect($"RCard_{r}", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                        new Vector2(-298f + r * 298f, -264f), new Vector2(286f, 470f));
+                        new Vector2(-298f + r * 298f, -252f), new Vector2(286f, 404f));
                     UiTokens.AddImage(rCard, UiTokens.UiSprite("ui_parchment_card"), eq ? ArtLib.Hex("FFF1C4") : Color.white);
 
-                    UiTokens.AddIcon(rCard, "Cr", UiTokens.UiSprite($"ic_crystal_{r + 1}"), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(72f, 72f));
-                    UiTokens.AddText(UiTokens.MakeRect("Nm", rCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -88f), new Vector2(268f, 38f)),
+                    UiTokens.AddIcon(rCard, "Cr", UiTokens.UiSprite($"ic_crystal_{r + 1}"), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(70f, 70f));
+                    UiTokens.AddText(UiTokens.MakeRect("Nm", rCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -86f), new Vector2(268f, 40f)),
                         rDef.Name, 28, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
 
                     var visPill = UiTokens.MakeColoredPill(rCard, "VisTag", new Vector2(0.5f, 1f), new Vector2(0f, -132f), new Vector2(256f, 40f),
                         Color.Lerp(ArtLib.Hex(rDef.TintHex), new Color(0.14f, 0.10f, 0.08f), 0.45f), rDef.VisualTag, 26);
                     visPill.pivot = new Vector2(0.5f, 1f);
 
-                    var dsTxt = UiTokens.AddText(UiTokens.MakeRect("Ds", rCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -180f), new Vector2(266f, 126f)),
+                    var dsTxt = UiTokens.AddText(UiTokens.MakeRect("Ds", rCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -180f), new Vector2(266f, 124f)),
                         $"{rDef.Desc}\n<color=#1D7A36>配【{specTag}】</color>", 26, UiTokens.TextSub, TextAnchor.MiddleCenter, false, true);
                     dsTxt.lineSpacing = 1.15f;
 
-                    UiTokens.MakeComicButton(rCard, "UseBtn", new Vector2(0.5f, 0f), new Vector2(0f, 84f), new Vector2(248f, 60f),
+                    UiTokens.MakeComicButton(rCard, "UseBtn", new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(248f, 66f),
                         !owned ? "未习得" : (eq ? "使用中" : "切换"),
                         (!owned || eq) ? UiBtnStyle.Stone : UiBtnStyle.Jade, 26, () =>
                         {
                             if (!owned)
                             {
-                                _martialFeedbackMsg = "尚未习得 · 可点【试招】抢先体验";
+                                _martialFeedbackMsg = FormatSkillAcquireLine(def);
                                 ProceduralSfx.I?.Play("click", 0.45f);
                                 OpenHeroSkillDetailModal(bookId);
                                 return;
@@ -462,44 +590,33 @@ namespace ShadowForge.UI
                                 OpenHeroSkillDetailModal(bookId);
                             }
                         }, true);
-
-                    UiTokens.MakeComicButton(rCard, "TryRuneBtn", new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(248f, 58f),
-                        "试招形态", UiBtnStyle.Gold, 26, () =>
-                        {
-                            ProceduralSfx.I?.Play("slash_heavy", 0.72f);
-                            OnRequestLiveSkillTrial?.Invoke(bookId, rIdx, 0);
-                        }, true);
                 }
 
                 if (!string.IsNullOrEmpty(_martialFeedbackMsg))
                 {
-                    var tipRt = UiTokens.MakeRect("DetailFeedback", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 116f), new Vector2(892f, 46f));
+                    var tipRt = UiTokens.MakeRect("DetailFeedback", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 108f), new Vector2(892f, 44f));
                     UiTokens.AddImage(tipRt, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.10f, 0.06f, 0.94f));
                     UiTokens.AddText(UiTokens.MakeStretch("T", tipRt, 14f, 2f, 14f, 2f), $"★ {_martialFeedbackMsg}", 26, ArtLib.Hex("FFE9A6"), TextAnchor.MiddleCenter, true, true);
                 }
 
-                // 底部三主控钮（y = +16，h = 86）
-                UiTokens.MakeComicButton(body, "ModalTrialBtn", new Vector2(0.5f, 0f), new Vector2(-302f, 16f), new Vector2(280f, 86f),
-                    "实机试招", UiBtnStyle.Jade, 28, () =>
-                    {
-                        ProceduralSfx.I?.Play("slash_heavy", 0.78f);
-                        OnRequestLiveSkillTrial?.Invoke(bookId, curRune, 0);
-                    }, true);
-
+                // 底部精简双主控钮（清爽直观，零试招杂钮！）
                 if (!owned)
                 {
-                    UiTokens.MakeComicButton(body, "ModalGoDrawBtn", new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(288f, 86f),
-                        "去藏经阁", UiBtnStyle.Crimson, 28, () =>
+                    UiTokens.MakeComicButton(body, "ModalGoDrawBtn", new Vector2(0.5f, 0f), new Vector2(-224f, 14f), new Vector2(428f, 84f),
+                        "前往藏经阁获取", UiBtnStyle.Crimson, 28, () =>
                         {
                             HideSubModal();
                             _martialTab = 2;
                             RebuildContent(DrawerKind.Martial);
                         }, true);
+
+                    UiTokens.MakeComicButton(body, "ModalCloseBtn", new Vector2(0.5f, 0f), new Vector2(224f, 14f), new Vector2(428f, 84f),
+                        "返回", UiBtnStyle.Stone, 28, HideSubModal, true);
                 }
                 else
                 {
                     string eqLbl = eqSlot == _selectedSkillSlotIdx ? $"已在槽{eqSlot + 1}" : $"装入槽{_selectedSkillSlotIdx + 1}";
-                    UiTokens.MakeComicButton(body, "ModalEquipBtn", new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(288f, 86f),
+                    UiTokens.MakeComicButton(body, "ModalEquipBtn", new Vector2(0.5f, 0f), new Vector2(-224f, 14f), new Vector2(428f, 84f),
                         eqLbl, eqSlot == _selectedSkillSlotIdx ? UiBtnStyle.Stone : UiBtnStyle.Gold, 28, () =>
                         {
                             if (_session.TryEquipHeroSkill(_selectedSkillSlotIdx, bookId, out string fb))
@@ -517,44 +634,37 @@ namespace ShadowForge.UI
                                 OpenHeroSkillDetailModal(bookId);
                             }
                         }, true);
-                }
 
-                bool canUp = owned && lv < 20 && scrolls >= skCost;
-                string upLbl = !owned ? "未习得" : (lv >= 20 ? "已满级" : $"升级({skCost}卷)");
-                UiTokens.MakeComicButton(body, "UpSkill", new Vector2(0.5f, 0f), new Vector2(302f, 16f), new Vector2(280f, 86f),
-                    upLbl, canUp ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
-                    {
-                        if (!owned)
+                    bool canUp = lv < 20 && scrolls >= skCost;
+                    string upLbl = lv >= 20 ? "已满级" : $"升级({skCost}卷)";
+                    UiTokens.MakeComicButton(body, "UpSkill", new Vector2(0.5f, 0f), new Vector2(224f, 14f), new Vector2(428f, 84f),
+                        upLbl, canUp ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
                         {
-                            _martialFeedbackMsg = "请先在【藏经阁】获取该神技";
-                            ProceduralSfx.I?.Play("click", 0.45f);
-                            OpenHeroSkillDetailModal(bookId);
-                            return;
-                        }
-                        if (lv >= 20)
-                        {
-                            _martialFeedbackMsg = "已达满级 Lv.20";
-                            ProceduralSfx.I?.Play("click", 0.45f);
-                            OpenHeroSkillDetailModal(bookId);
-                            return;
-                        }
-                        int pBefore = _session.Battle.Stats.TotalPower;
-                        if (_session.TryUpgradeHeroSkill(bookId))
-                        {
-                            int pGain = Math.Max(0, _session.Battle.Stats.TotalPower - pBefore);
-                            _martialFeedbackMsg = pGain > 0 ? $"升至 Lv.{lv + 1} · 战力 +{UiTokens.FormatCompactNum(pGain)}" : $"升至 Lv.{lv + 1}";
-                            ProceduralSfx.I?.Play("levelup", 0.78f);
-                            _onChanged?.Invoke();
-                            RebuildContent(DrawerKind.Martial);
-                            OpenHeroSkillDetailModal(bookId);
-                        }
-                        else
-                        {
-                            _martialFeedbackMsg = $"残卷不足（需 {skCost} 卷，当前 {scrolls}）";
-                            ProceduralSfx.I?.Play("click", 0.45f);
-                            OpenHeroSkillDetailModal(bookId);
-                        }
-                    }, true);
+                            if (lv >= 20)
+                            {
+                                _martialFeedbackMsg = "已达满级 Lv.20";
+                                ProceduralSfx.I?.Play("click", 0.45f);
+                                OpenHeroSkillDetailModal(bookId);
+                                return;
+                            }
+                            int pBefore = _session.Battle.Stats.TotalPower;
+                            if (_session.TryUpgradeHeroSkill(bookId))
+                            {
+                                int pGain = Math.Max(0, _session.Battle.Stats.TotalPower - pBefore);
+                                _martialFeedbackMsg = pGain > 0 ? $"升至 Lv.{lv + 1} · 战力 +{UiTokens.FormatCompactNum(pGain)}" : $"升至 Lv.{lv + 1}";
+                                ProceduralSfx.I?.Play("levelup", 0.78f);
+                                _onChanged?.Invoke();
+                                RebuildContent(DrawerKind.Martial);
+                                OpenHeroSkillDetailModal(bookId);
+                            }
+                            else
+                            {
+                                _martialFeedbackMsg = $"残卷不足（需 {skCost} 卷，当前 {scrolls}）";
+                                ProceduralSfx.I?.Play("click", 0.45f);
+                                OpenHeroSkillDetailModal(bookId);
+                            }
+                        }, true);
+                }
             });
         }
 
@@ -993,7 +1103,7 @@ namespace ShadowForge.UI
             UiTokens.AddImage(pityBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.12f, 0.08f, 0.06f, 0.90f));
             UiTokens.AddText(pityBar, $"史诗保底 {epicPityLeft} 抽   ·   传说/神话保底 {legPityLeft} 抽", 26, ArtLib.Hex("FFE98A"), TextAnchor.MiddleCenter, true, true);
 
-            // 中央双神话绝学视觉展台（大圆章 + 技名 + 4 字定位 + 试招钮，点圆章看详情！）
+            // 中央双神话绝学视觉展台（大圆章 + 威能效果 + 轻触查看符文详情，零奇怪试招钮！）
             int[] featuredIds = { 14, 13 };
             for (int f = 0; f < 2; f++)
             {
@@ -1003,8 +1113,9 @@ namespace ShadowForge.UI
                 int fStar = _session.GetHeroSkillStar(fBookId);
                 float fx = f == 0 ? -236f : 236f;
 
-                var fCard = UiTokens.MakeRect($"MythicShowcase_{fBookId}", stage, new Vector2(0.5f, 0.52f), new Vector2(0.5f, 0.52f), new Vector2(fx, 0f), new Vector2(440f, 438f));
-                UiTokens.AddImage(fCard, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.09f, 0.07f, 0.86f), true);
+                var fCard = UiTokens.MakeRect($"MythicShowcase_{fBookId}", stage, new Vector2(0.5f, 0.52f), new Vector2(0.5f, 0.52f), new Vector2(fx, 0f), new Vector2(444f, 466f));
+                UiTokens.AddImage(fCard, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.09f, 0.07f, 0.88f), true);
+                fCard.gameObject.AddComponent<UiPressScale>();
                 fCard.gameObject.AddComponent<Button>().onClick.AddListener(() =>
                 {
                     ProceduralSfx.I?.Play("click", 0.50f);
@@ -1021,28 +1132,33 @@ namespace ShadowForge.UI
                 if (sp != null)
                     UiTokens.AddIcon(fCard, "Medallion", sp, new Vector2(0.5f, 1f), new Vector2(0f, -72f), new Vector2(164f, 164f)).preserveAspect = true;
 
-                UiTokens.AddText(UiTokens.MakeRect("Nm", fCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -248f), new Vector2(410f, 42f)),
+                UiTokens.AddText(UiTokens.MakeRect("Nm", fCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -246f), new Vector2(414f, 44f)),
                     fDef.Name, 32, ArtLib.Hex("FFE678"), TextAnchor.MiddleCenter, true, true);
-                UiTokens.AddText(UiTokens.MakeRect("Role", fCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -294f), new Vector2(410f, 36f)),
-                    fDef.RoleTag, 26, ArtLib.Hex("EFE3CE"), TextAnchor.MiddleCenter, true, false);
 
-                UiTokens.MakeComicButton(fCard, $"TryMythic_{fBookId}", new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(280f, 66f),
-                    "实机试招", UiBtnStyle.Gold, 28, () =>
-                    {
-                        ProceduralSfx.I?.Play("cleave", 0.85f);
-                        OnRequestLiveSkillTrial?.Invoke(fBookId, 0, 2);
-                    }, true);
+                UiTokens.AddText(UiTokens.MakeRect("Stat", fCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -294f), new Vector2(414f, 38f)),
+                    $"{fDef.Cooldown:0.#}秒 · {fDef.DamageMult * 100f:0}% 威能", 26, ArtLib.Hex("FFD896"), TextAnchor.MiddleCenter, true, false);
+
+                UiTokens.AddText(UiTokens.MakeRect("Eff", fCard, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -342f), new Vector2(424f, 48f)),
+                    fDef.FeelLine, 26, ArtLib.Hex("FFF6E0"), TextAnchor.MiddleCenter, true, false);
+
+                var tapHint = UiTokens.MakeColoredPill(fCard, "TapHint", new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(276f, 40f),
+                    new Color(0.24f, 0.18f, 0.12f, 0.92f), "轻触查看符文详情", 26);
+                tapHint.pivot = new Vector2(0.5f, 0f);
             }
 
-            // 舞台底缘单行图鉴/抽卡回执条（58px，清爽不占空间！）
+            // 舞台底缘单行图鉴/主线指引/抽卡回执条（58px，清爽不占空间！）
+            var curQ = _session.CurrentQuest;
+            bool questNeedsDraw = curQ != null && curQ.GoalType == QuestGoalType.UpgradeRuneTotal && !_session.CanClaimCurrentQuest();
             var codexStrip = UiTokens.MakeRect("TomeCodexStrip", stage, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(920f, 58f));
             UiTokens.AddImage(codexStrip, UiTokens.UiSprite("ui_res_ribbon"),
-                !string.IsNullOrEmpty(_martialFeedbackMsg) ? new Color(0.11f, 0.30f, 0.17f, 0.94f) : new Color(0.12f, 0.09f, 0.07f, 0.88f));
+                (!string.IsNullOrEmpty(_martialFeedbackMsg) || questNeedsDraw) ? new Color(0.11f, 0.30f, 0.17f, 0.94f) : new Color(0.12f, 0.09f, 0.07f, 0.88f));
             string stripText = !string.IsNullOrEmpty(_martialFeedbackMsg)
                 ? $"★ {_martialFeedbackMsg}"
-                : $"图鉴 {ownedCnt}/{SkillAndTalentConfig.TotalHeroSkills}   ·   永久 攻+{codexAtk + totalRuneLv * 18}  血+{codexHp + totalRuneLv * 105}";
+                : (questNeedsDraw
+                    ? "主线指引：点击下方【免费参悟】即可获取新神技"
+                    : $"图鉴 {ownedCnt}/{SkillAndTalentConfig.TotalHeroSkills}   ·   永久 攻+{codexAtk + totalRuneLv * 18}  血+{codexHp + totalRuneLv * 105}");
             UiTokens.AddText(UiTokens.MakeStretch("T", codexStrip, 16f, 2f, 16f, 2f), stripText, 26,
-                !string.IsNullOrEmpty(_martialFeedbackMsg) ? ArtLib.Hex("B8FFD0") : ArtLib.Hex("FFF3D6"),
+                (!string.IsNullOrEmpty(_martialFeedbackMsg) || questNeedsDraw) ? ArtLib.Hex("B8FFD0") : ArtLib.Hex("FFF3D6"),
                 TextAnchor.MiddleCenter, true, true);
 
             // 2. 跳过结算复选框（严格锚定在舞台下方，0 重叠，显式 raycast=true！）
@@ -1181,22 +1297,16 @@ namespace ShadowForge.UI
                         amtStr, 26, (d.IsNewUnlock || d.StarsGained > 0) ? ArtLib.Hex("145C2B") : UiTokens.TextSub, TextAnchor.MiddleCenter, false, true);
                 }
 
-                UiTokens.MakeComicButton(body, "TryBestDropBtn", new Vector2(0.5f, 0f), new Vector2(-302f, 16f), new Vector2(284f, 86f),
-                    "试招最佳", UiBtnStyle.Jade, 28, () =>
-                    {
-                        ProceduralSfx.I?.Play("slash_heavy", 0.80f);
-                        OnRequestLiveSkillTrial?.Invoke(bestBookId, _session.GetHeroSkillRuneIndex(bestBookId), 0);
-                    }, true);
-
-                UiTokens.MakeComicButton(body, "GoEquipBtn", new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(284f, 86f),
-                    "去装配", UiBtnStyle.Gold, 28, () =>
+                UiTokens.MakeComicButton(body, "GoEquipBtn", new Vector2(0.5f, 0f), new Vector2(-224f, 16f), new Vector2(424f, 86f),
+                    "去神技装配", UiBtnStyle.Gold, 28, () =>
                     {
                         HideSubModal();
+                        _selectedHeroSkillId = bestBookId;
                         _martialTab = 0;
                         RebuildContent(DrawerKind.Martial);
                     }, true);
 
-                UiTokens.MakeComicButton(body, "OkBtn", new Vector2(0.5f, 0f), new Vector2(302f, 16f), new Vector2(284f, 86f),
+                UiTokens.MakeComicButton(body, "OkBtn", new Vector2(0.5f, 0f), new Vector2(224f, 16f), new Vector2(424f, 86f),
                     "确定", UiBtnStyle.Crimson, 28, HideSubModal, true);
             });
         }

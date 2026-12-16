@@ -215,6 +215,7 @@ namespace ShadowForge.Tests
             AssertQuestActionCompletes(session, QuestGoalType.SectSignIn, () => Assert.IsTrue(session.TryClaimDailySignIn()));
             AssertQuestActionCompletes(session, QuestGoalType.ArenaChallenge, () => Assert.IsTrue(session.TryChallengeArenaRival(0, out _, out _, out _)));
             AssertQuestActionCompletes(session, QuestGoalType.DemonTrial, () => Assert.IsTrue(session.TryChallengeGuildBoss(out _, out _, out _)));
+            AssertQuestActionCompletes(session, QuestGoalType.UseHeroSkill, () => Assert.IsTrue(session.TryUpgradeHeroSkill(0)));
             AssertQuestActionCompletes(session, QuestGoalType.UpgradeRuneTotal, () => Assert.IsTrue(session.TryUpgradeRune(SkillId.Whirlwind, 0)));
 
             // 校验累计计数均已 > 0，且双端合档 SaveData.MergeConflict 严格单调取大不回退

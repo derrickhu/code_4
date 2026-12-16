@@ -96,6 +96,7 @@ namespace ShadowForge.Tests
         {
             Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.StudyTalent, out var rTalent));
             Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.UpgradeRuneTotal, out var rRune));
+            Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.UseHeroSkill, out var rHeroSkill));
             Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.AllocateBlessing, out var rBless));
             Assert.IsTrue(QuestGoalRegistry.TryGetRoute(QuestGoalType.EnhanceAnySlot, out var rEnh));
 
@@ -103,6 +104,8 @@ namespace ShadowForge.Tests
             Assert.AreEqual(1, rTalent.SubTab, "StudyTalent -> tab 1 (流派心法)");
             Assert.AreEqual(3, rRune.DrawerId, "UpgradeRuneTotal -> Martial (3)");
             Assert.AreEqual(2, rRune.SubTab, "UpgradeRuneTotal -> tab 2 (藏经阁)");
+            Assert.AreEqual(3, rHeroSkill.DrawerId, "UseHeroSkill -> Martial (3)");
+            Assert.AreEqual(0, rHeroSkill.SubTab, "UseHeroSkill -> tab 0 (神技装配)");
             Assert.AreEqual(3, rBless.DrawerId, "AllocateBlessing -> Martial (3)");
             Assert.AreEqual(1, rBless.SubTab, "AllocateBlessing -> tab 1 (流派心法·经脉赐福)");
             Assert.AreEqual(13, rEnh.DrawerId, "EnhanceAnySlot -> DrawerKind.SlotEnhance (13)");

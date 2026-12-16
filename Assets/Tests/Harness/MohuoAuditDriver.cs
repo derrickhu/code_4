@@ -326,7 +326,7 @@ namespace Mohuo.TestHarness
             new AuditScenario
             {
                 Id = "09_martial_skills",
-                Label = "武学殿·神技装配(3列视觉网格)",
+                Label = "武学殿·神技装配(4列纯净图标网格+底部详情卡)",
                 SettleFrames = 10,
                 ExtraWaitSec = 0.25f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.Martial, 0, false),

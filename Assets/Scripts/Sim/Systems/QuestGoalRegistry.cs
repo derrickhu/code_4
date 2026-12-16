@@ -117,6 +117,18 @@ namespace ShadowForge.Sim
             }, new QuestRoute(FeatureId.Dungeon, 5, 0));
             Register(QuestGoalType.GuildTech, s => SumArray(s.Profile.TalentNodeLevels),
                 new QuestRoute(FeatureId.MartialHall, 3, 1));
+            Register(QuestGoalType.UseHeroSkill, s =>
+            {
+                var p = s.Profile;
+                int skillUp = 0;
+                for (int i = 0; i < p.OwnedSkillLevels.Length; i++)
+                    skillUp += Math.Max(0, p.OwnedSkillLevels[i] - 1);
+                for (int i = 0; i < p.SkillLevels.Length; i++)
+                    skillUp += Math.Max(0, p.SkillLevels[i] - 1);
+                int runeUp = SumArrayMinusOne(p.RuneLevels);
+                int tracked = p.GetExtInt("total_hero_skill_ops", 0);
+                return Math.Max(tracked, skillUp + runeUp);
+            }, new QuestRoute(FeatureId.MartialHall, 3, 0));
         }
 
         public static void Register(QuestGoalType goalType, Func<GameSession, int> reader, QuestRoute route = default)

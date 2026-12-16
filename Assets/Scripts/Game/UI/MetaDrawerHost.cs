@@ -62,8 +62,9 @@ namespace ShadowForge.UI
         bool _wtRenderedInCd;
 
         // 各系统子页签与交互状态
-        int _martialTab = 0;         // 0神技装配(默认进门页·15招自由换招+实机试招) 1流派心法(含右上经脉赐福/总属性/方案) 2藏经阁(15招秘籍+符文参悟)
+        int _martialTab = 0;         // 0神技装配(4列纯净图标网格+底部效果/获取详情卡) 1流派心法(含经脉/属性/方案) 2藏经阁(15招秘籍参悟)
         int _selectedSkillSlotIdx = 0; // 神技装配页当前选中待替换的战斗槽位 (0..4)
+        int _selectedHeroSkillId = 0;  // 神技装配页当前选中查看效果与获取途径的神技 (0..14)
         bool _pendingMartialBlessingModal = false; // 主线引导分配赐福点时进武学殿直弹经脉赐福窗
         int _viewingSpecIndex = -1;  // 心法页当前预览查看的流派 (0狂刃/1墨风/2霸体，与真正启用的 ActiveSpecIndex 彻底分离！)
         int _selectedTalentLocalIdx = 0; // 当前选中查看详情的心法节点 (0..11)
@@ -512,7 +513,7 @@ namespace ShadowForge.UI
                     {
                         0 => GuideTopic.MartialRunes,
                         1 => GuideTopic.MartialTalent,
-                        _ => GuideTopic.MartialRunes
+                        _ => GuideTopic.MartialEngraving
                     };
                     return true;
                 case DrawerKind.SlotEnhance:
@@ -929,7 +930,8 @@ namespace ShadowForge.UI
                     _martialTab = Mathf.Clamp(questSubTab, 0, 2);
                     return;
                 }
-                // 默认进入 Tab 0【神技装配】让玩家第一时间看到 5 槽神技与实机试招！仅藏经阁免费抽或流派心法有红点且当前无红点时引导
+                // 默认进入 Tab 0【神技装配】；若当前无红点而藏经阁/心法有红点时优先引导
+                _selectedHeroSkillId = _session.GetEquippedSkillBookId(_selectedSkillSlotIdx);
                 bool[] dots = ComputeMartial3TabRedDots();
                 if (_martialTab < 0 || _martialTab >= dots.Length)
                     _martialTab = 0;

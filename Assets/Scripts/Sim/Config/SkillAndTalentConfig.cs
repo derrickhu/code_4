@@ -401,7 +401,7 @@ namespace ShadowForge.Sim
                 new HeroSkillBookDef
                 {
                     Id = 14, Name = "诛仙太古剑", Rarity = Rarity.Mythic, IconKey = "Icons/skill_godsword",
-                    RoleTag = "神话·斩神", FeelLine = "百丈神剑一击斩杀 · 削盾30%",
+                    RoleTag = "神话·斩神", FeelLine = "百丈神剑斩杀 · 削盾30%",
                     DetailDesc = "神话绝学！凝聚百丈太古黄金神剑贯云斩下，直接削减 30% 首领护盾并触发全游戏最高单发斩杀！",
                     ElementHex = "FFD84A", Cooldown = 14.8f, DamageMult = 7.40f, RecommendedSpec = 0, MilestoneStage = 0,
                     CodexAtk = 260, CodexHp = 1420, CodexSkillDmg = 0.068f,
