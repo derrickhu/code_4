@@ -288,10 +288,10 @@ namespace ShadowForge.Sim
             if (currentLevel >= 20) return 0;
             // 商业 14~30 日稳健梯度曲线（杜绝开局秒冲 4 级！）：
             // Lv.1→2 (80, 0s CD 顺接主线4) / Lv.2→3 (420, 90s CD) / Lv.3→4 (1250, 5m CD) / Lv.4→5 (2800, 10m CD) / D1 Lv.4~6 / D14 Lv.11~15
-            int[] baseCosts = { 0, 80, 420, 1250, 2800, 5800, 11000, 20000, 35000, 58000 };
+            int[] baseCosts = { 0, 80, 420, 1250, 2800, 5800, 12000, 24000, 46000, 82000 };
             if (currentLevel < baseCosts.Length)
                 return baseCosts[Math.Clamp(currentLevel, 1, baseCosts.Length - 1)];
-            return (int)Math.Round(58000 * Math.Pow(1.56, currentLevel - 9));
+            return (int)Math.Round(82000 * Math.Pow(1.60, currentLevel - 9));
         }
 
         public static int CalcItemPower(EquipItem item)

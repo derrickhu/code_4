@@ -507,9 +507,10 @@ namespace ShadowForge
                     || (_dungeonBarPanel != null && _dungeonBarPanel.activeSelf));
 
                 float topBarY = -Mathf.Max(84f, PortraitViewport.TopSafeDesignPx + 12f);
-                // 殿堂全屏展开时让战力横幅贴顶栏上方安全带展示，彻底告别压盖心法流派卡/免费重置/一键强化等顶部操作区！
+                // 殿堂全屏展开时让战力横幅在 FullHeader 下缘缝隙居中微缩 0.78×，既 100% 置顶强感知，又避开左上标题字与下方主卡片文字！
+                bool fullDrawerHeader = inDrawer && !isCenterModal;
                 float targetY = inDrawer
-                    ? (isCenterModal ? (topBarY - 22f) : (topBarY + 6f))
+                    ? (isCenterModal ? (topBarY - 22f) : (topBarY - 34f))
                     : (hasTopBar ? (_powerBannerBaseY - 148f) : _powerBannerBaseY);
 
                 // 丝滑里程表滚字（EaseOutCubic 0.42s 滚到最新总战力）
@@ -520,7 +521,8 @@ namespace ShadowForge
                     _txtBannerPower.text = UiTokens.FormatPowerNum(Mathf.RoundToInt(_powerBannerDisplayPower));
 
                 _powerBannerRt.anchoredPosition = new Vector2(0f, targetY);
-                _powerBannerRt.localScale = Vector3.Lerp(_powerBannerRt.localScale, Vector3.one, Mathf.Clamp01(dt * 14f));
+                Vector3 goalScale = fullDrawerHeader ? (Vector3.one * 0.78f) : Vector3.one;
+                _powerBannerRt.localScale = Vector3.Lerp(_powerBannerRt.localScale, goalScale, Mathf.Clamp01(dt * 14f));
                 if (!blockedByOverlay)
                     _powerBannerRt.SetAsLastSibling();
                 float fade = _powerBannerTimer < 0.38f ? Mathf.Clamp01(_powerBannerTimer / 0.38f) : 1f;
@@ -598,10 +600,12 @@ namespace ShadowForge
         {
             if (_ftueGuideRoot == null) return;
             bool baseAllow = _session != null
-                && _session.Profile.CurrentQuestIndex < 8
+                && _session.Profile.CurrentQuestIndex < 25
                 && _sim.ActiveModalLoot == null
                 && (_victoryOverlayRt == null || !_victoryOverlayRt.gameObject.activeSelf)
-                && (_unlockBannerRt == null || !_unlockBannerRt.gameObject.activeSelf);
+                && (_unlockBannerRt == null || !_unlockBannerRt.gameObject.activeSelf)
+                && (_liveOpsModal == null || !_liveOpsModal.activeSelf)
+                && (_drawerHost == null || (!_drawerHost.IsSubModalOpen && !_drawerHost.IsCeremonyActive));
 
             if (!baseAllow)
             {
@@ -615,7 +619,7 @@ namespace ShadowForge
 
             if (inDrawer)
             {
-                // 系统殿堂/弹窗内部延续引导（如武学殿->强化页签->高亮第一个可点强化按钮）
+                // 系统殿堂/弹窗内部延续引导（覆盖世界树/强化/首领/境界/心法/藏经阁/神技/坊市/秘境/灵脉/剑灵全首开闭环）
                 if (_drawerHost == null || !_drawerHost.TryResolveInDrawerGuideTarget(_router.CurrentDrawer, out target, out tip))
                 {
                     if (_ftueGuideRoot.gameObject.activeSelf) _ftueGuideRoot.gameObject.SetActive(false);
@@ -629,6 +633,16 @@ namespace ShadowForge
                 {
                     target = _questBtnRt;
                     tip = "点击领取主线豪礼！";
+                }
+                else if (q != null
+                    && _session.Profile.CurrentQuestIndex == 0
+                    && q.GoalType == QuestGoalType.KillEnemies
+                    && _session.Profile.GetExtInt("ftue_orb_tapped", 0) == 0
+                    && _session.GetCurrency(CurrencyType.SoulStone) > 0
+                    && (_soulOrbSpinRt != null || _soulOrbRt != null))
+                {
+                    target = _soulOrbSpinRt != null ? _soulOrbSpinRt : _soulOrbRt;
+                    tip = "点击中央【魂晶球】放技能，斩妖爆神装！";
                 }
                 else if (q != null && q.GoalType == QuestGoalType.UpgradeForgeLevel && _session.IsFeatureUnlocked(FeatureId.Furnace))
                 {
@@ -646,6 +660,44 @@ namespace ShadowForge
                     target = _slotForgeBtnRt != null ? _slotForgeBtnRt : _martialNavRt;
                     tip = "点击【全身强化】提升装备槽！";
                 }
+                else if (q != null && q.GoalType == QuestGoalType.RealmBreakthrough && _session.IsFeatureUnlocked(FeatureId.Realm) && _session.CanRealmBreakthrough())
+                {
+                    target = _realmBadgeRt;
+                    tip = "点击【头衔渡劫】突破境界战力暴涨！";
+                }
+                else if (q != null && GameSession.GetQuestTargetRoute(q, out int reqFeat, out int drawerId, out _)
+                    && (reqFeat < 0 || _session.IsFeatureUnlocked((FeatureId)reqFeat)))
+                {
+                    var dKind = (DrawerKind)drawerId;
+                    if (dKind == DrawerKind.Martial && _navBtnRts[2] != null)
+                    {
+                        target = _navBtnRts[2];
+                        tip = q.GoalType == QuestGoalType.StudyTalent ? "进【武学殿】研习流派心法！"
+                            : (q.GoalType == QuestGoalType.AllocateBlessing ? "进【武学殿】分配经脉赐福点！"
+                            : (q.GoalType == QuestGoalType.UpgradeRuneTotal ? "进【藏经阁】免费参悟神技！"
+                            : "进【武学殿】升级或装配神技！"));
+                    }
+                    else if (dKind == DrawerKind.Shop && _navBtnRts[5] != null)
+                    {
+                        target = _navBtnRts[5];
+                        tip = "进【江湖坊市】领取每日免费礼！";
+                    }
+                    else if (dKind == DrawerKind.Dungeon && _navBtnRts[3] != null)
+                    {
+                        target = _navBtnRts[3];
+                        tip = q.GoalType == QuestGoalType.ExploreCavern ? "进【妖窟秘境 · 灵脉】一键探矿！" : "进【妖窟秘境】挑战红晶矿洞！";
+                    }
+                    else if (dKind == DrawerKind.Spirit && _navBtnRts[1] != null)
+                    {
+                        target = _navBtnRts[1];
+                        tip = q.GoalType == QuestGoalType.SummonSpirit ? "进【剑灵阁】免费唤灵结契剑灵！" : "进【剑灵阁】升级出战剑灵！";
+                    }
+                    else if (dKind == DrawerKind.Sect && _navBtnRts[0] != null)
+                    {
+                        target = _navBtnRts[0];
+                        tip = "进【宗门仙山】聚灵宝殿每日签到！";
+                    }
+                }
             }
 
             if (target == null || !target.gameObject.activeInHierarchy)
@@ -657,12 +709,14 @@ namespace ShadowForge
             if (!_ftueGuideRoot.gameObject.activeSelf) _ftueGuideRoot.gameObject.SetActive(true);
             _ftueGuideRoot.SetAsLastSibling();
 
-            // 用真实视觉中心与完整外廓包裹目标按钮（宽按钮如主线任务/强化钮外缘留 10px 净空，永不压盖内部文字！）
+            // 用真实视觉中心与完整外廓包裹目标按钮（宽按钮外缘留 10px 净空，中央魂晶大球精确居中贴合不裁底边！）
             Vector3 worldCenter = target.TransformPoint(target.rect.center);
             Vector2 localCenter = _ftueGuideRoot.InverseTransformPoint(worldCenter);
             float pad = 10f + 4f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f));
-            float frameW = Mathf.Clamp(target.rect.width + pad * 2f, 80f, 440f);
-            float frameH = Mathf.Clamp(target.rect.height + pad * 2f, 64f, 220f);
+            bool isSoulOrb = target == _soulOrbSpinRt || target == _soulOrbRt;
+            if (isSoulOrb) localCenter.y += 14f; // 居中环绕发光魂晶球体，彻底避开下方「500」魂晶读数牌！
+            float frameW = isSoulOrb ? (132f + pad) : Mathf.Clamp(target.rect.width + pad * 2f, 80f, 440f);
+            float frameH = isSoulOrb ? (132f + pad) : Mathf.Clamp(target.rect.height + pad * 2f, 64f, 220f);
             _ftueRingRt.sizeDelta = new Vector2(frameW, frameH);
             _ftueRingRt.anchoredPosition = localCenter;
             _ftueRingRt.localScale = Vector3.one;

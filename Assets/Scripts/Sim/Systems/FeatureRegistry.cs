@@ -170,7 +170,10 @@ namespace ShadowForge.Sim
                     UnlockCondition = s => s.Profile.CurrentQuestIndex >= 23 || s.Profile.HighestStageCleared >= 4,
                     RedDotEvaluator = s =>
                     {
-                        if (!s.Profile.SignedInToday || (s.PendingOfflineReward != null && s.PendingOfflineReward.HasReward) || s.HasAnyDailyActivityReward())
+                        if (!s.Profile.SignedInToday
+                            || (s.PendingOfflineReward != null && s.PendingOfflineReward.HasReward)
+                            || s.HasAnyDailyActivityReward()
+                            || s.GetUnclaimedSystemMailCount() > 0)
                             return true;
                         for (int a = 0; a < SkillAndTalentConfig.Achievements.Length; a++)
                             if (s.CanClaimAchievement(a)) return true;

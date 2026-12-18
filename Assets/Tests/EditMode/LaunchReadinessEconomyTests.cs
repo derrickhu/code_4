@@ -471,12 +471,12 @@ namespace ShadowForge.Tests
 
             Debug.Log(sb.ToString());
 
-            // 制作人顶级 30 天内容跑道与防死墙硬门禁（根治旧版 St.28 / R20 16 天停滞墙！）：
-            Assert.Less(stdD7Realm, 26, "标准 IAA 玩家 D7 境界不得触顶，须保留充裕中后期境界成长空间");
-            Assert.Less(stdD14Realm, 34, "标准 IAA 玩家 D14 境界不得触顶（35 阶）");
-            Assert.Less(hardD14Realm, 35, "肝帝 IAA 玩家 D14 境界仍须留有 D15~D30 冲刺空间");
+            // 制作人顶级 30 天内容跑道与防死墙硬门禁（严守 55/80/15 跑道红线 + 根治旧版 St.28 / R20 16 天停滞墙！）：
+            Assert.LessOrEqual(stdD7Realm, 21, "标准 IAA 玩家 D7 境界须守住制作人 55~60% 跑道红线（≤R21/35）");
+            Assert.LessOrEqual(stdD14Realm, 30, "标准 IAA 玩家 D14 境界须保留 D15~D30 空间（≤R30/35）");
+            Assert.Less(hardD14Realm, 34, "肝帝 IAA 玩家 D14 境界仍须留有 D15~D30 冲刺空间");
             Assert.GreaterOrEqual(stdD30Realm, 26, "标准 IAA 玩家 D30 必须突破至 R26+，严禁死锁 R20");
-            Assert.GreaterOrEqual(hardD30Realm, 29, "肝帝 IAA 玩家 D30 必须突破至 R29+，严禁死锁 R20");
+            Assert.GreaterOrEqual(hardD30Realm, 28, "肝帝 IAA 玩家 D30 必须突破至 R28+，严禁死锁 R20");
             Assert.GreaterOrEqual(stdD30Power, casD30Power, "标准 IAA 玩家 D30 战力必须领先零广告玩家");
             Assert.GreaterOrEqual(hardD30Power, stdD30Power, "肝帝 IAA 玩家 D30 战力必须领先标准 IAA 玩家");
             Assert.GreaterOrEqual(stdD30Ads, 150, "标准 IAA 玩家 30 日自然观影量应 >= 150 次（日均 5+ 次支撑正 ROAS）");

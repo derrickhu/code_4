@@ -1043,6 +1043,87 @@ namespace ShadowForge.UI
                     return true;
                 }
             }
+            else if (drawer == DrawerKind.Realm && q.GoalType == QuestGoalType.RealmBreakthrough && _modalBody != null)
+            {
+                if (TryFindActiveButton(_modalBody, "PromoteBtn", out target))
+                {
+                    tip = "点击【立即渡劫】突破境界，全属性倍率跃升！";
+                    return true;
+                }
+            }
+            else if (drawer == DrawerKind.Martial && _fullBody != null)
+            {
+                if (q.GoalType == QuestGoalType.StudyTalent
+                    && (TryFindActiveButton(_fullBody, "OneKeyUpgrade", out target) || TryFindActiveButton(_fullBody, "UpgradeSelNodeBtn", out target)))
+                {
+                    tip = "点击【升级心法】点亮流派被动，立涨战力！";
+                    return true;
+                }
+                if (q.GoalType == QuestGoalType.UpgradeRuneTotal && TryFindActiveButton(_fullBody, "TomeDraw1", out target))
+                {
+                    tip = "点击【免费参悟】抽取神技秘籍！";
+                    return true;
+                }
+                if (q.GoalType == QuestGoalType.UseHeroSkill && TryFindActiveButton(_fullBody, "SelUpgradeBtn", out target))
+                {
+                    tip = "点击【升级】强化出战神技威能！";
+                    return true;
+                }
+            }
+            else if (drawer == DrawerKind.Shop && q.GoalType == QuestGoalType.ClaimShopGift && _fullBody != null)
+            {
+                if (TryFindActiveButton(_fullBody, "Claim", out target))
+                {
+                    tip = "点击【免费领】收下每日江湖俸禄！";
+                    return true;
+                }
+            }
+            else if (drawer == DrawerKind.Dungeon && _fullBody != null)
+            {
+                if (q.GoalType == QuestGoalType.ClearDungeon && TryFindActiveButton(_fullBody, "EnterBtn", out target))
+                {
+                    tip = "点击【挑战】进入实景秘境爆海量红晶！";
+                    return true;
+                }
+                if (q.GoalType == QuestGoalType.ExploreCavern
+                    && (TryFindActiveButton(_fullBody, "OneKeyHarvestAll", out target) || TryFindActiveButton(_fullBody, "Explore1", out target)))
+                {
+                    tip = "点击【一键掘磨共鸣】寻晶立涨战力！";
+                    return true;
+                }
+            }
+            else if (drawer == DrawerKind.Spirit && _fullBody != null)
+            {
+                if (q.GoalType == QuestGoalType.SummonSpirit && TryFindActiveButton(_fullBody, "Pull1", out target))
+                {
+                    tip = "点击【单抽唤灵】结契新剑灵助战！";
+                    return true;
+                }
+                if (q.GoalType == QuestGoalType.UpgradeSpirit
+                    && (TryFindActiveButton(_fullBody, "QuickLvBtn", out target) || TryFindActiveButton(_fullBody, "LvUpBtn", out target)))
+                {
+                    tip = "点击【升级】强化剑灵出战属性！";
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static bool TryFindActiveButton(Transform root, string btnName, out RectTransform target)
+        {
+            target = null;
+            if (root == null) return false;
+            var btns = root.GetComponentsInChildren<Button>(false);
+            for (int i = 0; i < btns.Length; i++)
+            {
+                var b = btns[i];
+                if (b == null || !b.interactable || !b.gameObject.activeInHierarchy) continue;
+                if (b.name == btnName)
+                {
+                    target = b.transform as RectTransform;
+                    return target != null;
+                }
+            }
             return false;
         }
 

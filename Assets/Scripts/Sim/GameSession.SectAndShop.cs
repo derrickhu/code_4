@@ -321,7 +321,7 @@ namespace ShadowForge.Sim
                     headline = "境界渡劫";
                     pitch = "破境全属性倍率跃升，另赠 +5 赐福点。";
                     actionTip = "达标即刻渡劫晋升";
-                    exploreDetail = "· 共 24 重武道境界，逐阶乘算增幅。\n· 每次渡劫另赠 5 点经脉赐福点。";
+                    exploreDetail = "· 共 36 重武道境界（12 大境 × 初/中/圆满），逐阶乘算增幅。\n· 每次渡劫另赠 5 点经脉赐福点。";
                     break;
             }
         }

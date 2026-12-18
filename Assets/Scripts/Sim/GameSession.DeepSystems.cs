@@ -1252,8 +1252,129 @@ namespace ShadowForge.Sim
                 CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
                 return true;
             }
-            summary = $"无效密令：{norm}";
+
+            // 支持云端热配江湖密令（运营后台 60 秒热增渠道/群福利码，零发包即刻生效）
+            var remoteDef = LiveOpsEvaluator.FindActiveGiftCode(LiveOpsConfig, norm, Clock.UtcNowSeconds);
+            if (remoteDef != null)
+            {
+                string extKey = $"gc_{norm}";
+                if (Profile.GetExtInt(extKey, 0) > 0)
+                {
+                    summary = $"密令 {norm} 已领取过，无法重复兑换";
+                    return false;
+                }
+                Profile.SetExtInt(extKey, 1, monotonicMax: true);
+                int grantedItems = GrantLiveOpsRewardList(remoteDef.rewards);
+                string title = string.IsNullOrEmpty(remoteDef.title) ? norm : remoteDef.title;
+                summary = grantedItems > 0 ? $"兑换【{title}】成功！" : $"密令 {norm} 已生效！";
+                PushLog($"云端江湖密令 {norm} 生效：{summary}");
+                CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
+                return true;
+            }
+
+            summary = $"无效或已过期密令：{norm}";
             return false;
+        }
+
+        // ==================== 11. 飞鸽传书 · 江湖系统邮件箱（云端热发补偿/开服贺礼/节日福利） ====================
+
+        static readonly LiveOpsMailDef BuiltinLaunchWelcomeMail = new LiveOpsMailDef
+        {
+            id = "mail_launch_welcome_v1",
+            title = "宗门迎新帖 · 开服见面礼",
+            sender = "墨韵宗门掌教",
+            body = "少侠初入墨韵江湖，宗门特备魂晶、灵玉与唤灵仙符助少侠快速启程！后续维护补偿与节日豪礼亦将由此飞鸽送达。",
+            rewards = new[]
+            {
+                new LiveOpsRewardItem { itemId = "soul_stone", qty = 30 },
+                new LiveOpsRewardItem { itemId = "jade", qty = 150 },
+                new LiveOpsRewardItem { itemId = "summon_ticket", qty = 2 }
+            }
+        };
+
+        int GrantLiveOpsRewardList(LiveOpsRewardItem[] rewards)
+        {
+            if (rewards == null || rewards.Length == 0) return 0;
+            int granted = 0;
+            for (int i = 0; i < rewards.Length; i++)
+            {
+                var item = rewards[i];
+                if (item == null || item.qty <= 0) continue;
+                if (LiveOpsEvaluator.TryMapItemIdToCurrency(item.itemId, out var cur))
+                {
+                    int safeQty = Math.Min(LiveOpsEvaluator.MaxSafeRewardQty, item.qty);
+                    AddCurrency(cur, safeQty);
+                    granted++;
+                }
+            }
+            return granted;
+        }
+
+        public List<LiveOpsMailDef> GetActiveSystemMails()
+        {
+            return LiveOpsEvaluator.GetActiveMails(LiveOpsConfig, Clock.UtcNowSeconds);
+        }
+
+        public bool IsSystemMailClaimed(string mailId)
+        {
+            if (string.IsNullOrEmpty(mailId)) return true;
+            return Profile.GetExtInt($"mail_{mailId}", 0) > 0;
+        }
+
+        public int GetUnclaimedSystemMailCount()
+        {
+            var mails = GetActiveSystemMails();
+            int count = 0;
+            for (int i = 0; i < mails.Count; i++)
+                if (!IsSystemMailClaimed(mails[i].id)) count++;
+            return count;
+        }
+
+        public bool TryClaimSystemMail(string mailId, out string summary)
+        {
+            summary = "";
+            if (string.IsNullOrEmpty(mailId)) return false;
+            if (IsSystemMailClaimed(mailId))
+            {
+                summary = "该封飞鸽传书附件已领取";
+                return false;
+            }
+            var mails = GetActiveSystemMails();
+            LiveOpsMailDef target = null;
+            for (int i = 0; i < mails.Count; i++)
+            {
+                if (string.Equals(mails[i].id, mailId, StringComparison.Ordinal))
+                {
+                    target = mails[i];
+                    break;
+                }
+            }
+            if (target == null)
+            {
+                summary = "邮件已过期或不存在";
+                return false;
+            }
+            Profile.SetExtInt($"mail_{target.id}", 1, monotonicMax: true);
+            GrantLiveOpsRewardList(target.rewards);
+            summary = $"已领取【{target.title}】附件！";
+            PushLog($"★ 飞鸽传书：{summary}");
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
+            return true;
+        }
+
+        public bool TryClaimAllSystemMails(out int claimedCount, out string summary)
+        {
+            claimedCount = 0;
+            var mails = GetActiveSystemMails();
+            for (int i = 0; i < mails.Count; i++)
+            {
+                if (!IsSystemMailClaimed(mails[i].id) && TryClaimSystemMail(mails[i].id, out _))
+                    claimedCount++;
+            }
+            summary = claimedCount > 0
+                ? $"一键收取 {claimedCount} 封飞鸽传书附件！"
+                : "暂无待领取的系统邮件";
+            return claimedCount > 0;
         }
 
         public void SetAudioMuted(bool muted)

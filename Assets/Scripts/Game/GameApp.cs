@@ -172,6 +172,8 @@ namespace ShadowForge
             _hud = hudGo.AddComponent<BattleHudView>();
             _hud.Init(_session, _stage, PortraitViewport.PhoneRoot);
             _stage.BindHudCallbacks(_hud.GetSlotScreenPos, _hud.TriggerSlotPulse);
+            RewardGate.OnAdNotice -= HandleRewardAdNotice;
+            RewardGate.OnAdNotice += HandleRewardAdNotice;
 
             if (!isAutomatedCapture)
                 CloudBackend.Init();
@@ -413,6 +415,12 @@ namespace ShadowForge
         }
 
         /// <summary>通过 GameSession.Events 事件总线实时解耦订阅局外领域埋点（彻底告别脆弱的帧末轮询与事件漏报）。</summary>
+        void HandleRewardAdNotice(string msg)
+        {
+            if (!string.IsNullOrEmpty(msg))
+                _hud?.TriggerForgeFeed(msg);
+        }
+
         void HandleSessionMetaEventForTelemetry(MetaEvent me)
         {
             if (SaveManager.Volatile || _session == null || _sim == null) return;

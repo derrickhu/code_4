@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using ShadowForge;
 using ShadowForge.Sim;
 using UnityEngine;
 
@@ -232,6 +233,80 @@ namespace ShadowForge.Tests
             clock.AdvanceDays(1);
             session.Tick(0.05f);
             Assert.AreEqual(3, session.DailyFriendAssistLeft, "跨日重置后好友借剑灵次数应恢复 3 次");
+        }
+
+        [Test]
+        public void LaunchOps_CloudGiftCodes_SystemMailbox_AdUnitSplit_And_ZeroTextDrift()
+        {
+            // 1. 零文案漂移：境界说明必须与 36 阶实表 100% 对齐
+            GameSession.GetGuideOnboardingInfo(GuideTopic.Realm, out _, out _, out _, out string realmDetail);
+            StringAssert.Contains("36 重", realmDetail, "境界说明必须明确为 36 重，杜绝 24 重文案漂移");
+
+            // 2. 分场景独立广告位热配路由 + 1004 无填充识别
+            var cfg = LiveOpsConfigPayload.CreateSafeDefault();
+            cfg.ads.defaultUnitId = "adunit-default";
+            cfg.ads.battlePassUnitId = "adunit-bp";
+            cfg.ads.encounterUnitId = "adunit-enc";
+            cfg.ads.bossBlessingUnitId = "adunit-boss";
+            cfg.ads.lockedReforgeUnitId = "adunit-lockref";
+            cfg.giftCodes = new[]
+            {
+                new LiveOpsGiftCodeDef
+                {
+                    code = "XHS888",
+                    title = "小红书专属礼",
+                    expiresAt = "2027-12-31T23:59:59+08:00",
+                    rewards = new[] { new LiveOpsRewardItem { itemId = "jade", qty = 188 } }
+                },
+                new LiveOpsGiftCodeDef
+                {
+                    code = "EXPIRED001",
+                    title = "过期测试码",
+                    expiresAt = "2020-01-01T00:00:00+08:00",
+                    rewards = new[] { new LiveOpsRewardItem { itemId = "jade", qty = 99 } }
+                }
+            };
+            cfg.mails = new[]
+            {
+                new LiveOpsMailDef
+                {
+                    id = "mail_patch_comp_v1",
+                    title = "维护补偿礼",
+                    sender = "墨韵掌教",
+                    body = "感谢少侠支持！",
+                    expiresAt = "2027-12-31T23:59:59+08:00",
+                    rewards = new[] { new LiveOpsRewardItem { itemId = "soul_stone", qty = 50 } }
+                }
+            };
+
+            Assert.AreEqual("adunit-bp", LiveOpsEvaluator.ResolveAdUnitId(cfg, "battlepass_premium"));
+            Assert.AreEqual("adunit-enc", LiveOpsEvaluator.ResolveAdUnitId(cfg, "encounter_pig_double"));
+            Assert.AreEqual("adunit-boss", LiveOpsEvaluator.ResolveAdUnitId(cfg, "boss_blessing"));
+            Assert.AreEqual("adunit-lockref", LiveOpsEvaluator.ResolveAdUnitId(cfg, "locked_reforge"));
+            Assert.IsTrue(LiveOpsEvaluator.IsAdNoFillError(1004, ""));
+            Assert.IsFalse(LiveOpsEvaluator.IsAdNoFillError(0, "ok"));
+
+            // 3. 云端热配兑换码 + 去重 + 过期拦截
+            long nowUtc = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.FromHours(8)).ToUnixTimeSeconds();
+            var clock = new ManualSimClock(nowUtc);
+            var session = new GameSession(SaveData.CreateFresh(clock.UtcNowSeconds, clock.LocalDayKeyUtc8), clock, 202647);
+            session.ApplyLiveOpsConfig(cfg, nowUtc, "1.0.47");
+
+            int jadeBefore = session.GetCurrency(CurrencyType.Jade);
+            Assert.IsTrue(session.TryRedeemGiftCode("xhs888", out string okMsg));
+            Assert.AreEqual(jadeBefore + 188, session.GetCurrency(CurrencyType.Jade));
+            StringAssert.Contains("小红书专属礼", okMsg);
+            Assert.IsFalse(session.TryRedeemGiftCode("XHS888", out _), "同账号不可重复领取同一云端密令");
+            Assert.IsFalse(session.TryRedeemGiftCode("EXPIRED001", out _), "已过期云端密令必须被拦截");
+
+            // 4. 飞鸽传书系统邮件箱（云端补偿邮件一键全领 + 防重领）
+            Assert.AreEqual(1, session.GetUnclaimedSystemMailCount());
+            int soulBefore = session.GetCurrency(CurrencyType.SoulStone);
+            Assert.IsTrue(session.TryClaimAllSystemMails(out int mailCnt, out _));
+            Assert.AreEqual(1, mailCnt);
+            Assert.AreEqual(soulBefore + 50, session.GetCurrency(CurrencyType.SoulStone));
+            Assert.AreEqual(0, session.GetUnclaimedSystemMailCount());
+            Assert.IsFalse(session.TryClaimSystemMail("mail_patch_comp_v1", out _), "已领邮件不得重复领奖");
         }
     }
 }

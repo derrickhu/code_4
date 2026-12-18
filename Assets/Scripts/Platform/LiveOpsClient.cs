@@ -129,6 +129,8 @@ namespace ShadowForge.Platform
             if (p.tuning == null) p.tuning = new LiveOpsTuning();
             if (p.ads == null) p.ads = new LiveOpsAdUnits();
             if (p.events == null) p.events = Array.Empty<LiveOpsEventDef>();
+            if (p.giftCodes == null) p.giftCodes = Array.Empty<LiveOpsGiftCodeDef>();
+            if (p.mails == null) p.mails = Array.Empty<LiveOpsMailDef>();
         }
     }
 }

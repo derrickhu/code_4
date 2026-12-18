@@ -3,7 +3,7 @@ using System;
 namespace ShadowForge.Sim
 {
     /// <summary>
-    /// 局外核心配置中心（只读表驱动）：主线任务链、24 级境界渡劫、20 级八卦炼魂炉与 7 日签到。
+    /// 局外核心配置中心（只读表驱动）：主线任务链、36 阶境界渡劫、20 级世界之树与 7 日签到。
     /// </summary>
     public static class MetaConfig
     {
@@ -293,14 +293,19 @@ namespace ShadowForge.Sim
                 else if (i == 18) hint = "特权期间解锁 2.5× 极速档位";
                 else if (i == 24) hint = "迈入渡劫飞升 · 长线终极修为";
 
-                // 校准 30 日节奏：前 6 阶保 D1 顺滑破境，7 阶起渐进抬升（D7≈R18~24、D14≈R24~29、D30≈R30~34，绝不 D7 触顶也不死锁 R20！）
+                // 校准 30 日节奏（严守制作人 55/80/15 红线）：
+                // 前 6 阶保 D1 顺滑破境；7~18 阶按 1.56× 稳健拉升使 D7 标准落位 R18~20(≤57%)/肝帝 ≤R24(≤69%)；
+                // 19~35 阶平滑至 1.22× 支撑 D14→D30 顺畅推进至 R29~33 且永不卡死 R20！
                 int reqStage = i == 0 ? 0
                     : (i <= 3 ? i
                     : (int)Math.Round(3 + (i - 3) * 1.26));
 
+                double base6 = 5500.0 * Math.Pow(1.78, 5);
+                double base18 = base6 * Math.Pow(1.61, 12);
                 double reqPow = i == 0 ? 0
                     : (i <= 6 ? 5500.0 * Math.Pow(1.78, i - 1)
-                    : 5500.0 * Math.Pow(1.78, 5) * Math.Pow(1.33, i - 6));
+                    : (i <= 18 ? base6 * Math.Pow(1.61, i - 6)
+                    : base18 * Math.Pow(1.18, i - 18)));
 
                 // 乘区倍率：前 12 阶 1.12^i，13 阶起 1.092^(i-12)，35 阶约 29.5×（严防 D30 战力突破 int32 上限）
                 double mult = i <= 12

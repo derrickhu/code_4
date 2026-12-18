@@ -31,6 +31,10 @@ namespace ShadowForge.Sim
         public string cavernStaminaUnitId = "";
         public string shopSupplyUnitId = "";
         public string equipReforgeUnitId = "";
+        public string battlePassUnitId = "";
+        public string encounterUnitId = "";
+        public string bossBlessingUnitId = "";
+        public string lockedReforgeUnitId = "";
     }
 
     [Serializable]
@@ -38,6 +42,27 @@ namespace ShadowForge.Sim
     {
         public string itemId = "";
         public int qty = 0;
+    }
+
+    [Serializable]
+    public sealed class LiveOpsGiftCodeDef
+    {
+        public string code = "";
+        public string title = "";
+        public string expiresAt = "";
+        public LiveOpsRewardItem[] rewards;
+    }
+
+    [Serializable]
+    public sealed class LiveOpsMailDef
+    {
+        public string id = "";
+        public string title = "";
+        public string body = "";
+        public string sender = "宗门掌教";
+        public string startAt = "";
+        public string expiresAt = "";
+        public LiveOpsRewardItem[] rewards;
     }
 
     [Serializable]
@@ -70,6 +95,8 @@ namespace ShadowForge.Sim
         public LiveOpsTuning tuning = new LiveOpsTuning();
         public LiveOpsAdUnits ads = new LiveOpsAdUnits();
         public LiveOpsEventDef[] events = Array.Empty<LiveOpsEventDef>();
+        public LiveOpsGiftCodeDef[] giftCodes = Array.Empty<LiveOpsGiftCodeDef>();
+        public LiveOpsMailDef[] mails = Array.Empty<LiveOpsMailDef>();
         public string[] disabledFeatures = Array.Empty<string>(); // 远程 1 分钟热熔断指定功能键（如 "arena"/"guild"）
 
         public static LiveOpsConfigPayload CreateSafeDefault()
@@ -85,6 +112,8 @@ namespace ShadowForge.Sim
                 tuning = new LiveOpsTuning(),
                 ads = new LiveOpsAdUnits(),
                 events = Array.Empty<LiveOpsEventDef>(),
+                giftCodes = Array.Empty<LiveOpsGiftCodeDef>(),
+                mails = Array.Empty<LiveOpsMailDef>(),
                 disabledFeatures = Array.Empty<string>()
             };
         }
@@ -203,8 +232,64 @@ namespace ShadowForge.Sim
             else if (sceneId == "forge_speedup" || sceneId == "worldtree_speedup") id = a.worldTreeSpeedupUnitId;
             else if (sceneId == "cavern_stamina") id = a.cavernStaminaUnitId;
             else if (sceneId == "equip_reforge") id = a.equipReforgeUnitId;
+            else if (sceneId == "locked_reforge") id = !string.IsNullOrEmpty(a.lockedReforgeUnitId) ? a.lockedReforgeUnitId : a.equipReforgeUnitId;
+            else if (sceneId == "battlepass_premium") id = a.battlePassUnitId;
+            else if (sceneId == "boss_blessing") id = a.bossBlessingUnitId;
+            else if (!string.IsNullOrEmpty(sceneId) && sceneId.StartsWith("encounter_", StringComparison.Ordinal)) id = a.encounterUnitId;
             else if (!string.IsNullOrEmpty(sceneId) && sceneId.StartsWith("shop_", StringComparison.Ordinal)) id = a.shopSupplyUnitId;
             return !string.IsNullOrEmpty(id) ? id : (a.defaultUnitId ?? "");
+        }
+
+        public static bool IsAdNoFillError(int errCode, string errMsg)
+        {
+            if (errCode == 1004 || errCode == 1005 || errCode == 1006 || errCode == 1007 || errCode == 1008)
+                return true;
+            if (string.IsNullOrEmpty(errMsg)) return false;
+            return errMsg.Contains("1004") || errMsg.IndexOf("no ad", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool IsWithinOptionalWindow(string startAt, string endAt, long nowUtcSec)
+        {
+            if (!string.IsNullOrEmpty(startAt))
+            {
+                if (!TryParseIsoUtcSec(startAt, out long startUtc) || nowUtcSec < startUtc)
+                    return false;
+            }
+            if (!string.IsNullOrEmpty(endAt))
+            {
+                if (!TryParseIsoUtcSec(endAt, out long endUtc) || nowUtcSec > endUtc)
+                    return false;
+            }
+            return true;
+        }
+
+        public static LiveOpsGiftCodeDef FindActiveGiftCode(LiveOpsConfigPayload cfg, string normalizedCode, long nowUtcSec)
+        {
+            if (cfg == null || cfg.killSwitch || cfg.giftCodes == null || string.IsNullOrEmpty(normalizedCode))
+                return null;
+            for (int i = 0; i < cfg.giftCodes.Length; i++)
+            {
+                var gc = cfg.giftCodes[i];
+                if (gc == null || string.IsNullOrEmpty(gc.code)) continue;
+                if (!string.Equals(gc.code.Trim(), normalizedCode, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!IsWithinOptionalWindow(null, gc.expiresAt, nowUtcSec)) return null;
+                return gc;
+            }
+            return null;
+        }
+
+        public static List<LiveOpsMailDef> GetActiveMails(LiveOpsConfigPayload cfg, long nowUtcSec)
+        {
+            var list = new List<LiveOpsMailDef>(4);
+            if (cfg == null || cfg.killSwitch || cfg.mails == null) return list;
+            for (int i = 0; i < cfg.mails.Length; i++)
+            {
+                var m = cfg.mails[i];
+                if (m == null || string.IsNullOrEmpty(m.id) || string.IsNullOrEmpty(m.title)) continue;
+                if (!IsWithinOptionalWindow(m.startAt, m.expiresAt, nowUtcSec)) continue;
+                list.Add(m);
+            }
+            return list;
         }
 
         public static bool TryParseIsoUtcSec(string iso, out long utcSec)

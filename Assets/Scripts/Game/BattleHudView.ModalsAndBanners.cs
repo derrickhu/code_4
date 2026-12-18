@@ -450,7 +450,7 @@ namespace ShadowForge
             _pauseOverlayBanner.SetActive(false);
         }
 
-        void TriggerForgeFeed(string msg)
+        public void TriggerForgeFeed(string msg)
         {
             if (_forgeFeedRt == null || string.IsNullOrEmpty(msg)) return;
             _txtForgeFeed.text = msg;

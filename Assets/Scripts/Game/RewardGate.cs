@@ -28,10 +28,19 @@ namespace ShadowForge
         public const string UnitCavernStamina = "";
         public const string UnitShopSupply = "";
         public const string UnitEquipReforge = "";
+        public const string UnitBattlePass = "";
+        public const string UnitEncounter = "";
+        public const string UnitBossBlessing = "";
+        public const string UnitLockedReforge = "";
+
+        public const int MaxDailyNoFillShareFallback = 2;
+        const string FallbackDayKey = "mohuo_ad_fb_day";
+        const string FallbackCntKey = "mohuo_ad_fb_cnt";
 
         public static bool HasAdFreePass { get; set; }
         public static int AdSkipTickets { get; set; }
         public static bool IsAdShowing { get; private set; }
+        public static event Action<string> OnAdNotice;
 
 #if MOHUO_WX_AD
         static readonly Dictionary<string, WXRewardedVideoAd> _adPool = new Dictionary<string, WXRewardedVideoAd>();
@@ -43,7 +52,7 @@ namespace ShadowForge
 
         public static string ResolveAdUnitId(string sceneId)
         {
-            // 优先使用远程活服热下发的广告位 ID（备案通过后免发包即可远程填正式广告位生效！）
+            // 优先使用远程活服热下发的广告位 ID（过审拿到微信流量主广告位后，免发包 60 秒热切全场景分账！）
             string remote = LiveOpsEvaluator.ResolveAdUnitId(LiveOpsClient.Current, sceneId);
             if (!string.IsNullOrEmpty(remote)) return remote;
 
@@ -53,8 +62,59 @@ namespace ShadowForge
             else if (sceneId == "forge_speedup" || sceneId == "worldtree_speedup") id = UnitForgeSpeedup;
             else if (sceneId == "cavern_stamina") id = UnitCavernStamina;
             else if (sceneId == "equip_reforge") id = UnitEquipReforge;
-            else if (!string.IsNullOrEmpty(sceneId) && sceneId.StartsWith("shop_")) id = UnitShopSupply;
+            else if (sceneId == "locked_reforge") id = !string.IsNullOrEmpty(UnitLockedReforge) ? UnitLockedReforge : UnitEquipReforge;
+            else if (sceneId == "battlepass_premium") id = UnitBattlePass;
+            else if (sceneId == "boss_blessing") id = UnitBossBlessing;
+            else if (!string.IsNullOrEmpty(sceneId) && sceneId.StartsWith("encounter_", StringComparison.Ordinal)) id = UnitEncounter;
+            else if (!string.IsNullOrEmpty(sceneId) && sceneId.StartsWith("shop_", StringComparison.Ordinal)) id = UnitShopSupply;
             return !string.IsNullOrEmpty(id) ? id : DefaultRewardedUnitId;
+        }
+
+        public static bool IsNoFillError(int errCode, string errMsg) =>
+            LiveOpsEvaluator.IsAdNoFillError(errCode, errMsg);
+
+        static int GetTodayDayKeyUtc8()
+        {
+            var utc8 = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
+            return utc8.Year * 10000 + utc8.Month * 100 + utc8.Day;
+        }
+
+        static bool TryConsumeDailyNoFillShareQuota(out int usedAfter)
+        {
+            int today = GetTodayDayKeyUtc8();
+            int savedDay = PlayerPrefs.GetInt(FallbackDayKey, 0);
+            int cnt = savedDay == today ? PlayerPrefs.GetInt(FallbackCntKey, 0) : 0;
+            if (cnt >= MaxDailyNoFillShareFallback)
+            {
+                usedAfter = cnt;
+                return false;
+            }
+            cnt++;
+            PlayerPrefs.SetInt(FallbackDayKey, today);
+            PlayerPrefs.SetInt(FallbackCntKey, cnt);
+            PlayerPrefs.Save();
+            usedAfter = cnt;
+            return true;
+        }
+
+        static void HandleAdFailureWithFallback(string sceneId, string unitId, int errCode, string errMsg, Action grant, Action cancel)
+        {
+            Analytics.AdError(sceneId, string.IsNullOrEmpty(errMsg) ? "ad_error" : errMsg, unitId, "rewarded", errCode);
+            if (IsNoFillError(errCode, errMsg) && grant != null && TryConsumeDailyNoFillShareQuota(out int used))
+            {
+                Analytics.EconomyEvent("ad_fallback_share", sceneId ?? "default", used, MaxDailyNoFillShareFallback - used);
+                CloudBackend.TriggerShareCard(
+                    "水墨重剑免费刷神装！我在《刷宝大侠》等你同闯江湖！",
+                    $"from=ad_fallback&scene={sceneId}",
+                    () =>
+                    {
+                        OnAdNotice?.Invoke($"广告库存暂缺，已通过分享免费领奖（今日兜底 {used}/{MaxDailyNoFillShareFallback}）");
+                        grant.Invoke();
+                    });
+                return;
+            }
+            OnAdNotice?.Invoke("广告加载中或库存暂缺，请稍后再试");
+            cancel?.Invoke();
         }
 
         public static void RequestReward(string sceneId, Action onGranted, Action onCancelled = null)
@@ -145,11 +205,15 @@ namespace ShadowForge
                 {
                     AudioListener.pause = false;
                     IsAdShowing = false;
-                    Analytics.AdError(_pendingScene, err != null ? err.errMsg : "ad_error", _pendingUnit);
+                    int code = err != null ? (int)err.errCode : -1;
+                    string msg = err != null ? err.errMsg : "ad_error";
+                    var grant = _pendingGrant;
                     var cancel = _pendingCancel;
+                    string sc = _pendingScene;
+                    string un = _pendingUnit;
                     _pendingGrant = null;
                     _pendingCancel = null;
-                    cancel?.Invoke();
+                    HandleAdFailureWithFallback(sc, un, code, msg, grant, cancel);
                 });
                 _adPool[unitId] = ad;
             }
@@ -162,15 +226,21 @@ namespace ShadowForge
                     {
                         AudioListener.pause = false;
                         IsAdShowing = false;
-                        Analytics.AdError(sceneId, err != null ? err.errMsg : "show_failed", unitId);
-                        onCancelled?.Invoke();
+                        var grant = _pendingGrant;
+                        var cancel = _pendingCancel;
+                        _pendingGrant = null;
+                        _pendingCancel = null;
+                        HandleAdFailureWithFallback(sceneId, unitId, -1, err != null ? err.errMsg : "show_failed", grant, cancel);
                     }),
                     err =>
                     {
                         AudioListener.pause = false;
                         IsAdShowing = false;
-                        Analytics.AdError(sceneId, err != null ? err.errMsg : "load_failed", unitId);
-                        onCancelled?.Invoke();
+                        var grant = _pendingGrant;
+                        var cancel = _pendingCancel;
+                        _pendingGrant = null;
+                        _pendingCancel = null;
+                        HandleAdFailureWithFallback(sceneId, unitId, -1, err != null ? err.errMsg : "load_failed", grant, cancel);
                     });
                 return;
             }
@@ -182,21 +252,21 @@ namespace ShadowForge
                     {
                         AudioListener.pause = false;
                         IsAdShowing = false;
-                        Analytics.AdError(sceneId, err != null ? err.errMsg : "show_fail", unitId);
+                        var grant = _pendingGrant;
                         var cancel = _pendingCancel;
                         _pendingGrant = null;
                         _pendingCancel = null;
-                        cancel?.Invoke();
+                        HandleAdFailureWithFallback(sceneId, unitId, -1, err != null ? err.errMsg : "show_fail", grant, cancel);
                     }),
                     err =>
                     {
                         AudioListener.pause = false;
                         IsAdShowing = false;
-                        Analytics.AdError(sceneId, err != null ? err.errMsg : "load_fail", unitId);
+                        var grant = _pendingGrant;
                         var cancel = _pendingCancel;
                         _pendingGrant = null;
                         _pendingCancel = null;
-                        cancel?.Invoke();
+                        HandleAdFailureWithFallback(sceneId, unitId, -1, err != null ? err.errMsg : "load_fail", grant, cancel);
                     }));
         }
 #endif

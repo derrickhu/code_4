@@ -180,8 +180,42 @@ namespace ShadowForge.UI
                         OpenSettingsModal();
                     });
 
-                // 5. 江湖密令（兑换码福利区，2×2 快捷一键兑换）
+                // 5. 江湖密令（支持手动输入云端热配渠道码 + 下方 2×2 开服快捷码一键兑换）
                 AddSectionHeader(body, -506f, "江湖密令 · 福利兑换");
+                var inputRow = UiTokens.MakeRect("GiftInputRow", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -552f), new Vector2(880f, 76f));
+                var fieldBox = UiTokens.MakeRect("GiftInputBox", inputRow, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(636f, 74f));
+                fieldBox.pivot = new Vector2(0f, 0.5f);
+                UiTokens.AddImage(fieldBox, UiTokens.UiSprite("ui_parchment_card"), ArtLib.Hex("FFFDF5"), true);
+                var inputField = fieldBox.gameObject.AddComponent<InputField>();
+                inputField.characterLimit = 24;
+                var txtComp = UiTokens.AddText(UiTokens.MakeStretch("Text", fieldBox, 18f, 8f, 18f, 8f), "", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, false);
+                txtComp.supportRichText = false;
+                var phComp = UiTokens.AddText(UiTokens.MakeStretch("Placeholder", fieldBox, 18f, 8f, 18f, 8f), "输入密令（如 SHUABAO2026）", 26, new Color(0.52f, 0.44f, 0.34f, 0.85f), TextAnchor.MiddleLeft, false, false);
+                inputField.textComponent = txtComp;
+                inputField.placeholder = phComp;
+                inputField.caretColor = UiTokens.TextDark;
+                inputField.selectionColor = new Color(0.85f, 0.65f, 0.25f, 0.35f);
+
+                UiTokens.MakeComicButton(inputRow, "ManualRedeemBtn", new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(228f, 74f),
+                    "兑换密令", UiBtnStyle.Gold, 28, () =>
+                    {
+                        string code = inputField.text != null ? inputField.text.Trim() : "";
+                        if (_session.TryRedeemGiftCode(code, out string msg))
+                        {
+                            ProceduralSfx.I?.Play("loot", 0.85f);
+                            Analytics.EconomyEvent("giftcode_redeemed", code.ToUpperInvariant(), 1, _session.GetCurrency(CurrencyType.Jade));
+                            _settingsNotice = msg;
+                            _onChanged?.Invoke();
+                            OpenSettingsModal();
+                        }
+                        else
+                        {
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            _settingsNotice = msg;
+                            OpenSettingsModal();
+                        }
+                    });
+
                 for (int i = 0; i < GameSession.GiftCodes.Length; i++)
                 {
                     int idx = i;
@@ -190,21 +224,22 @@ namespace ShadowForge.UI
                     int col = i % 2;
                     int row = i / 2;
                     var gCard = UiTokens.MakeRect($"GiftCode_{i}", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                        new Vector2(col == 0 ? -224f : 224f, -556f - row * 140f), new Vector2(432f, 128f));
+                        new Vector2(col == 0 ? -224f : 224f, -640f - row * 116f), new Vector2(432f, 106f));
                     UiTokens.AddImage(gCard, UiTokens.UiSprite("ui_parchment_card"), redeemed ? new Color(0.86f, 0.82f, 0.75f, 0.88f) : Color.white);
 
-                    var gTxt = UiTokens.MakeRect("T", gCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(14f, 0f), new Vector2(-178f, 108f));
+                    var gTxt = UiTokens.MakeRect("T", gCard, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(14f, 0f), new Vector2(-178f, 92f));
                     gTxt.pivot = new Vector2(0f, 0.5f);
                     UiTokens.AddText(gTxt,
                         $"{def.Code}\n<color=#6D5B47>{def.Title}</color>",
                         26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
-                    UiTokens.MakeComicButton(gCard, "Redeem", new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(150f, 68f),
+                    UiTokens.MakeComicButton(gCard, "Redeem", new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(150f, 66f),
                         redeemed ? "已领" : "兑 换", redeemed ? UiBtnStyle.Stone : UiBtnStyle.Gold, 28, () =>
                         {
                             if (_session.TryRedeemGiftCode(def.Code, out string msg))
                             {
                                 ProceduralSfx.I?.Play("loot", 0.85f);
+                                Analytics.EconomyEvent("giftcode_redeemed", def.Code, 1, _session.GetCurrency(CurrencyType.Jade));
                                 _settingsNotice = msg;
                                 _onChanged?.Invoke();
                                 OpenSettingsModal();
@@ -215,7 +250,7 @@ namespace ShadowForge.UI
                 // 提示反馈条
                 if (!string.IsNullOrEmpty(_settingsNotice))
                 {
-                    var nRt = UiTokens.MakeRect("NoticeBar", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 114f), new Vector2(860f, 54f));
+                    var nRt = UiTokens.MakeRect("NoticeBar", body, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 108f), new Vector2(880f, 54f));
                     UiTokens.AddImage(nRt, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.14f, 0.09f, 0.06f, 0.90f));
                     UiTokens.AddText(nRt, $"★ {_settingsNotice}", 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
                 }

@@ -733,7 +733,7 @@ namespace ShadowForge
             });
 
             // 右侧 2 枚舒展成长纹章（演武场已迁入底栏第 5 格，右侧仅留头衔境界 + 世界之树，疏朗不拥挤！）
-            BuildHeraldicBadge(questStrip, "RealmBadge", 766f, 156f, 108f, 62f, false, "badge_realm", "头衔", FeatureRegistry.GetShortLockTag(FeatureId.Realm), out _txtRealmBadge, out _realmCrest, out _realmBadgeDot, out _, out _realmLock, out _, () =>
+            BuildHeraldicBadge(questStrip, "RealmBadge", 766f, 156f, 108f, 62f, false, "badge_realm", "头衔", FeatureRegistry.GetShortLockTag(FeatureId.Realm), out _txtRealmBadge, out _realmCrest, out _realmBadgeDot, out _, out _realmLock, out _realmBadgeRt, () =>
             {
                 if (!CheckFeatureUnlockedOrToast(FeatureId.Realm)) return;
                 ProceduralSfx.I?.Play("click", 0.5f);
@@ -1020,6 +1020,7 @@ namespace ShadowForge
             // 仅当主线刷怪魂晶归 0 时，点击大球弹出极简《补充魂晶》窗一键免费补 +100！
             if (_session.TryTriggerOrbSkill(out int spent, out bool outOfSoul, out bool noEnemy))
             {
+                _session.Profile.SetExtInt("ftue_orb_tapped", 1, monotonicMax: true);
                 _soulOrbPunchTimer = 0.28f;
                 _soulOrbBurstTimer = 0.28f;
                 ShadowForge.Platform.Haptics.Light();

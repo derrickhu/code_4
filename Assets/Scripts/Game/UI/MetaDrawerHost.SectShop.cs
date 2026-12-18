@@ -18,6 +18,7 @@ namespace ShadowForge.UI
         string _wardrobeNotice = "";
         string _shopNotice = "";
         string _dailyAssistNotice = "";
+        string _mailNotice = "";
 
         public void OpenTransmogWardrobe(EquipSlot slot)
         {
@@ -77,6 +78,95 @@ namespace ShadowForge.UI
             AddSectLandmarkPlaque("境界渡劫台", $"当前：{_session.CurrentRealm.Name}", new Vector2(0.76f, 0.25f), rdRealm, () =>
             {
                 _router.OpenDrawer(DrawerKind.Realm);
+            });
+
+            // 右上天空安全带：飞鸽传书（云端系统邮件箱，承接开服贺礼/维护补偿/节日福利）
+            int unreadMails = _session.GetUnclaimedSystemMailCount();
+            string mailLbl = unreadMails > 0 ? $"飞鸽传书({unreadMails})" : "飞鸽传书";
+            var mailBtn = UiTokens.MakeComicButton(_fullBody, "SectMailboxBtn", new Vector2(1f, 1f), new Vector2(-24f, -18f), new Vector2(246f, 76f),
+                mailLbl, unreadMails > 0 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 26, () =>
+                {
+                    _mailNotice = "";
+                    OpenMailboxModal();
+                }, true);
+            if (unreadMails > 0)
+                UiTokens.AddIcon(mailBtn.transform as RectTransform, "MailDot", UiTokens.UiSprite("ui_red_dot"), new Vector2(1f, 1f), new Vector2(-6f, -6f), new Vector2(26f, 26f));
+        }
+
+        void OpenMailboxModal()
+        {
+            ShowSubModal("飞鸽传书 · 宗门邮件箱", 940f, 1020f, body =>
+            {
+                var mails = _session.GetActiveSystemMails();
+                int unclaimed = _session.GetUnclaimedSystemMailCount();
+
+                var hdr = UiTokens.MakeRect("MailHdr", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(864f, 64f));
+                UiTokens.AddImage(hdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.16f, 0.11f, 0.07f, 0.92f));
+                string hdrTxt = !string.IsNullOrEmpty(_mailNotice)
+                    ? $"★ {_mailNotice}"
+                    : (unclaimed > 0 ? $"待领取邮件 {unclaimed} 封 · 开服礼与维护补偿均由此派发" : "系统邮件已全部查收，暂无未领附件");
+                UiTokens.AddText(hdr, hdrTxt, 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
+
+                var content = MakeVerticalScrollContent(body, "MailScroll", 86f, 118f, Mathf.Max(260f, 16f + mails.Count * 244f));
+                for (int i = 0; i < mails.Count; i++)
+                {
+                    var m = mails[i];
+                    string mailId = m.id;
+                    bool claimed = _session.IsSystemMailClaimed(mailId);
+                    var card = UiTokens.MakeRect($"MailCard_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f - i * 244f), new Vector2(856f, 230f));
+                    UiTokens.AddImage(card, UiTokens.UiSprite("ui_parchment_card"), claimed ? new Color(0.88f, 0.85f, 0.78f, 0.90f) : Color.white);
+
+                    var titleRt = UiTokens.MakeRect("Title", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -14f), new Vector2(-240f, 40f));
+                    titleRt.pivot = new Vector2(0f, 1f);
+                    UiTokens.AddText(titleRt, $"{m.title}  <color=#7A5E42>({m.sender})</color>", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+
+                    var bodyRt = UiTokens.MakeRect("Desc", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(22f, -60f), new Vector2(-240f, 84f));
+                    bodyRt.pivot = new Vector2(0f, 1f);
+                    UiTokens.AddText(bodyRt, m.body ?? "", 26, UiTokens.TextSub, TextAnchor.UpperLeft, false, true).lineSpacing = 1.12f;
+
+                    // 附件奖励摘要行
+                    var rewParts = new System.Collections.Generic.List<string>(4);
+                    if (m.rewards != null)
+                    {
+                        for (int r = 0; r < m.rewards.Length; r++)
+                        {
+                            var ri = m.rewards[r];
+                            if (ri != null && ri.qty > 0 && LiveOpsEvaluator.TryMapItemIdToCurrency(ri.itemId, out var cur))
+                                rewParts.Add($"{ShopCurrencyName(cur)}×{ri.qty:N0}");
+                        }
+                    }
+                    var rewRt = UiTokens.MakeRect("Rew", card, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(22f, 16f), new Vector2(-240f, 42f));
+                    rewRt.pivot = new Vector2(0f, 0f);
+                    UiTokens.AddText(rewRt, rewParts.Count > 0 ? $"附件：{string.Join(" · ", rewParts)}" : "系统通知信函", 26, ArtLib.Hex("8B2810"), TextAnchor.MiddleLeft, false, true);
+
+                    UiTokens.MakeComicButton(card, "ClaimMailBtn", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(194f, 82f),
+                        claimed ? "已领取" : "领 附 件", claimed ? UiBtnStyle.Stone : UiBtnStyle.Gold, 28, () =>
+                        {
+                            if (_session.TryClaimSystemMail(mailId, out string msg))
+                            {
+                                _mailNotice = msg;
+                                ProceduralSfx.I?.Play("loot", 0.86f);
+                                ShadowForge.Platform.Haptics.Light();
+                                _onChanged?.Invoke();
+                                RebuildContent(DrawerKind.Sect);
+                                OpenMailboxModal();
+                            }
+                        }, !claimed);
+                }
+
+                UiTokens.MakeComicButton(body, "ClaimAllMailsBtn", new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(460f, 88f),
+                    unclaimed > 0 ? $"一键全领 ({unclaimed} 封)" : "全部邮件已领取", unclaimed > 0 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 30, () =>
+                    {
+                        if (_session.TryClaimAllSystemMails(out _, out string msg))
+                        {
+                            _mailNotice = msg;
+                            ProceduralSfx.I?.Play("levelup", 0.88f);
+                            ShadowForge.Platform.Haptics.Medium();
+                            _onChanged?.Invoke();
+                            RebuildContent(DrawerKind.Sect);
+                            OpenMailboxModal();
+                        }
+                    }, unclaimed > 0);
             });
         }
 
@@ -898,7 +988,7 @@ namespace ShadowForge.UI
                 return;
             }
 
-            var content = MakeVerticalScrollContent(deck, "PrivScroll", 90f, 12f, 430f + MetaConfig.AdPrivilegeTiers.Length * 116f);
+            var content = MakeVerticalScrollContent(deck, "PrivScroll", 90f, 22f, 434f + MetaConfig.AdPrivilegeTiers.Length * 112f);
 
             var dailyHdr = UiTokens.MakeRect("DailyAdHdr", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(964f, 56f));
             UiTokens.AddImage(dailyHdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.16f, 0.11f, 0.07f, 0.92f));
@@ -965,7 +1055,7 @@ namespace ShadowForge.UI
                 bool reached = _session.Profile.TotalAdWatches >= t.ReqAds || (i == 0 && _session.GetAccountAgeDay() >= 3);
                 bool claimed = _session.IsHonorMilestoneRewardClaimed(tierIdx);
                 bool canClaim = reached && !claimed;
-                var row = UiTokens.MakeRect($"Priv_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -418f - i * 114f), new Vector2(964f, 106f));
+                var row = UiTokens.MakeRect($"Priv_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -418f - i * 112f), new Vector2(964f, 102f));
                 UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), canClaim ? ArtLib.Hex("FFF2C4") : (claimed ? ArtLib.Hex("FAF0D7") : Color.white));
 
                 string btnLbl = claimed ? "✓ 已领激活" : (canClaim ? "领 取 大 奖" : $"{_session.Profile.TotalAdWatches}/{t.ReqAds} 次");

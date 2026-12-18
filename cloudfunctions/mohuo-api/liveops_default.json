@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": "2026.12.05.1",
+  "configVersion": "2026.12.19.1",
   "timezone": "Asia/Shanghai",
   "killSwitch": false,
   "notice": "欢迎踏入墨韵江湖，首周双倍魂晶掉落活动限时开启中！",
@@ -19,8 +19,49 @@
     "worldTreeSpeedupUnitId": "",
     "cavernStaminaUnitId": "",
     "shopSupplyUnitId": "",
-    "equipReforgeUnitId": ""
+    "equipReforgeUnitId": "",
+    "battlePassUnitId": "",
+    "encounterUnitId": "",
+    "bossBlessingUnitId": "",
+    "lockedReforgeUnitId": ""
   },
+  "giftCodes": [
+    {
+      "code": "SHUABAO2026",
+      "title": "开服盛典侠客礼",
+      "expiresAt": "2027-12-31T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "soul_stone", "qty": 30 },
+        { "itemId": "jade", "qty": 160 },
+        { "itemId": "summon_ticket", "qty": 2 }
+      ]
+    },
+    {
+      "code": "MOHUO666",
+      "title": "墨火剑意补给礼",
+      "expiresAt": "2027-12-31T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "arcane_dust", "qty": 480 },
+        { "itemId": "enhance_stone", "qty": 15 },
+        { "itemId": "talent_scroll", "qty": 20 }
+      ]
+    }
+  ],
+  "mails": [
+    {
+      "id": "mail_launch_welcome_v1",
+      "title": "宗门迎新帖 · 开服见面礼",
+      "sender": "墨韵宗门掌教",
+      "body": "少侠初入墨韵江湖，宗门特备魂晶、灵玉与唤灵仙符助少侠快速启程！后续维护补偿与节日豪礼亦将由此飞鸽送达。",
+      "startAt": "2026-12-01T00:00:00+08:00",
+      "expiresAt": "2027-12-31T23:59:59+08:00",
+      "rewards": [
+        { "itemId": "soul_stone", "qty": 30 },
+        { "itemId": "jade", "qty": 150 },
+        { "itemId": "summon_ticket", "qty": 2 }
+      ]
+    }
+  ],
   "events": [
     {
       "id": "evt_launch_double_soul_202612",

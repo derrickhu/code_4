@@ -215,7 +215,7 @@ namespace ShadowForge
         Image _soulNavDot;
 
         // FTUE 渐进解锁锁态与非阻塞引导动效（前 15 分钟顺滑心流）
-        RectTransform _questBtnRt, _bossDotRt, _worldTreeBadgeRt, _martialNavRt;
+        RectTransform _questBtnRt, _bossDotRt, _worldTreeBadgeRt, _realmBadgeRt, _martialNavRt;
         Image _realmCrest, _treeCrest, _autoWheelIcon;
         GameObject _realmLock, _treeLock, _autoLock;
         RectTransform _ftueGuideRoot, _ftueRingRt, _ftueArrowRt, _ftuePillRt;
