@@ -382,11 +382,55 @@ namespace ShadowForge.Sim
             }
         }
 
-        /// <summary>解析主角某可视部位当前应渲染的最终外观（有幻化锁定时优先使用幻化模型并保留现装品阶流光，无幻化则直显现装）。</summary>
+        /// <summary>解析主角某可视部位当前应渲染的最终外观（支持独立灵翼系统、限定光武外观与 0 耗普通部位幻化）。</summary>
         public EquipItem GetEffectiveVisualItem(EquipSlot slot)
         {
             int idx = (int)slot;
             var equipped = (idx >= 0 && idx < Battle.Equipped.Length) ? Battle.Equipped[idx] : null;
+
+            // 独立灵翼系统优先驱动主角背后翅膀渲染（兼容老档已穿 Wing 装备）
+            if (slot == EquipSlot.Wing)
+            {
+                int activeWing = GetActiveWingId();
+                if (activeWing >= 0)
+                {
+                    var wDef = WingAndCosmeticConfig.GetWing(activeWing);
+                    return new EquipItem
+                    {
+                        Id = -200 - activeWing,
+                        Slot = EquipSlot.Wing,
+                        Rarity = wDef.Rarity,
+                        Level = 1,
+                        VisualTier = wDef.VisualTier,
+                        Name = wDef.Name,
+                        ArtKey = wDef.ArtKey
+                    };
+                }
+                if (Profile.GetExtInt("active_wing_id", -1) == -2)
+                    return null;
+                return equipped;
+            }
+
+            // 限定光武外观优先于普通武器幻化
+            if (slot == EquipSlot.Weapon)
+            {
+                int activeCos = GetActiveWeaponCosmeticId();
+                if (activeCos >= 0)
+                {
+                    var cDef = WingAndCosmeticConfig.GetLimitedCosmetic(activeCos);
+                    return new EquipItem
+                    {
+                        Id = -300 - activeCos,
+                        Slot = EquipSlot.Weapon,
+                        Rarity = cDef.Rarity,
+                        Level = equipped != null ? equipped.Level : 1,
+                        VisualTier = 5,
+                        Name = cDef.Name,
+                        ArtKey = cDef.ArtKey
+                    };
+                }
+            }
+
             int tmTier = GetTransmogTier(slot);
             if (tmTier < 0) return equipped;
             return new EquipItem

@@ -125,6 +125,7 @@ namespace ShadowForge.Sim
             if (equipped == null) return;
 
             int canglan = 0, chiyan = 0, xuanjia = 0;
+            int ancientPerkMask = 0;
             for (int i = 0; i < equipped.Length; i++)
             {
                 var eq = equipped[i];
@@ -132,6 +133,8 @@ namespace ShadowForge.Sim
                 if (eq.SetId == EquipSetId.CanglanWind) canglan++;
                 else if (eq.SetId == EquipSetId.ChiyanBurst) chiyan++;
                 else if (eq.SetId == EquipSetId.XuanjiaGuard) xuanjia++;
+                if (eq.AncientPerkId >= 1 && eq.AncientPerkId <= 6)
+                    ancientPerkMask |= (1 << eq.AncientPerkId);
 
                 if (eq.Affixes == null) continue;
                 for (int a = 0; a < eq.Affixes.Count; a++)
@@ -160,6 +163,32 @@ namespace ShadowForge.Sim
             if (xuanjia >= 2) ctx.HpPct += 0.18f;
             if (xuanjia >= 4) stats.Lifesteal += 0.06f;
             if (xuanjia >= 6) { ctx.DefPct += 0.28f; ctx.HpPct += 0.22f; }
+
+            // 太古秘技词条（紫金太古装专属机制质变，同类去重生效，数值绝对可控）
+            if ((ancientPerkMask & (1 << (int)AncientPerkId.GodSlayer)) != 0)
+                stats.BossDamageBonus += 0.28f;
+            if ((ancientPerkMask & (1 << (int)AncientPerkId.InkFlow)) != 0)
+                stats.SkillDamageBonus += 0.22f;
+            if ((ancientPerkMask & (1 << (int)AncientPerkId.SwiftEdge)) != 0)
+            {
+                stats.AttackSpeed += 0.14f;
+                ctx.AtkPct += 0.08f;
+            }
+            if ((ancientPerkMask & (1 << (int)AncientPerkId.ImmortalBell)) != 0)
+            {
+                ctx.HpPct += 0.22f;
+                ctx.DefPct += 0.18f;
+            }
+            if ((ancientPerkMask & (1 << (int)AncientPerkId.ChainArt)) != 0)
+            {
+                stats.CritRate += 0.06f;
+                stats.SkillDamageBonus += 0.18f;
+            }
+            if ((ancientPerkMask & (1 << (int)AncientPerkId.SoulLeech)) != 0)
+            {
+                stats.Lifesteal += 0.04f;
+                stats.CritMult += 0.26f;
+            }
         }
     }
 
@@ -416,6 +445,28 @@ namespace ShadowForge.Sim
             {
                 ctx.AtkPct += 0.20f;
             }
+        }
+    }
+
+    internal sealed class WingAndCosmeticStatContributor : IStatContributor
+    {
+        public string Id => "wing_cosmetic";
+        public string DisplayName => "灵翼背饰与限定光武";
+
+        public void Apply(ref StatBuildContext ctx)
+        {
+            if (ctx.Profile == null) return;
+            GameSession.CalcTotalWingAndCosmeticBonuses(
+                ctx.Profile,
+                out float atkPct, out float hpPct,
+                out float crit, out float critDmg,
+                out float bossDmg, out float skillDmg);
+            ctx.AtkPct += atkPct;
+            ctx.HpPct += hpPct;
+            ctx.Stats.CritRate += crit;
+            ctx.Stats.CritMult += critDmg;
+            ctx.Stats.BossDamageBonus += bossDmg;
+            ctx.Stats.SkillDamageBonus += skillDmg;
         }
     }
 }

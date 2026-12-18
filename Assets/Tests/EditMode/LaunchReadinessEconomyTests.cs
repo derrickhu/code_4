@@ -134,7 +134,7 @@ namespace ShadowForge.Tests
             Assert.AreEqual(14, SkillAndTalentConfig.SevenDayTasks.Length, "七日冲刺必须扩容至 14 项");
             Assert.AreEqual(16, SkillAndTalentConfig.Achievements.Length, "演武成就必须扩容至 16 项");
             Assert.AreEqual(8, GameSession.MilestonePacks.Length, "闯关豪礼必须扩容至 8 档（Stage 1..30）");
-            Assert.AreEqual(4, MetaConfig.AdPrivilegeTiers.Length);
+            Assert.AreEqual(6, MetaConfig.AdPrivilegeTiers.Length);
             Assert.AreEqual(4, MetaConfig.DailyAdMilestones.Length);
 
             // 境界表严格单调且终局倍率安全防 int32 溢出

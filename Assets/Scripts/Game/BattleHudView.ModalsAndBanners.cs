@@ -56,6 +56,13 @@ namespace ShadowForge
             rt.gameObject.AddComponent<UiPressScale>();
             rt.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
+                if (slot == EquipSlot.Wing)
+                {
+                    ProceduralSfx.I?.Play("click", 0.52f);
+                    ShadowForge.Platform.Haptics.Light();
+                    _router?.ToggleDrawer(DrawerKind.Wings);
+                    return;
+                }
                 if (_sim.Equipped[idx] != null)
                 {
                     ProceduralSfx.I?.Play("click", 0.5f);
@@ -597,8 +604,15 @@ namespace ShadowForge
             }
             _newName.text = it.Name;
             _newName.color = UiTokens.RarityTextOnPaper[nrIdx];
-            bool hasVisual = (int)it.Slot <= (int)EquipSlot.Wing;
-            _newRarity.text = hasVisual ? $"[{SimBalance.RarityNames[nrIdx]}] · 实时换装" : $"[{SimBalance.RarityNames[nrIdx]}]";
+            bool hasVisual = (int)it.Slot < (int)EquipSlot.Wing;
+            string rarityName = SimBalance.RarityNames[nrIdx];
+            string tierBadge = WingAndCosmeticConfig.GetEquipTierBadge(it.Rarity);
+            string tierFull = (tierBadge == rarityName || tierBadge.StartsWith(rarityName))
+                ? $"[{tierBadge}]"
+                : $"[{tierBadge} · {rarityName}]";
+            _newRarity.text = it.Rarity >= Rarity.Epic
+                ? tierFull
+                : (hasVisual ? $"[{rarityName}] · 实时换装" : $"[{rarityName}]");
             _newRarity.color = UiTokens.RarityTextOnPaper[nrIdx];
             _newSlotLv.text = $"{SimBalance.SlotNames[(int)it.Slot]} · Lv.{it.Level}";
             _newIconGlow.color = new Color(UiTokens.RaritySlotColors[nrIdx].r, UiTokens.RaritySlotColors[nrIdx].g, UiTokens.RaritySlotColors[nrIdx].b, 0.45f);

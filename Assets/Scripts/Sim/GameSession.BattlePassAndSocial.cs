@@ -146,7 +146,16 @@ namespace ShadowForge.Sim
             int mask = Profile.GetExtInt(key, 0) | (1 << (level - 1));
             Profile.SetExtInt(key, mask, monotonicMax: false);
             AddCurrency(cur, amt);
-            PushLog($"领取【墨韵战令】Lv.{level} {(premium ? "尊享" : "免费")}礼：{cur} ×{amt:N0}");
+            if (premium && level == BattlePassTiers.Length)
+            {
+                // 14 日墨韵战令 Lv.14 尊享终极大奖：必得传说仙翼【赤焰焚天翼】（已有则转羽魂 ×15 升星！）
+                GrantWingOrShards(1, 15, true);
+                PushLog($"★ 战令满阶尊享大奖：【赤焰焚天翼】+ {cur} ×{amt:N0}！");
+            }
+            else
+            {
+                PushLog($"领取【墨韵战令】Lv.{level} {(premium ? "尊享" : "免费")}礼：{cur} ×{amt:N0}");
+            }
             CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }

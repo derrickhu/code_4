@@ -84,8 +84,8 @@ namespace ShadowForge.Tests
         [Test]
         public void StatAggregator_ModularContributors_LiveCustomSystemExtension_And_PowerBreakdown()
         {
-            // 1. 内置 10 大贡献器 ID 唯一且完备（已彻底移除假仙盟 GuildTechStatContributor！）
-            Assert.AreEqual(10, StatAggregator.BuiltIns.Count);
+            // 1. 内置 11 大贡献器 ID 唯一且完备（已彻底移除假仙盟 GuildTechStatContributor，新增独立灵翼神兵阁 WingAndCosmeticStatContributor！）
+            Assert.AreEqual(11, StatAggregator.BuiltIns.Count);
             var ids = new HashSet<string>();
             foreach (var c in StatAggregator.BuiltIns)
             {
@@ -102,9 +102,9 @@ namespace ShadowForge.Tests
 
             int basePower = session.Battle.Stats.TotalPower;
             var baseBreakdown = session.GetPowerBreakdown();
-            Assert.GreaterOrEqual(baseBreakdown.Count, 11); // equip_base + 10 built-ins
+            Assert.GreaterOrEqual(baseBreakdown.Count, 12); // equip_base + 11 built-ins
 
-            // 2. 仅 1 行注册自定义第 11 套系统（法宝扩展），零改动任何核心类即可自动接入战力/预览/事件/拆解审计！
+            // 2. 仅 1 行注册自定义第 12 套系统（法宝扩展），零改动任何核心类即可自动接入战力/预览/事件/拆解审计！
             int powerEventCalls = 0;
             int lastEventPower = 0;
             session.Events.PowerChanged += (oldP, newP) => { powerEventCalls++; lastEventPower = newP; };

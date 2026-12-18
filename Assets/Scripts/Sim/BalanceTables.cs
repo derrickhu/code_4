@@ -314,6 +314,8 @@ namespace ShadowForge.Sim
                     else if (af.Type == AffixType.AttackSpeed) p += af.Value * 950f * lvScale;
                 }
             }
+            if (item.AncientPerkId > 0)
+                p += 380f * lvScale;
             return Math.Max(10, (int)Math.Round(p));
         }
 
@@ -356,7 +358,7 @@ namespace ShadowForge.Sim
                 case EquipSlot.Shoulder: return t == 0 ? "" : $"Equip/shld_t{t}";
                 case EquipSlot.Gloves: return $"Equip/glv_t{t}";
                 case EquipSlot.Boots: return $"Equip/boot_t{t}";
-                case EquipSlot.Wing: return t < 4 ? "" : $"Equip/wing_t{t}";
+                case EquipSlot.Wing: return t == 1 ? "Equip/wing_t1" : (t < 4 ? "" : $"Equip/wing_t{t}");
                 case EquipSlot.Belt: return "Icons/acc_belt";
                 case EquipSlot.Necklace: return "Icons/acc_neck";
                 case EquipSlot.Ring: return "Icons/acc_ring";

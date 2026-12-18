@@ -339,6 +339,7 @@ namespace ShadowForge.Sim
             Profile.ActiveSpecIndex = specIdx;
             Profile.PresetSpecs[Math.Clamp(Profile.ActivePresetIndex, 0, 2)] = specIdx;
             Battle.SetActiveSpec(specIdx);
+            Battle.ActiveSpecAffinity = specIdx;
             CommitMutation(MutationFlags.Stats | MutationFlags.Save | MutationFlags.RedDots);
             return true;
         }

@@ -114,7 +114,7 @@ namespace ShadowForge.Sim
                     Bullet2 = "铜钱坊按日上新残卷与精铁",
                     TargetDrawerId = 7,
                     UnlockCondition = s => s.Profile.CurrentQuestIndex >= 13 || s.Profile.HighestStageCleared >= 3,
-                    RedDotEvaluator = s => (s.Profile.DailyFreeShopClaimedMask & 1) == 0 || s.HasAnyDailyAdMilestoneReward()
+                    RedDotEvaluator = s => (s.Profile.DailyFreeShopClaimedMask & 1) == 0 || s.HasAnyDailyAdMilestoneReward() || s.CanClaimAnyHonorVisualReward()
                 },
                 new FeatureDescriptor
                 {

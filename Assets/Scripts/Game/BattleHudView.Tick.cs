@@ -1051,6 +1051,55 @@ namespace ShadowForge
             // 刷新 12 格宣纸装备面板（仅在装备图/等级/强化/品阶真实变化时更新，杜绝每帧 12 次 ArtLib.Load 与字符串 GC 触发整屏 Canvas 重建！）
             for (int i = 0; i < 12; i++)
             {
+                if (i == (int)EquipSlot.Wing && _session != null)
+                {
+                    int actWing = _session.GetActiveWingId();
+                    bool hasAnyWing = _session.GetOwnedWingCount() > 0;
+                    int dispWing = actWing >= 0 ? actWing : (hasAnyWing ? 0 : -1);
+                    int enh = _session.Profile.SlotEnhanceLevels[i];
+                    if (dispWing >= 0)
+                    {
+                        var wDef = WingAndCosmeticConfig.GetWing(dispWing);
+                        int wStar = Math.Max(1, _session.GetWingStar(dispWing));
+                        int rIdx = Mathf.Clamp((int)wDef.Rarity, 0, UiTokens.RaritySlotColors.Length - 1);
+                        _cachedSlotRars[i] = rIdx;
+                        _cachedSlotArtKeys[i] = wDef.ArtKey;
+                        _slotEmptyBgs[i].enabled = false;
+                        _slotSils[i].enabled = false;
+                        _slotEquipBgs[i].enabled = true;
+                        _slotEquipBgs[i].raycastTarget = true;
+                        _slotEquipBgs[i].color = UiTokens.RaritySlotColors[rIdx];
+                        _slotFrames[i].enabled = true;
+                        var sp = ArtLib.Load(wDef.ArtKey);
+                        _slotIcons[i].sprite = sp;
+                        _slotIcons[i].color = Color.white;
+                        _slotIcons[i].enabled = sp != null;
+                        _slotLvs[i].text = $"{wStar}★灵翼";
+                        _slotLvs[i].color = ArtLib.Hex("FFE97D");
+                        _slotEnhs[i].text = enh > 0 ? $"+{enh}" : "";
+                    }
+                    else
+                    {
+                        bool canClaim = _session.CanClaimStarterWingByDay3();
+                        _cachedSlotRars[i] = -2;
+                        _cachedSlotArtKeys[i] = "Equip/wing_t1";
+                        _slotEmptyBgs[i].enabled = false;
+                        _slotSils[i].enabled = false;
+                        _slotEquipBgs[i].enabled = true;
+                        _slotEquipBgs[i].raycastTarget = true;
+                        _slotEquipBgs[i].color = canClaim ? ArtLib.Hex("C88A22") : new Color(0.24f, 0.28f, 0.34f, 0.94f);
+                        _slotFrames[i].enabled = true;
+                        var sp = ArtLib.Load("Equip/wing_t1");
+                        _slotIcons[i].sprite = sp;
+                        _slotIcons[i].color = canClaim ? Color.white : new Color(0.84f, 0.90f, 0.94f, 0.78f);
+                        _slotIcons[i].enabled = sp != null;
+                        _slotLvs[i].text = canClaim ? "可领灵翼" : "3观领翼";
+                        _slotLvs[i].color = canClaim ? ArtLib.Hex("FFE97D") : ArtLib.Hex("B8F5FF");
+                        _slotEnhs[i].text = enh > 0 ? $"+{enh}" : "";
+                    }
+                    continue;
+                }
+
                 var eq = _sim.Equipped[i];
                 if (eq == null)
                 {
@@ -1307,10 +1356,18 @@ namespace ShadowForge
                         AffixType.SkillDamage => "技伤",
                         _ => "妖王伤"
                     };
-                    s += $"{an}+{(af.Value * 100f):0.#}% ";
+                    int grade = WingAndCosmeticConfig.EvaluateAffixGrade(it.Rarity, af);
+                    string gLbl = grade >= 2 ? $"[{WingAndCosmeticConfig.GetAffixGradeLabel(grade)}]" : "";
+                    s += $"{an}+{(af.Value * 100f):0.#}%{gLbl} ";
                 }
             }
-            if (it.SetId != EquipSetId.None)
+            if (it.AncientPerkId > 0)
+            {
+                var pk = WingAndCosmeticConfig.GetAncientPerk(it.AncientPerkId);
+                if (!string.IsNullOrEmpty(pk.Name))
+                    s += $"\n<color=#B85A00>★太古【{pk.Name}】{pk.ShortDesc}</color>";
+            }
+            else if (it.SetId != EquipSetId.None)
             {
                 string setName = it.SetId == EquipSetId.CanglanWind ? "沧澜风套" : (it.SetId == EquipSetId.ChiyanBurst ? "赤焰爆套" : "玄甲反套");
                 s += $"\n套装：[{setName}]";

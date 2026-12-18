@@ -393,8 +393,13 @@ namespace ShadowForge.UI
 
                 var hdrRt = UiTokens.MakeRect("Hdr", card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(184f, -16f), new Vector2(hasRightBtn ? -388f : -202f, 158f));
                 hdrRt.pivot = new Vector2(0f, 1f);
+                string rarityName = SimBalance.RarityNames[rIdx];
+                string tierBadge = WingAndCosmeticConfig.GetEquipTierBadge(it.Rarity);
+                string tierFull = (tierBadge == rarityName || tierBadge.StartsWith(rarityName))
+                    ? $"[{tierBadge}]"
+                    : $"[{tierBadge} · {rarityName}]";
                 var hdrTxt = UiTokens.AddText(hdrRt,
-                    $"{it.Name}  +{enhLv}\n[{SimBalance.RarityNames[rIdx]}] · Lv.{it.Level} · 战力 {it.Power:N0}\n攻 +{it.Attack}  防 +{it.Defense}  血 +{it.MaxHp}",
+                    $"{it.Name}  +{enhLv}\n{tierFull} Lv.{it.Level} · 战力 {it.Power:N0}\n攻 +{it.Attack}  防 +{it.Defense}  血 +{it.MaxHp}",
                     27, UiTokens.RarityTextOnPaper[rIdx], TextAnchor.MiddleLeft, false, true);
                 hdrTxt.lineSpacing = 1.20f;
 
@@ -434,9 +439,19 @@ namespace ShadowForge.UI
 
                 var setBanner = UiTokens.MakeRect("SetLine", card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(842f, 66f));
                 UiTokens.AddImage(setBanner, UiTokens.UiSprite("ui_parchment_card"), new Color(0.96f, 0.92f, 0.84f, 0.98f));
+                string bannerDesc;
+                if (it.AncientPerkId > 0)
+                {
+                    var pk = WingAndCosmeticConfig.GetAncientPerk(it.AncientPerkId);
+                    bannerDesc = $"★ 太古秘技【{pk.Name}】{pk.ShortDesc}" + (string.IsNullOrEmpty(setLine) ? "" : $"  ·  {setLine}");
+                }
+                else
+                {
+                    bannerDesc = string.IsNullOrEmpty(setLine) ? "史诗紫装及以上自带 2/4/6 件宗师套装羁绊" : $"★ {setLine}";
+                }
                 UiTokens.AddText(UiTokens.MakeStretch("T", setBanner, 14f, 4f, 14f, 4f),
-                    string.IsNullOrEmpty(setLine) ? "史诗紫装及以上自带 2/4/6 件套装羁绊" : $"★ {setLine}",
-                    26, string.IsNullOrEmpty(setLine) ? UiTokens.TextDark : ArtLib.Hex("3B1106"), TextAnchor.MiddleLeft, false, true);
+                    bannerDesc,
+                    26, (it.AncientPerkId > 0 || !string.IsNullOrEmpty(setLine)) ? ArtLib.Hex("3B1106") : UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
                 // 中段：词缀洗炼工作台（对标《无尽宝藏》词缀洗炼 + 流派推荐锁高亮！）
                 int activeSpec = Mathf.Clamp(_session.Profile.ActiveSpecIndex, 0, 2);
@@ -477,8 +492,11 @@ namespace ShadowForge.UI
                         UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), locked ? ArtLib.Hex("F7E5B8") : (recommended ? ArtLib.Hex("EEF8EE") : Color.white));
                         var afTxtRt = UiTokens.MakeRect("Txt", row, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(20f, 0f), new Vector2(-216f, 52f));
                         afTxtRt.pivot = new Vector2(0f, 0.5f);
-                        string recTag = recommended ? "  <color=#147A38>[推荐锁]</color>" : "";
-                        UiTokens.AddText(afTxtRt, $"词缀 {k + 1}：{afName} +{(af.Value * 100f):0.#}%{recTag}", 27,
+                        int grade = WingAndCosmeticConfig.EvaluateAffixGrade(it.Rarity, af);
+                        string gLbl = WingAndCosmeticConfig.GetAffixGradeLabel(grade);
+                        string gHex = WingAndCosmeticConfig.GetAffixGradeHex(grade);
+                        string recTag = recommended ? " <color=#147A38>[推荐]</color>" : "";
+                        UiTokens.AddText(afTxtRt, $"<color=#{gHex}>[{gLbl}]</color> {afName} +{(af.Value * 100f):0.#}%{recTag}", 27,
                             locked ? ArtLib.Hex("A84214") : ArtLib.Hex("5A2D91"), TextAnchor.MiddleLeft, false, true);
 
                         UiTokens.MakeComicButton(row, "LockBtn", new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(174f, 60f),
@@ -524,9 +542,12 @@ namespace ShadowForge.UI
                     }, true);
 
                 int freeLeft = _session.Profile.DailyFreeReforgeLeft;
-                string freeLbl = freeLeft > 0 ? $"免费洗炼 ({freeLeft})" : "▶ 观影洗炼";
+                int adLockLeft = _session.DailyAdLockedReforgeLeft;
+                string freeLbl = freeLeft > 0
+                    ? $"免费洗炼 ({freeLeft})"
+                    : (adLockLeft > 0 ? $"▶ 免玉锁洗 ({adLockLeft}/3)" : "▶ 观影洗炼");
                 UiTokens.MakeComicButton(rfPanel, "FreeReforgeBtn", new Vector2(0.5f, 0f), new Vector2(208f, 16f), new Vector2(396f, 88f),
-                    freeLbl, canReforgeRarity ? UiBtnStyle.Jade : UiBtnStyle.Stone, 30, () =>
+                    freeLbl, canReforgeRarity ? UiBtnStyle.Jade : UiBtnStyle.Stone, 28, () =>
                     {
                         if (!canReforgeRarity)
                         {
@@ -543,6 +564,17 @@ namespace ShadowForge.UI
                             ShadowForge.Platform.Haptics.Light();
                             _onChanged?.Invoke();
                             OpenEquippedSlotInspect(slot);
+                        }
+                        else if (adLockLeft > 0)
+                        {
+                            RewardGate.RequestReward("equip_lock_reforge", () =>
+                            {
+                                _session.TryAdLockedReforgeEquipAffixes(slot, _reforgeLockMask, out string msg);
+                                _reforgeNotice = msg;
+                                ProceduralSfx.I?.Play("upgrade", 0.85f);
+                                _onChanged?.Invoke();
+                                OpenEquippedSlotInspect(slot);
+                            });
                         }
                         else
                         {

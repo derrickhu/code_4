@@ -82,7 +82,10 @@ namespace ShadowForge.Sim
             }
 
             ApplyAutoSettingsToBattle();
+            MigrateLegacyEquippedWingIfNeeded();
             SyncBattleSkillsAndSpirits();
+            Battle.ActiveSpecAffinity = Math.Clamp(Profile.ActiveSpecIndex, 0, 2);
+            Battle.HighGradeAffixBonus = Profile.TotalAdWatches >= 100;
             Battle.RecalcStats(true);
             _lastReportedPower = Battle.Stats.TotalPower;
             Profile.HighestPower = Math.Max(Profile.HighestPower, _lastReportedPower);
@@ -403,7 +406,10 @@ namespace ShadowForge.Sim
             DailyResetService.ApplyIfNeeded(Profile, Clock);
             Battle.RestoreFromSave(Profile);
             ApplyAutoSettingsToBattle();
+            MigrateLegacyEquippedWingIfNeeded();
             SyncBattleSkillsAndSpirits();
+            Battle.ActiveSpecAffinity = Math.Clamp(Profile.ActiveSpecIndex, 0, 2);
+            Battle.HighGradeAffixBonus = Profile.TotalAdWatches >= 100;
             Battle.RecalcStats(true);
             _lastReportedPower = Battle.Stats.TotalPower;
             Profile.HighestPower = Math.Max(Profile.HighestPower, _lastReportedPower);

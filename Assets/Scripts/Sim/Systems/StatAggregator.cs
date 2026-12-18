@@ -21,6 +21,7 @@ namespace ShadowForge.Sim
             new BlessingStatContributor(),
             new CavernCrystalStatContributor(),
             new CodexAndBestiaryStatContributor(),
+            new WingAndCosmeticStatContributor(),
             new RealmMultiplierStatContributor(),
             new BossBlessingStatContributor()
         };

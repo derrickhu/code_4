@@ -309,11 +309,11 @@ namespace ShadowForge.UI
             var sealSp = UiTokens.UiSprite("ic_battlepass_seal") ?? UiTokens.UiSprite("ic_chest_gold");
             UiTokens.AddIcon(hdr, "Seal", sealSp, new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(114f, 114f));
 
-            var infoRt = UiTokens.MakeRect("BpInfo", hdr, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(146f, -12f), new Vector2(510f, 84f));
+            var infoRt = UiTokens.MakeRect("BpInfo", hdr, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(146f, -14f), new Vector2(510f, 80f));
             infoRt.pivot = new Vector2(0f, 1f);
             UiTokens.AddText(infoRt,
-                $"墨韵侠客令 · 第{season}季  <color=#8AFFA6>Lv.{bpLv}/14</color>\n<color=#EFE2C6>余 {daysLeft} 天 · 活跃/推关/秘境/奇遇自动涨经验</color>",
-                26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleLeft, true, true).lineSpacing = 1.18f;
+                $"墨韵侠客令 · 第{season}季  <color=#8AFFA6>Lv.{bpLv}/14</color>\n<color=#FFE26A>满阶必得【赤焰焚天翼】 · 余{daysLeft}天</color>",
+                26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleLeft, true, true).lineSpacing = 1.15f;
 
             // 经验条
             var xpTrack = UiTokens.MakeRect("BpXpTrack", hdr, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(146f, 16f), new Vector2(494f, 40f));
@@ -423,7 +423,7 @@ namespace ShadowForge.UI
                     }
                 });
 
-                // 中右：3× 尊享线
+                // 中右：3× 尊享线（Lv.14 终极大奖显眼展示【赤焰焚天翼】！）
                 int premScaled = _session.ScaleDailyCurrencyIfNeeded(td.PremCur, td.PremAmt);
                 BuildBpRewardCell(row, 534f, 414f, td.PremCur, premScaled, premClaimed, canPrem, reached, true, premUnlocked, () =>
                 {
@@ -435,7 +435,7 @@ namespace ShadowForge.UI
                             if (_session.TryWatchBattlePassPremiumAd(out bool done))
                             {
                                 _shopNotice = done
-                                    ? "★ 3× 墨韵尊享线已全季激活！速领 14 阶豪礼！"
+                                    ? "★ 3× 墨韵尊享线已全季激活！满阶稳拿【赤焰焚天翼】！"
                                     : $"观影激活进度 {_session.BattlePassPremiumAdCount}/3（再送 +30 战令经验）";
                                 ProceduralSfx.I?.Play("levelup", 0.88f);
                                 _onChanged?.Invoke();
@@ -447,26 +447,33 @@ namespace ShadowForge.UI
                     if (!reached) { _shopNotice = $"还差 {Math.Max(1, td.ReqXp - bpXp)} 战令经验解锁 Lv.{lv} 尊享礼！"; ProceduralSfx.I?.Play("click", 0.45f); RebuildContent(DrawerKind.Shop); return; }
                     if (_session.TryClaimBattlePassTier(lv, true))
                     {
-                        _shopNotice = $"★ 已领 Lv.{lv} 尊享豪礼：{ShopCurrencyName(td.PremCur)}×{premScaled:N0}";
+                        _shopNotice = lv == 14
+                            ? $"★ 获赠传说仙翼【赤焰焚天翼】+ {ShopCurrencyName(td.PremCur)}×{premScaled:N0}！"
+                            : $"★ 已领 Lv.{lv} 尊享豪礼：{ShopCurrencyName(td.PremCur)}×{premScaled:N0}";
                         ProceduralSfx.I?.Play("levelup", 0.86f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Shop);
                     }
-                });
+                }, isWingGrandPrize: lv == 14);
             }
         }
 
         void BuildBpRewardCell(RectTransform row, float x, float width, CurrencyType cur, int amt,
-            bool claimed, bool canClaim, bool reached, bool isPrem, bool premUnlocked, Action onClick)
+            bool claimed, bool canClaim, bool reached, bool isPrem, bool premUnlocked, Action onClick, bool isWingGrandPrize = false)
         {
             var cell = UiTokens.MakeRect(isPrem ? "PremCell" : "FreeCell", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(x, 0f), new Vector2(width, 94f));
             cell.pivot = new Vector2(0f, 0.5f);
-            UiTokens.AddImage(cell, UiTokens.UiSprite("ui_parchment_card"), isPrem ? ArtLib.Hex("F8E9C4") : Color.white);
+            UiTokens.AddImage(cell, UiTokens.UiSprite("ui_parchment_card"), isWingGrandPrize ? ArtLib.Hex("FFE9B2") : (isPrem ? ArtLib.Hex("F8E9C4") : Color.white));
 
-            UiTokens.AddIcon(cell, "Ic", UiTokens.UiSprite(UiTokens.CurrencyIconKey(cur)), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(58f, 58f));
+            var iconSp = isWingGrandPrize ? (ArtLib.Load("Equip/wing_t4") ?? UiTokens.UiSprite(UiTokens.CurrencyIconKey(cur))) : UiTokens.UiSprite(UiTokens.CurrencyIconKey(cur));
+            var icImg = UiTokens.AddIcon(cell, "Ic", iconSp, new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(58f, 58f));
+            icImg.preserveAspect = true;
             var txtRt = UiTokens.MakeRect("T", cell, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(76f, 0f), new Vector2(-216f, 76f));
             txtRt.pivot = new Vector2(0f, 0.5f);
-            UiTokens.AddText(txtRt, $"{ShopCurrencyName(cur)}\n×{UiTokens.FormatCompactNum(amt)}", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.08f;
+            string rewardLabel = isWingGrandPrize
+                ? $"<color=#A82210>赤焰焚天翼</color>\n+{ShopCurrencyName(cur)}×{UiTokens.FormatCompactNum(amt)}"
+                : $"{ShopCurrencyName(cur)}\n×{UiTokens.FormatCompactNum(amt)}";
+            UiTokens.AddText(txtRt, rewardLabel, 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.08f;
 
             string btnLbl = claimed ? "已领" : (canClaim ? "领 取" : (isPrem && !premUnlocked ? "▶激活" : "未达"));
             UiBtnStyle st = canClaim ? (isPrem ? UiBtnStyle.Gold : UiBtnStyle.Jade)

@@ -572,7 +572,7 @@ namespace ShadowForge.UI
             string[] tabs = { "每日福利", "每日特惠", "铜钱坊", "侠客特权" };
             SetFullHeader($"江湖坊市 · {tabs[_shopTab]}", "ic_jade", $"灵玉 {UiTokens.FormatCompactNum(jade)}  |  铜钱 {UiTokens.FormatCompactNum(gold)}  |  观影 {_session.Profile.TotalAdWatches}次", "ui_talent_bg", true);
 
-            bool[] shopDots = { (_session.Profile.DailyFreeShopClaimedMask & 1) == 0, false, false, _session.HasAnyDailyAdMilestoneReward() || _session.HasAnyBattlePassReward() };
+            bool[] shopDots = { (_session.Profile.DailyFreeShopClaimedMask & 1) == 0, false, false, _session.HasAnyDailyAdMilestoneReward() || _session.HasAnyBattlePassReward() || _session.CanClaimAnyHonorVisualReward() };
             BuildBottomHexTabs(tabs, _shopTab, idx =>
             {
                 _shopTab = idx;
@@ -848,7 +848,7 @@ namespace ShadowForge.UI
         {
             // 顶部双子页签切换：【墨韵战令 · 14日循环】 vs 【观影特权 · 阶梯/终身】
             bool bpDot = _session.HasAnyBattlePassReward();
-            bool adDot = _session.HasAnyDailyAdMilestoneReward();
+            bool adDot = _session.HasAnyDailyAdMilestoneReward() || _session.CanClaimAnyHonorVisualReward();
             UiTokens.MakeComicButton(deck, "SubTabBp", new Vector2(0.5f, 1f), new Vector2(-242f, -12f), new Vector2(468f, 68f),
                 bpDot ? "★ 墨韵战令 (有奖!)" : $"墨韵战令 · Lv.{_session.BattlePassLevel}",
                 _shopPrivilegeSubTab == 0 ? UiBtnStyle.Gold : UiBtnStyle.Stone, 28, () =>
@@ -872,7 +872,7 @@ namespace ShadowForge.UI
                 return;
             }
 
-            var content = MakeVerticalScrollContent(deck, "PrivScroll", 90f, 12f, 896f);
+            var content = MakeVerticalScrollContent(deck, "PrivScroll", 90f, 12f, 430f + MetaConfig.AdPrivilegeTiers.Length * 116f);
 
             var dailyHdr = UiTokens.MakeRect("DailyAdHdr", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(964f, 56f));
             UiTokens.AddImage(dailyHdr, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.16f, 0.11f, 0.07f, 0.92f));
@@ -934,21 +934,49 @@ namespace ShadowForge.UI
 
             for (int i = 0; i < MetaConfig.AdPrivilegeTiers.Length; i++)
             {
+                int tierIdx = i;
                 var t = MetaConfig.AdPrivilegeTiers[i];
-                bool ok = _session.Profile.TotalAdWatches >= t.ReqAds;
+                bool reached = _session.Profile.TotalAdWatches >= t.ReqAds || (i == 0 && _session.GetAccountAgeDay() >= 3);
+                bool claimed = _session.IsHonorMilestoneRewardClaimed(tierIdx);
+                bool canClaim = reached && !claimed;
                 var row = UiTokens.MakeRect($"Priv_{i}", content, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -418f - i * 114f), new Vector2(964f, 106f));
-                UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), ok ? ArtLib.Hex("FAF0D7") : Color.white);
+                UiTokens.AddImage(row, UiTokens.UiSprite("ui_parchment_card"), canClaim ? ArtLib.Hex("FFF2C4") : (claimed ? ArtLib.Hex("FAF0D7") : Color.white));
 
-                var badge = UiTokens.MakeRect("Badge", row, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(198f, 64f));
-                badge.pivot = new Vector2(1f, 0.5f);
-                UiTokens.AddImage(badge, UiTokens.UiSprite(ok ? "ui_btn_jade" : "ui_btn_stone"), Color.white);
-                UiTokens.AddText(badge, ok ? "✓ 已激活" : $"{_session.Profile.TotalAdWatches}/{t.ReqAds} 次",
-                    26, Color.white, TextAnchor.MiddleCenter, true, true);
+                string btnLbl = claimed ? "✓ 已领激活" : (canClaim ? "领 取 大 奖" : $"{_session.Profile.TotalAdWatches}/{t.ReqAds} 次");
+                UiBtnStyle btnStyle = canClaim ? UiBtnStyle.Gold : (claimed ? UiBtnStyle.Jade : UiBtnStyle.Stone);
+                var claimBtn = UiTokens.MakeComicButton(row, "HonorClaimBtn", new Vector2(1f, 0.5f), new Vector2(-18f, 0f), new Vector2(210f, 68f),
+                    btnLbl, btnStyle, 26, () =>
+                    {
+                        if (claimed)
+                        {
+                            _router?.OpenDrawer(DrawerKind.Wings);
+                            return;
+                        }
+                        if (!canClaim)
+                        {
+                            int lack = Math.Max(1, t.ReqAds - _session.Profile.TotalAdWatches);
+                            _shopNotice = $"再观影 {lack} 次即可领取【{t.Title}】";
+                            ProceduralSfx.I?.Play("click", 0.45f);
+                            RebuildContent(DrawerKind.Shop);
+                            return;
+                        }
+                        if (_session.TryClaimHonorMilestoneReward(tierIdx, out string hMsg))
+                        {
+                            _shopNotice = $"★ {hMsg}";
+                            ProceduralSfx.I?.Play("levelup", 0.90f);
+                            ShadowForge.Platform.Haptics.Medium();
+                            _onChanged?.Invoke();
+                            RebuildContent(DrawerKind.Shop);
+                        }
+                    }, true);
+                if (canClaim)
+                    UiTokens.MakeRedDot(claimBtn.GetComponent<RectTransform>(), new Vector2(-6f, -6f), 20f, startActive: true);
 
-                var txtRt = UiTokens.MakeRect("T", row, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(24f, 0f), new Vector2(-246f, 92f));
+                var txtRt = UiTokens.MakeRect("T", row, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(24f, 0f), new Vector2(-254f, 92f));
                 txtRt.pivot = new Vector2(0f, 0.5f);
+                string subNote = i == 0 ? "累计观影 3 次或登录第 3 天可领" : $"累计观影 {t.ReqAds} 次可领大奖并永久生效";
                 UiTokens.AddText(txtRt,
-                    $"{t.Title}\n<color=#6D5B47>累计观影 {t.ReqAds} 次永久生效</color>",
+                    $"{t.Title}\n<color=#6D5B47>{subNote}</color>",
                     26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.16f;
             }
         }

@@ -52,6 +52,7 @@ namespace ShadowForge.Sim
         public float Lifesteal;     // 0..1
         public float AttackSpeed;   // 额外攻速加成
         public EquipSetId SetId;    // 紫装起归属流派套装
+        public int AncientPerkId;   // 太古紫金装必带 1 条【太古秘技词条】（1..6，0表示无）
         public List<EquipAffix> Affixes = new List<EquipAffix>();
 
         public int Power => SimBalance.CalcItemPower(this);

@@ -780,6 +780,13 @@ namespace ShadowForge.UI
                     _txtFullRes.text = $"铜钱 {UiTokens.FormatCompactNum(gold)}  |  强化精铁 {UiTokens.FormatCompactNum(stones)}  |  100% 换装继承";
                     break;
                 }
+                case DrawerKind.Wings:
+                {
+                    GameSession.CalcTotalWingAndCosmeticBonuses(_session.Profile, out float wa, out float wh, out _, out _, out _, out _);
+                    int ownedCnt = _session.GetOwnedWingCount() + (_session.IsLimitedCosmeticOwned(0) ? 1 : 0);
+                    _txtFullRes.text = $"已收 {ownedCnt}/4  |  全局攻 +{wa * 100f:0}%  血 +{wh * 100f:0}%";
+                    break;
+                }
                 case DrawerKind.Arena:
                 {
                     var p = _session.Profile;
@@ -1062,6 +1069,7 @@ namespace ShadowForge.UI
             {
                 case DrawerKind.Martial: BuildMartialTemple(); break;
                 case DrawerKind.SlotEnhance: BuildSlotEnhanceHall(); break;
+                case DrawerKind.Wings: BuildWingsAndCosmeticsHall(); break;
                 case DrawerKind.Spirit: BuildSpiritHall(); break;
                 case DrawerKind.Dungeon: BuildDungeonAndCavernHall(); break;
                 case DrawerKind.Sect: BuildSectCourtyardMap(); break;

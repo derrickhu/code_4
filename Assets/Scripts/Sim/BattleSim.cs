@@ -3971,7 +3971,7 @@ namespace ShadowForge.Sim
                     Equipped[s] = null;
                     continue;
                 }
-                var item = CreatePresetItem(slot, r, lv, tier);
+                var item = CreatePresetItem(slot, r, lv, tier, deterministicPreset: true);
                 Equipped[s] = item;
                 Emit(new BattleEvent { Type = BattleEventType.EquipChanged, Item = item, IntParam = 0 });
             }
@@ -4003,11 +4003,14 @@ namespace ShadowForge.Sim
             Emit(new BattleEvent { Type = BattleEventType.LootDropped, Item = item, FloatParam = HeroX + 1.9f });
         }
 
+        public int ActiveSpecAffinity = 0;       // 0狂刃(赤炎) / 1墨风(沧澜) / 2霸体(玄甲)，套装掉落轻微倾斜 45%
+        public bool HighGradeAffixBonus = false; // 累计观影 100 次荣誉：洗炼极品词缀概率提升
+
         public EquipItem RollEquipDrop(int rarityBoost = 0, float catalystLuckBonus = 0f)
         {
-            // 开局钩子期（第 1~2 关未凑齐首套 6 件可视主装前）：优先补齐空着的可视部位，让玩家 1 分钟内痛快穿满第一套！
+            // 四层金字塔装备体系：羽翼彻底移出普通掉落池（归属独立【灵翼神兵阁】活动/累计观影/战令体系）！
+            // 日常刷宝仅掉落 11 个战备槽位（0..5 六大可视主装 + 7..11 五大饰品）
             EquipSlot slot;
-            bool pickedEmptyHook = false;
             if (StageIndex <= 2 && EquippedSlotCount < 6 && _rng.NextDouble() < 0.78)
             {
                 int emptyCount = 0;
@@ -4020,24 +4023,14 @@ namespace ShadowForge.Sim
                         if (_rng.Next(emptyCount) == 0) chosenEmpty = s;
                     }
                 }
-                if (chosenEmpty >= 0)
-                {
-                    slot = (EquipSlot)chosenEmpty;
-                    pickedEmptyHook = true;
-                }
-                else
-                {
-                    slot = (EquipSlot)_rng.Next(0, 7);
-                }
+                slot = chosenEmpty >= 0 ? (EquipSlot)chosenEmpty : (EquipSlot)_rng.Next(0, 6);
             }
-            else if (_rng.NextDouble() < 0.80)
-                slot = (EquipSlot)_rng.Next(0, 7);
+            else if (_rng.NextDouble() < 0.78)
+                slot = (EquipSlot)_rng.Next(0, 6);
             else
                 slot = (EquipSlot)_rng.Next(7, 12);
 
             Rarity rarity = RollRarity(ForgeLevel, rarityBoost, catalystLuckBonus);
-            if (!pickedEmptyHook && slot == EquipSlot.Wing && rarity < Rarity.Legendary)
-                slot = (EquipSlot)_rng.Next(0, 6);
 
             int tier = SimBalance.RarityToVisualTier(rarity);
             if ((slot == EquipSlot.Helmet || slot == EquipSlot.Shoulder) && tier == 0)
@@ -4148,11 +4141,12 @@ namespace ShadowForge.Sim
                 AffixType.SkillDamage => 0.06f + (int)rarity * 0.025f,
                 _ => 0.08f + (int)rarity * 0.03f
             };
-            float qualityMult = 0.90f + (float)_rng.NextDouble() * 0.32f; // 0.90x..1.22x 极品波动
+            float qualityMult = 0.90f + (float)_rng.NextDouble() * 0.34f + (HighGradeAffixBonus ? 0.08f : 0f);
+            qualityMult = Math.Min(1.30f, qualityMult);
             return new EquipAffix { Type = at, Value = (float)Math.Round(baseVal * qualityMult, 3) };
         }
 
-        public EquipItem CreatePresetItem(EquipSlot slot, Rarity rarity, int level, int visualTier)
+        public EquipItem CreatePresetItem(EquipSlot slot, Rarity rarity, int level, int visualTier, bool deterministicPreset = false)
         {
             float rm = SimBalance.RarityStatMult[(int)rarity];
             float lm = 1f + (level - 1) * 0.15f;
@@ -4225,7 +4219,7 @@ namespace ShadowForge.Sim
                     break;
             }
 
-            // 蓝装及以上附加随机词条；紫装及以上带 3 大武林套装之一（2/4/6 件套羁绊）
+            // 蓝装及以上附加随机词条（含 0.90x~1.24x 极品波动评级）；紫装起自由随机归属三大宗师套装（向主修流派倾斜 45%）；太古紫金装必带 1 条【太古秘技】！
             int affixCount = rarity >= Rarity.Ancient ? 4
                            : rarity >= Rarity.Mythic ? 3
                            : rarity >= Rarity.Epic ? 2
@@ -4242,10 +4236,28 @@ namespace ShadowForge.Sim
                     AffixType.SkillDamage => 0.05f + (int)rarity * 0.018f,
                     _ => 0.07f + (int)rarity * 0.022f // BossDamage
                 };
-                it.Affixes.Add(new EquipAffix { Type = at, Value = (float)Math.Round(baseVal, 3) });
+                float rollMult = deterministicPreset
+                    ? 1f
+                    : (0.90f + (float)_rng.NextDouble() * 0.36f + (HighGradeAffixBonus ? 0.08f : 0f));
+                it.Affixes.Add(new EquipAffix { Type = at, Value = (float)Math.Round(baseVal * Math.Min(1.32f, rollMult), 3) });
             }
             if (rarity >= Rarity.Epic)
-                it.SetId = (EquipSetId)(1 + (Math.Abs(visualTier + (int)slot) % 3));
+            {
+                if (deterministicPreset)
+                {
+                    it.SetId = (EquipSetId)(1 + (Math.Abs(visualTier + (int)slot) % 3));
+                }
+                else
+                {
+                    EquipSetId preferredSet = ActiveSpecAffinity == 0 ? EquipSetId.ChiyanBurst
+                        : (ActiveSpecAffinity == 1 ? EquipSetId.CanglanWind : EquipSetId.XuanjiaGuard);
+                    it.SetId = _rng.NextDouble() < 0.45 ? preferredSet : (EquipSetId)(1 + _rng.Next(0, 3));
+                }
+            }
+            if (rarity >= Rarity.Ancient)
+            {
+                it.AncientPerkId = deterministicPreset ? (1 + ((int)slot % 6)) : (1 + _rng.Next(0, 6));
+            }
 
             return it;
         }

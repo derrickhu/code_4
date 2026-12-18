@@ -66,7 +66,7 @@ namespace ShadowForge.UI
             int gold = _session.GetCurrency(CurrencyType.Gold);
             int stones = _session.GetCurrency(CurrencyType.EnhanceStone);
             string resTxt = $"铜钱 {UiTokens.FormatCompactNum(gold)}  |  精铁 {UiTokens.FormatCompactNum(stones)}  |  换装继承";
-            SetFullHeader("神兵锻造 · 全身强化", "ic_stone", resTxt, "ui_talent_bg", false);
+            SetFullHeader("神兵锻造 · 全身强化", "ic_enhance_iron", resTxt, "ui_talent_bg", false);
             BuildMartialEnhanceTab(gold, stones, DrawerKind.SlotEnhance);
         }
 

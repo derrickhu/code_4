@@ -408,6 +408,14 @@ namespace Mohuo.TestHarness
                 ExtraWaitSec = 0.10f,
                 EnterRoutine = () => OpenInspectTab(DrawerKind.SlotEnhance, 0, false),
             },
+            new AuditScenario
+            {
+                Id = "12c_wings_hall",
+                Label = "灵翼神兵阁·活动羽翼与限定光武",
+                SettleFrames = 6,
+                ExtraWaitSec = 0.10f,
+                EnterRoutine = () => EnterWingsHallPreview(),
+            },
             // 13~14. 剑灵阁全部 4 个子页签（5★传说极限压力验证 + 培养强感知战力飙升验证 + 九霄唤灵 + 图鉴）
             new AuditScenario
             {
@@ -957,6 +965,7 @@ namespace Mohuo.TestHarness
                 Lifesteal = 0.045f,
                 AttackSpeed = 0.12f,
                 SetId = EquipSetId.ChiyanBurst,
+                AncientPerkId = (int)AncientPerkId.GodSlayer,
                 Affixes = new List<EquipAffix>
                 {
                     new EquipAffix { Type = AffixType.SkillDamage, Value = 0.165f },
@@ -1895,6 +1904,15 @@ namespace Mohuo.TestHarness
             ClearLootPopups();
             Hud.InspectDrawerTab(kind, tab, openModal);
             yield return null;
+        }
+
+        private IEnumerator EnterWingsHallPreview()
+        {
+            ClearLootPopups();
+            Session.MigrateLegacyEquippedWingIfNeeded();
+            Hud.InspectDrawerTab(DrawerKind.Wings, 0, false);
+            // 若旧羽翼迁移恰好触发了顶部战力浮标，静候 2.0s 让瞬态提示淡出以检验无遮挡主标题栏
+            yield return new WaitForSeconds(2.0f);
         }
 
         private IEnumerator OpenLiveOpsModal()

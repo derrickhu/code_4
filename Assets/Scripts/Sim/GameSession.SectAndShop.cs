@@ -50,6 +50,7 @@ namespace ShadowForge.Sim
         public void RecordAdWatched(string sceneId)
         {
             Profile.TotalAdWatches++;
+            Battle.HighGradeAffixBonus = Profile.TotalAdWatches >= 100;
             Profile.AddExtInt("daily_ad_watches", 1, monotonicMax: false);
             if (sceneId == "auto_privilege")
             {
