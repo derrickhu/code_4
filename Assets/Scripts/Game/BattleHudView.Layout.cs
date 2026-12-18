@@ -619,8 +619,7 @@ namespace ShadowForge
                 new Vector2(startX + 5 * (cellW + gap), -184f), new Vector2(cellW, 164f));
             forgeRt.pivot = new Vector2(0f, 1f);
             _slotForgeBtnRt = forgeRt;
-            UiTokens.AddImage(forgeRt, UiTokens.UiSprite("ui_slot_equipped"), new Color(0.95f, 0.72f, 0.28f, 0.96f), true);
-            UiTokens.AddImage(UiTokens.MakeStretch("ForgeInkRim", forgeRt), UiTokens.UiSprite("ui_slot_frame"), Color.white, false);
+            UiTokens.AddImage(forgeRt, UiTokens.UiSprite("ui_slot_tier_4", UiTokens.UiSprite("ui_slot_equipped")), Color.white, true, Image.Type.Sliced);
             var forgeIc = UiTokens.AddIcon(forgeRt, "ForgeIcon", UiTokens.UiSprite("ic_enhance_iron"), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(56f, 56f));
             forgeIc.preserveAspect = true;
             var forgeLblRt = UiTokens.MakeRect("ForgeLbl", forgeRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 46f), new Vector2(-8f, 38f));

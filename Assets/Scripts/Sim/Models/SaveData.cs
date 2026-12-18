@@ -66,7 +66,7 @@ namespace ShadowForge.Sim
         public int[] OwnedSkillShards = new int[15];                 // 15 招神技升星残页
         public int[] OwnedSkillLevels = new int[15];                 // 15 招神技各自等级（1..20，0..4 与 SkillLevels 镜像同步）
         public int[] OwnedSkillRunes = new int[15];                  // 15 招神技各自装配的视觉变身符文（0..2）
-        public int[] PresetSkillIds = new int[15];                   // 3 套预设 × 5 槽装配神技 ID
+        public int[] PresetSkillIds = new int[] { 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4 }; // 3 套预设 × 5 槽装配神技 ID
         public int SkillGachaPityEpic = 0;                           // 藏经阁 10 抽保底史诗+ 神技计数
         public int SkillGachaPityLeg = 0;                            // 藏经阁 30 抽保底传说/神话神技计数
         public int TotalSkillDraws = 0;                              // 藏经阁累计参悟次数
@@ -306,7 +306,21 @@ namespace ShadowForge.Sim
                 for (int i = 0; i < 5; i++) next[i] = Math.Clamp(SkillRunes[i], 0, 2);
                 OwnedSkillRunes = next;
             }
-            if (PresetSkillIds == null || PresetSkillIds.Length != 15)
+            bool presetSkillsBad = PresetSkillIds == null || PresetSkillIds.Length != 15;
+            if (!presetSkillsBad)
+            {
+                // 根治旧档因 new int[15] 默认全 0 导致三套流派方案全显示「破空焰斩 ×5」的实机 Bug
+                for (int p = 0; p < 3; p++)
+                {
+                    bool allSameZero = true;
+                    for (int s = 0; s < 5; s++)
+                    {
+                        if (PresetSkillIds[p * 5 + s] != 0) { allSameZero = false; break; }
+                    }
+                    if (allSameZero) { presetSkillsBad = true; break; }
+                }
+            }
+            if (presetSkillsBad)
             {
                 PresetSkillIds = new int[15];
                 for (int p = 0; p < 3; p++)
@@ -328,7 +342,16 @@ namespace ShadowForge.Sim
             if (BlessingPoints == null || BlessingPoints.Length != 8) BlessingPoints = new int[8];
             if (TalentNodeLevels == null || TalentNodeLevels.Length != 36) TalentNodeLevels = new int[36];
             if (PresetSpecs == null || PresetSpecs.Length != 3) PresetSpecs = new int[] { 0, 1, 2 };
-            if (PresetRunes == null || PresetRunes.Length != 15) PresetRunes = new int[15];
+            if (PresetRunes == null || PresetRunes.Length != 15)
+            {
+                PresetRunes = new int[] { 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0 };
+            }
+            else
+            {
+                bool allZeroRunes = true;
+                for (int i = 0; i < 15; i++) if (PresetRunes[i] != 0) { allZeroRunes = false; break; }
+                if (allZeroRunes) PresetRunes = new int[] { 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0 };
+            }
             if (EquippedSpiritIds == null || EquippedSpiritIds.Length != 2) EquippedSpiritIds = new int[] { -1, -1 };
             if (DailyDungeonLeft == null || DailyDungeonLeft.Length != 4) DailyDungeonLeft = new int[] { 2, 2, 0, 5 };
             if (DungeonClearedTier == null || DungeonClearedTier.Length != 4) DungeonClearedTier = new int[4];

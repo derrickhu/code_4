@@ -445,6 +445,16 @@ namespace ShadowForge.Sim
             {
                 ctx.AtkPct += 0.20f;
             }
+            if (ctx.Profile != null && ctx.Profile.GetExtInt("encounter_frenzy_active", 0) > 0)
+            {
+                ctx.Stats.AttackSpeed = Math.Min(SimBalance.MaxAttackSpeed, ctx.Stats.AttackSpeed + 0.25f);
+            }
+            if (ctx.Profile != null && ctx.Profile.GetExtInt("friend_assist_active", 0) > 0)
+            {
+                ctx.AtkPct += 0.12f;
+                ctx.HpPct += 0.12f;
+                ctx.Stats.BossDamageBonus += 0.15f;
+            }
         }
     }
 

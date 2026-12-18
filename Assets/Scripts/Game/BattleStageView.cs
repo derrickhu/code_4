@@ -1315,6 +1315,7 @@ namespace ShadowForge
                         AddShake(0.32f);
                         ProceduralSfx.I?.SetBossIntensity(true);
                         ProceduralSfx.I?.Play("boss_slam", 0.72f);
+                        ProceduralSfx.I?.PlayVoice("vo_boss_enter", 0.90f, 6.0f);
                         if (_sim.Phase == BattlePhase.BossIntro)
                         {
                             EnemyCatalog.GetBossArenaInfo(chIdx, out string arenaNm, out _);
@@ -1431,6 +1432,7 @@ namespace ShadowForge
                             SpawnHitSparks(bPos, ArtLib.Hex("FFE268"), 10);
                             SpawnFloatingText("★ 破盾虚弱!", new Vector3(bPos.x + 0.20f, GroundY + 2.52f, 0f), ArtLib.Hex("6BFF8E"), 1.30f, true);
                             ProceduralSfx.I?.Play("crit", 0.92f);
+                            ProceduralSfx.I?.PlayVoice("vo_boss_break", 0.88f, 4.0f);
                         }
                         else if (ev.IntParam == 2) // 玄铁金身
                         {
@@ -1484,6 +1486,8 @@ namespace ShadowForge
                     case BattleEventType.LootDropped:
                         SpawnLootBeam(ev.Item, ev.FloatParam, ev.IntParam >= 2);
                         ProceduralSfx.I?.PlayLootByRarity(ev.Item.Rarity);
+                        if (ev.Item.Rarity >= Rarity.Ancient)
+                            ProceduralSfx.I?.PlayVoice("vo_ancient_drop", 0.92f, 5.5f);
                         if (ev.Item.Rarity >= Rarity.Mythic)
                         {
                             Vector3 mythPos = new Vector3(Mathf.Clamp(ev.FloatParam, -1.6f, 2.6f), GroundY + 0.55f, 0f);
@@ -1511,6 +1515,7 @@ namespace ShadowForge
                     {
                         Hero.PlayAnim(HeroAnimState.EarthCleave);
                         SpawnSwordIntentDragonSlash(ev.BoolParam);
+                        ProceduralSfx.I?.PlayVoice("vo_sword_intent", 0.92f, 5.0f);
                         TriggerHitStop(0.14f);
                         AddSlamPunch(0.28f);
                         AddShake(0.88f);
@@ -3268,6 +3273,33 @@ namespace ShadowForge
         public void SpawnFloatingText(string text, Vector3 worldPos, Color col, float scale, bool isCrit)
         {
             if (_stageVisualHidden || _floatCanvas == null || _cam == null) return;
+            bool isPureNum = !string.IsNullOrEmpty(text);
+            if (isPureNum)
+            {
+                for (int ci = 0; ci < text.Length; ci++)
+                {
+                    char ch = text[ci];
+                    if (!(char.IsDigit(ch) || ch == '+' || ch == '-' || ch == '!' || ch == ',' || ch == '.' || ch == ' ' || ch == '×' || ch == 'x' || ch == '%'))
+                    {
+                        isPureNum = false;
+                        break;
+                    }
+                }
+            }
+            // 同屏大号招式/状态喊话互斥替换：杜绝连续放技时“★墨火斩天!”与“墨火旋风!”互相压盖，保证战局可读性！
+            if (!isPureNum && isCrit)
+            {
+                for (int fi = _floatTexts.Count - 1; fi >= 0; fi--)
+                {
+                    var oldFx = _floatTexts[fi];
+                    if (oldFx.Rt == null || oldFx.Txt == null) continue;
+                    if (oldFx.Txt.fontSize >= 44 && oldFx.Txt.font != ArtLib.FontNumber)
+                    {
+                        Destroy(oldFx.Rt.gameObject);
+                        _floatTexts.RemoveAt(fi);
+                    }
+                }
+            }
             Vector3 sp = _cam.WorldToScreenPoint(worldPos);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_floatCanvas, sp, null, out Vector2 lp);
             float baseFont = isCrit ? 48f : 34f;
@@ -3316,19 +3348,6 @@ namespace ShadowForge
             rt.sizeDelta = new Vector2(420f, 96f);
 
             var t = go.AddComponent<Text>();
-            bool isPureNum = !string.IsNullOrEmpty(text);
-            if (isPureNum)
-            {
-                for (int ci = 0; ci < text.Length; ci++)
-                {
-                    char ch = text[ci];
-                    if (!(char.IsDigit(ch) || ch == '+' || ch == '-' || ch == '!' || ch == ',' || ch == '.' || ch == ' ' || ch == '×' || ch == 'x' || ch == '%'))
-                    {
-                        isPureNum = false;
-                        break;
-                    }
-                }
-            }
             t.font = isPureNum ? ArtLib.FontNumber : (isCrit ? ArtLib.FontHeavy : ArtLib.FontBold);
             t.fontSize = isCrit ? 48 : 34;
             t.alignment = TextAnchor.MiddleCenter;

@@ -121,6 +121,7 @@ namespace ShadowForge.Sim
             p.SetExtInt("daily_encounters_claimed", 0, monotonicMax: false);
             p.SetExtInt("daily_wx_revisit_claimed", 0, monotonicMax: false);
             p.SetExtInt("daily_gear_share_count", 0, monotonicMax: false);
+            p.SetExtInt("daily_friend_assist_used", 0, monotonicMax: false);
         }
 
         static void ResetDungeonAndArenaDaily(SaveData p)

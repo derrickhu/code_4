@@ -1521,6 +1521,7 @@ namespace ShadowForge.UI
             ShowSubModal("流派方案", 948f, 810f, body =>
             {
                 string[] titles = { "方案一 · 狂刃", "方案二 · 墨风", "方案三 · 霸体" };
+                string[] roleHints = { "破盾暴击 · 克护盾王", "真伤连技 · 克金身王", "金盾反伤 · 克狂暴王" };
                 int cur = Mathf.Clamp(_session.Profile.ActivePresetIndex, 0, 2);
                 for (int p = 0; p < 3; p++)
                 {
@@ -1538,7 +1539,7 @@ namespace ShadowForge.UI
                     }
                     var tRt = UiTokens.MakeRect("Info", card, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(26f, 0f), new Vector2(600f, 174f));
                     tRt.pivot = new Vector2(0f, 0.5f);
-                    UiTokens.AddText(tRt, $"{titles[p]}（{SkillAndTalentConfig.SpecNames[spec]}）\n{skSummary}", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+                    UiTokens.AddText(tRt, $"{titles[p]}（{roleHints[spec]}）\n{skSummary}", 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
 
                     UiTokens.MakeComicButton(card, "Use", new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(216f, 86f),
                         active ? "生效中" : "启用", active ? UiBtnStyle.Jade : UiBtnStyle.Gold, 30, () =>
@@ -1577,19 +1578,42 @@ namespace ShadowForge.UI
         void OpenEngravingResultModal(List<EngravingDrop> drops, int totalLevelsGained = 0, int powerDelta = 0)
         {
             if (drops == null || drops.Count == 0) return;
-            ShowSubModal("符文结算", 956f, 520f, body =>
+            ShowSubModal("藏经阁参悟 · 神技印记", 956f, 580f, body =>
             {
-                var sumBar = UiTokens.MakeRect("EngResultSum", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(880f, 72f));
+                var sumBar = UiTokens.MakeRect("EngResultSum", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(880f, 72f));
                 UiTokens.AddImage(sumBar, UiTokens.UiSprite("ui_res_ribbon"),
                     totalLevelsGained > 0 ? new Color(0.11f, 0.30f, 0.17f, 0.95f) : new Color(0.18f, 0.13f, 0.08f, 0.94f));
                 string sumText = totalLevelsGained > 0
-                    ? $"符文突破 +{totalLevelsGained} 级 · 战力 +{UiTokens.FormatCompactNum(powerDelta)}"
-                    : "符文碎片已入库";
+                    ? $"神技印记精进 +{totalLevelsGained} 级 · 战力 +{UiTokens.FormatCompactNum(powerDelta)}"
+                    : $"本次共参悟 {drops.Count} 枚神技残页，已自动入库";
                 UiTokens.AddText(sumBar, sumText, 26,
                     totalLevelsGained > 0 ? ArtLib.Hex("B8FFD0") : ArtLib.Hex("FFE99A"), TextAnchor.MiddleCenter, true, true);
 
-                UiTokens.MakeComicButton(body, "OkBtn", new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(420f, 90f),
-                    "确定", UiBtnStyle.Gold, 30, HideSubModal, true);
+                int showCnt = Mathf.Min(drops.Count, 5);
+                float cellW = 158f;
+                float gap = 14f;
+                float totalW = showCnt * cellW + (showCnt - 1) * gap;
+                float startX = -totalW * 0.5f + cellW * 0.5f;
+                for (int i = 0; i < showCnt; i++)
+                {
+                    var d = drops[i];
+                    int sIdx = Mathf.Clamp((int)d.Skill, 0, SkillAndTalentConfig.TotalHeroSkills - 1);
+                    var skDef = SkillAndTalentConfig.GetHeroSkill(sIdx);
+                    int rTier = Mathf.Clamp((int)d.DropRarity, 2, 6);
+                    var cell = UiTokens.MakeRect($"EngDrop_{i}", body, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                        new Vector2(startX + i * (cellW + gap), 16f), new Vector2(cellW, 206f));
+                    UiTokens.AddImage(cell, UiTokens.UiSprite($"ui_slot_tier_{rTier}", UiTokens.UiSprite("ui_slot_equipped")), Color.white, false, Image.Type.Sliced);
+                    var skSp = ArtLib.Load(skDef.IconKey) ?? UiTokens.UiSprite("ic_book");
+                    var skIc = UiTokens.AddIcon(cell, "Ic", skSp, new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(96f, 96f));
+                    skIc.preserveAspect = true;
+                    UiTokens.AddText(UiTokens.MakeRect("Nm", cell, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(146f, 34f)),
+                        skDef.Name, 26, Color.white, TextAnchor.MiddleCenter, true, true);
+                    UiTokens.AddText(UiTokens.MakeRect("Sh", cell, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(146f, 32f)),
+                        $"+{Mathf.Max(1, d.Shards)} 残页", 26, ArtLib.Hex("FFE97D"), TextAnchor.MiddleCenter, true, true);
+                }
+
+                UiTokens.MakeComicButton(body, "OkBtn", new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(420f, 88f),
+                    "收 下 印 记", UiBtnStyle.Gold, 30, HideSubModal, true);
             });
         }
 

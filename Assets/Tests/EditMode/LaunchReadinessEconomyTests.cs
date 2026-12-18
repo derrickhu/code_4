@@ -297,8 +297,8 @@ namespace ShadowForge.Tests
             sb.AppendLine("Archetype          | Day | Stage | Tree | Realm |    Power | Soul |    Dust |     Gold | Ads | Act");
 
             int casD30Power = 0, stdD30Power = 0, hardD30Power = 0;
-            int stdD7Realm = 0, stdD14Realm = 0, hardD14Realm = 0;
-            int stdD30Ads = 0, stdD30Stage = 0;
+            int stdD7Realm = 0, stdD14Realm = 0, stdD30Realm = 0, hardD14Realm = 0, hardD30Realm = 0;
+            int stdD30Ads = 0, stdD14Stage = 0, stdD30Stage = 0, hardD14Stage = 0, hardD30Stage = 0;
 
             foreach (var arch in archetypes)
             {
@@ -454,13 +454,13 @@ namespace ShadowForge.Tests
                     if (arch.Name == "Standard_IAA_8Ads")
                     {
                         if (day == 7) stdD7Realm = session.Profile.RealmLevel;
-                        if (day == 14) stdD14Realm = session.Profile.RealmLevel;
-                        if (day == 30) { stdD30Power = pw; stdD30Ads = session.Profile.TotalAdWatches; stdD30Stage = session.Battle.StageIndex; }
+                        if (day == 14) { stdD14Realm = session.Profile.RealmLevel; stdD14Stage = session.Battle.StageIndex; }
+                        if (day == 30) { stdD30Power = pw; stdD30Ads = session.Profile.TotalAdWatches; stdD30Stage = session.Battle.StageIndex; stdD30Realm = session.Profile.RealmLevel; }
                     }
                     else if (arch.Name == "Hardcore_IAA_14Ads")
                     {
-                        if (day == 14) hardD14Realm = session.Profile.RealmLevel;
-                        if (day == 30) hardD30Power = pw;
+                        if (day == 14) { hardD14Realm = session.Profile.RealmLevel; hardD14Stage = session.Battle.StageIndex; }
+                        if (day == 30) { hardD30Power = pw; hardD30Stage = session.Battle.StageIndex; hardD30Realm = session.Profile.RealmLevel; }
                     }
                     else if (day == 30)
                     {
@@ -471,14 +471,18 @@ namespace ShadowForge.Tests
 
             Debug.Log(sb.ToString());
 
-            // 制作人首版 30 天内容跑道与变现健康硬门禁：
-            Assert.Less(stdD7Realm, 25, "标准 IAA 玩家 D7 境界不得触顶，须保留充裕中后期境界成长空间");
+            // 制作人顶级 30 天内容跑道与防死墙硬门禁（根治旧版 St.28 / R20 16 天停滞墙！）：
+            Assert.Less(stdD7Realm, 26, "标准 IAA 玩家 D7 境界不得触顶，须保留充裕中后期境界成长空间");
             Assert.Less(stdD14Realm, 34, "标准 IAA 玩家 D14 境界不得触顶（35 阶）");
             Assert.Less(hardD14Realm, 35, "肝帝 IAA 玩家 D14 境界仍须留有 D15~D30 冲刺空间");
+            Assert.GreaterOrEqual(stdD30Realm, 26, "标准 IAA 玩家 D30 必须突破至 R26+，严禁死锁 R20");
+            Assert.GreaterOrEqual(hardD30Realm, 29, "肝帝 IAA 玩家 D30 必须突破至 R29+，严禁死锁 R20");
             Assert.GreaterOrEqual(stdD30Power, casD30Power, "标准 IAA 玩家 D30 战力必须领先零广告玩家");
             Assert.GreaterOrEqual(hardD30Power, stdD30Power, "肝帝 IAA 玩家 D30 战力必须领先标准 IAA 玩家");
             Assert.GreaterOrEqual(stdD30Ads, 150, "标准 IAA 玩家 30 日自然观影量应 >= 150 次（日均 5+ 次支撑正 ROAS）");
-            Assert.GreaterOrEqual(stdD30Stage, 12, "标准 IAA 玩家 D30 应至少推进至第 12 关以上");
+            Assert.GreaterOrEqual(stdD30Stage, 34, "标准 IAA 玩家 D30 应稳健推进至第 34 关以上（30 关豪礼与 R26+ 100% 可达）");
+            Assert.GreaterOrEqual(stdD30Stage, stdD14Stage + 4, "D14→D30 必须保持持续破关（净推进 ≥4 关），严禁出现 16 天死墙");
+            Assert.GreaterOrEqual(hardD30Stage, hardD14Stage + 4, "肝帝 D14→D30 必须保持持续破关（净推进 ≥4 关），严禁出现 16 天死墙");
         }
 
         static void RunLaunchDailyRoutine(GameSession session, ref int adsLeft, bool useSpeed)

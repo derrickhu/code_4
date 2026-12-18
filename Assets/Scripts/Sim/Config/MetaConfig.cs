@@ -96,9 +96,11 @@ namespace ShadowForge.Sim
             int targetStage = 9 + cycle;
             int targetTree = 8 + cycle;
             int targetRealm = 7 + cycle;
-            int jadeScaled = Math.Min(900, 380 + cycle * 30);
-            int dustScaled = Math.Min(6000, 1100 + cycle * 280);
-            int soulScaled = Math.Min(60, 22 + cycle * 2);
+            float econScale = GetStageEconomyScale(targetStage);
+            int jadeScaled = Math.Min(1200, 380 + cycle * 35);
+            int dustScaled = Math.Min(380000, (int)Math.Round((1100 + cycle * 180) * econScale));
+            int goldScaled = Math.Min(260000, (int)Math.Round((2000 + cycle * 450) * econScale));
+            int soulScaled = Math.Min(120, 24 + cycle * 3);
 
             switch (step)
             {
@@ -146,7 +148,7 @@ namespace ShadowForge.Sim
                             RewardCurrency = CurrencyType.EnhanceStone,
                             RewardAmount = Math.Min(80, 24 + cycle * 3),
                             BonusCurrency = CurrencyType.Gold,
-                            BonusAmount = Math.Min(12000, 2000 + cycle * 600)
+                            BonusAmount = goldScaled
                         };
                     }
                     else
@@ -235,7 +237,7 @@ namespace ShadowForge.Sim
                     return new QuestDef
                     {
                         Id = id,
-                        Title = $"升级符文 {runeGoal} 次",
+                        Title = $"参悟神技 {runeGoal} 次",
                         GoalType = QuestGoalType.UpgradeRuneTotal,
                         TargetValue = runeGoal,
                         CumulativeFromProfile = true,
@@ -291,14 +293,14 @@ namespace ShadowForge.Sim
                 else if (i == 18) hint = "特权期间解锁 2.5× 极速档位";
                 else if (i == 24) hint = "迈入渡劫飞升 · 长线终极修为";
 
-                // 校准 30 日节奏：前 6 阶保 D1 顺滑破境，7 阶起渐进抬升（D7≈R14~18、D14≈R20~24、D30≈R28~34，绝不 D7 满级！）
+                // 校准 30 日节奏：前 6 阶保 D1 顺滑破境，7 阶起渐进抬升（D7≈R18~24、D14≈R24~29、D30≈R30~34，绝不 D7 触顶也不死锁 R20！）
                 int reqStage = i == 0 ? 0
                     : (i <= 3 ? i
-                    : (int)Math.Round(3 + (i - 3) * 1.38));
+                    : (int)Math.Round(3 + (i - 3) * 1.26));
 
                 double reqPow = i == 0 ? 0
                     : (i <= 6 ? 5500.0 * Math.Pow(1.78, i - 1)
-                    : 5500.0 * Math.Pow(1.78, 5) * Math.Pow(1.32, i - 6));
+                    : 5500.0 * Math.Pow(1.78, 5) * Math.Pow(1.33, i - 6));
 
                 // 乘区倍率：前 12 阶 1.12^i，13 阶起 1.092^(i-12)，35 阶约 29.5×（严防 D30 战力突破 int32 上限）
                 double mult = i <= 12

@@ -339,13 +339,40 @@ namespace ShadowForge
 
             for (int i = 0; i < 12; i++)
             {
-                if (_slotPulseTimers[i] <= 0f) continue;
-                _slotPulseTimers[i] = Mathf.Max(0f, _slotPulseTimers[i] - dt);
-                float u = 1f - _slotPulseTimers[i] / 0.34f;
-                float amp = i == (int)EquipSlot.Charm ? 0.06f : 0.08f;
-                float sc = 1f + Mathf.Sin(u * Mathf.PI) * amp;
-                if (_slotRts[i] != null)
-                    _slotRts[i].localScale = _slotPulseTimers[i] <= 0f ? Vector3.one : Vector3.one * sc;
+                if (_slotPulseTimers[i] > 0f)
+                {
+                    _slotPulseTimers[i] = Mathf.Max(0f, _slotPulseTimers[i] - dt);
+                    float u = 1f - _slotPulseTimers[i] / 0.34f;
+                    float amp = i == (int)EquipSlot.Charm ? 0.06f : 0.08f;
+                    float sc = 1f + Mathf.Sin(u * Mathf.PI) * amp;
+                    if (_slotRts[i] != null)
+                        _slotRts[i].localScale = _slotPulseTimers[i] <= 0f ? Vector3.one : Vector3.one * sc;
+                }
+                // 高阶（史诗/传说/神话/太古）装备槽周期斜向鎏金扫光（零 GC，赋予主屏活景生命力）
+                if (!fullDrawerCoveringHud && _slotSheenImgs[i] != null && _slotSheenRts[i] != null)
+                {
+                    int rTier = _cachedSlotRars[i];
+                    bool wantSheen = rTier >= 3;
+                    if (_slotSheenImgs[i].enabled != wantSheen) _slotSheenImgs[i].enabled = wantSheen;
+                    if (wantSheen)
+                    {
+                        float period = rTier >= 5 ? 2.6f : 3.8f;
+                        float phase = ((Time.time + i * 0.29f) % period) / period;
+                        if (phase < 0.32f)
+                        {
+                            float t = phase / 0.32f;
+                            _slotSheenRts[i].anchoredPosition = new Vector2(Mathf.Lerp(-170f, 170f, t), 0f);
+                            float alpha = Mathf.Sin(t * Mathf.PI) * (rTier >= 6 ? 0.56f : (rTier >= 5 ? 0.42f : 0.30f));
+                            _slotSheenImgs[i].color = rTier >= 6
+                                ? new Color(1f, 0.88f, 0.48f, alpha)
+                                : new Color(1f, 0.96f, 0.84f, alpha);
+                        }
+                        else
+                        {
+                            _slotSheenImgs[i].color = new Color(1f, 0.96f, 0.84f, 0f);
+                        }
+                    }
+                }
             }
 
             _drawerHost?.TickDrawer(dt);
@@ -430,15 +457,28 @@ namespace ShadowForge
                 _encounterGlow.color = new Color(1f, 0.76f, 0.20f, 0.54f + 0.34f * Mathf.Sin(Time.time * 7.5f));
             if (_encounterIcon != null)
             {
-                string key = enc.Kind == InkEncounterKind.GoldenLootPig ? "ic_encounter_pig"
-                    : (enc.Kind == InkEncounterKind.SwordImmortal ? "ic_soul" : "ic_power_swords");
-                var sp = UiTokens.UiSprite(key);
+                string key = enc.Kind switch
+                {
+                    InkEncounterKind.GoldenLootPig => "ic_encounter_pig",
+                    InkEncounterKind.SwordImmortal => "ic_soul",
+                    InkEncounterKind.MasterBlacksmith => "ic_enhance_stone",
+                    InkEncounterKind.LootFrenzyPortal => "ic_soul",
+                    _ => "ic_power_swords"
+                };
+                var sp = UiTokens.UiSprite(key) ?? UiTokens.UiSprite("ic_chest_gold");
                 if (sp != null && _encounterIcon.sprite != sp) _encounterIcon.sprite = sp;
             }
             if (_txtEncounterLbl != null)
             {
-                string tag = enc.Kind == InkEncounterKind.GoldenLootPig ? "金猪"
-                    : (enc.Kind == InkEncounterKind.SwordImmortal ? "剑仙" : "剑冢");
+                string tag = enc.Kind switch
+                {
+                    InkEncounterKind.GoldenLootPig => "金猪",
+                    InkEncounterKind.SwordImmortal => "剑仙",
+                    InkEncounterKind.AncientSwordTomb => "剑冢",
+                    InkEncounterKind.DemonWager => "赌约",
+                    InkEncounterKind.MasterBlacksmith => "神匠",
+                    _ => "狂潮"
+                };
                 _txtEncounterLbl.text = $"{tag}{Mathf.CeilToInt(enc.TimeLeftSec)}s";
             }
             _encounterRt.localScale = Vector3.one * (1.02f + 0.04f * Mathf.Sin(Time.time * 6.2f));
@@ -801,7 +841,13 @@ namespace ShadowForge
             bool inMainBoss = !inDungeon && (_sim.Phase == BattlePhase.BossFight || _sim.Phase == BattlePhase.BossIntro);
             bool inDungeonBoss = inDungeon && !inDungeonIntro && !inDungeonResult && activeBoss != null;
             bool inBoss = inMainBoss || inDungeonBoss;
-            ProceduralSfx.I?.SetBossIntensity(inBoss);
+            bool inDrawerMenu = _router != null && _router.CurrentDrawer != DrawerKind.None;
+            var bgmScene = inBoss
+                ? ProceduralSfx.BgmScene.Boss
+                : (inDungeon
+                    ? ProceduralSfx.BgmScene.Dungeon
+                    : (inDrawerMenu ? ProceduralSfx.BgmScene.Sect : ProceduralSfx.BgmScene.Battle));
+            ProceduralSfx.I?.SetBgmScene(bgmScene);
             _bossBarPanel.SetActive(inBoss);
             if (!inBoss || activeBoss == null)
             {
@@ -1068,8 +1114,19 @@ namespace ShadowForge
                         _slotSils[i].enabled = false;
                         _slotEquipBgs[i].enabled = true;
                         _slotEquipBgs[i].raycastTarget = true;
-                        _slotEquipBgs[i].color = UiTokens.RaritySlotColors[rIdx];
-                        _slotFrames[i].enabled = true;
+                        var wingTierSp = UiTokens.UiSprite($"ui_slot_tier_{rIdx}", null);
+                        if (wingTierSp != null)
+                        {
+                            _slotEquipBgs[i].sprite = wingTierSp;
+                            _slotEquipBgs[i].type = Image.Type.Sliced;
+                            _slotEquipBgs[i].color = Color.white;
+                            _slotFrames[i].enabled = false;
+                        }
+                        else
+                        {
+                            _slotEquipBgs[i].color = UiTokens.RaritySlotColors[rIdx];
+                            _slotFrames[i].enabled = true;
+                        }
                         var sp = ArtLib.Load(wDef.ArtKey);
                         _slotIcons[i].sprite = sp;
                         _slotIcons[i].color = Color.white;
@@ -1087,8 +1144,19 @@ namespace ShadowForge
                         _slotSils[i].enabled = false;
                         _slotEquipBgs[i].enabled = true;
                         _slotEquipBgs[i].raycastTarget = true;
-                        _slotEquipBgs[i].color = canClaim ? ArtLib.Hex("C88A22") : new Color(0.24f, 0.28f, 0.34f, 0.94f);
-                        _slotFrames[i].enabled = true;
+                        var lockedWingSp = UiTokens.UiSprite(canClaim ? "ui_slot_tier_4" : "ui_slot_tier_2", null);
+                        if (lockedWingSp != null)
+                        {
+                            _slotEquipBgs[i].sprite = lockedWingSp;
+                            _slotEquipBgs[i].type = Image.Type.Sliced;
+                            _slotEquipBgs[i].color = Color.white;
+                            _slotFrames[i].enabled = false;
+                        }
+                        else
+                        {
+                            _slotEquipBgs[i].color = canClaim ? ArtLib.Hex("C88A22") : new Color(0.24f, 0.28f, 0.34f, 0.94f);
+                            _slotFrames[i].enabled = true;
+                        }
                         var sp = ArtLib.Load("Equip/wing_t1");
                         _slotIcons[i].sprite = sp;
                         _slotIcons[i].color = canClaim ? Color.white : new Color(0.84f, 0.90f, 0.94f, 0.78f);
@@ -1129,8 +1197,19 @@ namespace ShadowForge
                         _slotSils[i].enabled = false;
                         _slotEquipBgs[i].enabled = true;
                         _slotEquipBgs[i].raycastTarget = true;
-                        _slotEquipBgs[i].color = UiTokens.RaritySlotColors[rIdx];
-                        _slotFrames[i].enabled = true;
+                        var tierSp = UiTokens.UiSprite($"ui_slot_tier_{rIdx}", null);
+                        if (tierSp != null)
+                        {
+                            _slotEquipBgs[i].sprite = tierSp;
+                            _slotEquipBgs[i].type = Image.Type.Sliced;
+                            _slotEquipBgs[i].color = Color.white;
+                            _slotFrames[i].enabled = false;
+                        }
+                        else
+                        {
+                            _slotEquipBgs[i].color = UiTokens.RaritySlotColors[rIdx];
+                            _slotFrames[i].enabled = true;
+                        }
                     }
                     if (force || !string.Equals(_cachedSlotArtKeys[i], eq.ArtKey, StringComparison.Ordinal))
                     {

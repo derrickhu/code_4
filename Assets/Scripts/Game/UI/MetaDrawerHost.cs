@@ -1528,6 +1528,7 @@ namespace ShadowForge.UI
                     {
                         GameApp.I?.SaveNow();
                         ProceduralSfx.I?.Play("levelup", 0.9f);
+                        ProceduralSfx.I?.PlayVoice("vo_realm_up", 0.90f, 4.0f);
                         _onChanged?.Invoke();
                         RebuildContent(DrawerKind.Realm);
                     }

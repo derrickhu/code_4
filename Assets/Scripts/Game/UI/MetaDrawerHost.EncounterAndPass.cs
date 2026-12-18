@@ -37,8 +37,14 @@ namespace ShadowForge.UI
                     BuildEncounterPigBody(body, enc);
                 else if (enc.Kind == InkEncounterKind.SwordImmortal)
                     BuildEncounterImmortalBody(body, enc);
-                else
+                else if (enc.Kind == InkEncounterKind.AncientSwordTomb)
                     BuildEncounterTombBody(body, enc);
+                else if (enc.Kind == InkEncounterKind.DemonWager)
+                    BuildEncounterWagerBody(body, enc);
+                else if (enc.Kind == InkEncounterKind.MasterBlacksmith)
+                    BuildEncounterBlacksmithBody(body, enc);
+                else
+                    BuildEncounterFrenzyBody(body, enc);
             });
         }
 
@@ -289,6 +295,192 @@ namespace ShadowForge.UI
             }
         }
 
+        void BuildEncounterWagerBody(RectTransform body, InkEncounterState enc)
+        {
+            float scale = MetaConfig.GetStageEconomyScale(Math.Max(_session.Battle.StageIndex, _session.Profile.HighestStageCleared + 1));
+            int baseDust = Math.Max(220, (int)Math.Round(280 * scale));
+            int winPct = Mathf.RoundToInt(Mathf.Clamp(0.68f + _session.Battle.Stats.CritRate * 0.45f, 0.68f, 0.94f) * 100f);
+
+            var banner = UiTokens.MakeRect("WagerHero", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(876f, 240f));
+            UiTokens.AddImage(banner, UiTokens.UiSprite("ui_slot_tier_5", UiTokens.UiSprite("ui_parchment_card")), Color.white, false, Image.Type.Sliced);
+            UiTokens.AddIcon(banner, "Ic", UiTokens.UiSprite("ic_power_swords"), new Vector2(0f, 0.5f), new Vector2(84f, 0f), new Vector2(118f, 118f));
+            var txtRt = UiTokens.MakeRect("Txt", banner, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(168f, 0f), new Vector2(-196f, 196f));
+            txtRt.pivot = new Vector2(0f, 0.5f);
+            UiTokens.AddText(txtRt,
+                $"【剑魔残影现身赌约】\n稳收灵礼，或赌战剑魔赢取 3 倍稀缺珍材！\n<color=#FFE680>当前暴击加成预计胜率：{winPct}%（失利亦送慰问礼）</color>",
+                26, Color.white, TextAnchor.MiddleLeft, true, true).lineSpacing = 1.28f;
+
+            if (!string.IsNullOrEmpty(enc.LastResultMsg))
+            {
+                var msgBar = UiTokens.MakeRect("WagerMsg", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -342f), new Vector2(876f, 92f));
+                UiTokens.AddImage(msgBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.11f, 0.30f, 0.18f, 0.95f));
+                UiTokens.AddText(msgBar, enc.LastResultMsg, 26, ArtLib.Hex("B8FFD0"), TextAnchor.MiddleCenter, true, true);
+            }
+
+            if (!enc.TacticalResolved)
+            {
+                UiTokens.MakeComicButton(body, "WagerSafeBtn", new Vector2(0.5f, 0f), new Vector2(-224f, 174f), new Vector2(420f, 96f),
+                    $"稳收(玉+65·红晶+{baseDust})", UiBtnStyle.Jade, 26, () =>
+                    {
+                        if (_session.TryResolveDemonWager(0, out _))
+                        {
+                            ProceduralSfx.I?.Play("loot", 0.82f);
+                            _onChanged?.Invoke();
+                            OpenInkEncounterModal();
+                        }
+                    });
+                UiTokens.MakeComicButton(body, "WagerRiskBtn", new Vector2(0.5f, 0f), new Vector2(224f, 174f), new Vector2(420f, 96f),
+                    $"力战剑魔 ({winPct}%赢3×)", UiBtnStyle.Gold, 28, () =>
+                    {
+                        if (_session.TryResolveDemonWager(1, out _))
+                        {
+                            ProceduralSfx.I?.Play("levelup", 0.88f);
+                            ShadowForge.Platform.Haptics.Medium();
+                            _onChanged?.Invoke();
+                            OpenInkEncounterModal();
+                        }
+                    });
+                UiTokens.MakeComicButton(body, "WagerAdBtn", new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(720f, 96f),
+                    "▶ 观影必胜全收（秘境令+2·精铁+15·唤灵符+1）", UiBtnStyle.Crimson, 28, () =>
+                    {
+                        RewardGate.RequestReward("encounter_wager_win", () =>
+                        {
+                            if (_session.TryResolveDemonWager(2, out _))
+                            {
+                                ProceduralSfx.I?.Play("levelup", 0.92f);
+                                _onChanged?.Invoke();
+                                OpenInkEncounterModal();
+                            }
+                        });
+                    });
+            }
+            else
+            {
+                UiTokens.MakeComicButton(body, "CloseWagerBtn", new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(460f, 88f),
+                    "收 礼 归 战", UiBtnStyle.Gold, 32, () =>
+                    {
+                        _session.DismissActiveEncounter();
+                        HideSubModal();
+                        _onChanged?.Invoke();
+                    });
+            }
+        }
+
+        void BuildEncounterBlacksmithBody(RectTransform body, InkEncounterState enc)
+        {
+            var banner = UiTokens.MakeRect("SmithHero", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(876f, 250f));
+            UiTokens.AddImage(banner, UiTokens.UiSprite("ui_slot_tier_4", UiTokens.UiSprite("ui_parchment_card")), Color.white, false, Image.Type.Sliced);
+            UiTokens.AddIcon(banner, "Ic", UiTokens.UiSprite("ic_enhance_stone") ?? UiTokens.UiSprite("nav_martial"), new Vector2(0f, 0.5f), new Vector2(84f, 0f), new Vector2(118f, 118f));
+            var txtRt = UiTokens.MakeRect("Txt", banner, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(168f, 0f), new Vector2(-196f, 200f));
+            txtRt.pivot = new Vector2(0f, 0.5f);
+            UiTokens.AddText(txtRt,
+                "【天工神匠云游至此】\n免耗铜钱与精铁，直接为当前最弱装备槽位免费淬炼升阶！\n<color=#FFE680>100% 换装无损继承 · 实时暴涨基础攻血</color>",
+                26, Color.white, TextAnchor.MiddleLeft, true, true).lineSpacing = 1.28f;
+
+            if (!string.IsNullOrEmpty(enc.LastResultMsg))
+            {
+                var msgBar = UiTokens.MakeRect("SmithMsg", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -352f), new Vector2(876f, 92f));
+                UiTokens.AddImage(msgBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.11f, 0.30f, 0.18f, 0.95f));
+                UiTokens.AddText(msgBar, enc.LastResultMsg, 26, ArtLib.Hex("B8FFD0"), TextAnchor.MiddleCenter, true, true);
+            }
+
+            if (!enc.TacticalResolved)
+            {
+                UiTokens.MakeComicButton(body, "SmithFreeBtn", new Vector2(0.5f, 0f), new Vector2(0f, 174f), new Vector2(700f, 102f),
+                    "免 费 锻 造 +1 级（赠精铁×8）", UiBtnStyle.Gold, 32, () =>
+                    {
+                        if (_session.TryResolveMasterBlacksmith(false, out _, out _))
+                        {
+                            ProceduralSfx.I?.Play("upgrade", 0.88f);
+                            ShadowForge.Platform.Haptics.Medium();
+                            _onChanged?.Invoke();
+                            OpenInkEncounterModal();
+                        }
+                    });
+                UiTokens.MakeComicButton(body, "SmithAdBtn", new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(700f, 96f),
+                    "▶ 观影大师连铸 +3 级（再赠红晶+灵玉）", UiBtnStyle.Crimson, 30, () =>
+                    {
+                        RewardGate.RequestReward("encounter_blacksmith_3x", () =>
+                        {
+                            if (_session.TryResolveMasterBlacksmith(true, out _, out _))
+                            {
+                                ProceduralSfx.I?.Play("levelup", 0.92f);
+                                _onChanged?.Invoke();
+                                OpenInkEncounterModal();
+                            }
+                        });
+                    });
+            }
+            else
+            {
+                UiTokens.MakeComicButton(body, "CloseSmithBtn", new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(460f, 88f),
+                    "拜 谢 神 匠 · 返 回", UiBtnStyle.Gold, 32, () =>
+                    {
+                        _session.DismissActiveEncounter();
+                        HideSubModal();
+                        _onChanged?.Invoke();
+                    });
+            }
+        }
+
+        void BuildEncounterFrenzyBody(RectTransform body, InkEncounterState enc)
+        {
+            var banner = UiTokens.MakeRect("FrenzyHero", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(876f, 250f));
+            UiTokens.AddImage(banner, UiTokens.UiSprite("ui_slot_tier_6", UiTokens.UiSprite("ui_parchment_card")), Color.white, false, Image.Type.Sliced);
+            UiTokens.AddIcon(banner, "Ic", UiTokens.UiSprite("ic_soul"), new Vector2(0f, 0.5f), new Vector2(84f, 0f), new Vector2(118f, 118f));
+            var txtRt = UiTokens.MakeRect("Txt", banner, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(168f, 0f), new Vector2(-196f, 200f));
+            txtRt.pivot = new Vector2(0f, 0.5f);
+            UiTokens.AddText(txtRt,
+                "【墨火狂潮 · 战意沸腾】\n立刻引爆天地灵脉：攻速 +25% · 瞬充 50% 墨火剑意！\n<color=#FFE680>附赠海量魂晶，即刻享受疾风连斩清屏快感</color>",
+                26, Color.white, TextAnchor.MiddleLeft, true, true).lineSpacing = 1.28f;
+
+            if (!string.IsNullOrEmpty(enc.LastResultMsg))
+            {
+                var msgBar = UiTokens.MakeRect("FrenzyMsg", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -352f), new Vector2(876f, 92f));
+                UiTokens.AddImage(msgBar, UiTokens.UiSprite("ui_res_ribbon"), new Color(0.11f, 0.30f, 0.18f, 0.95f));
+                UiTokens.AddText(msgBar, enc.LastResultMsg, 26, ArtLib.Hex("B8FFD0"), TextAnchor.MiddleCenter, true, true);
+            }
+
+            if (!enc.TacticalResolved)
+            {
+                UiTokens.MakeComicButton(body, "FrenzyFreeBtn", new Vector2(0.5f, 0f), new Vector2(0f, 174f), new Vector2(700f, 102f),
+                    "免费开启 30秒狂潮（魂晶+30）", UiBtnStyle.Jade, 32, () =>
+                    {
+                        if (_session.TryActivateLootFrenzy(false, out _))
+                        {
+                            ProceduralSfx.I?.Play("levelup", 0.88f);
+                            ProceduralSfx.I?.PlayVoice("vo_skill_burst", 0.90f, 4.0f);
+                            _onChanged?.Invoke();
+                            OpenInkEncounterModal();
+                        }
+                    });
+                UiTokens.MakeComicButton(body, "FrenzyAdBtn", new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(700f, 96f),
+                    "▶ 观影极速狂潮 90秒（魂晶+60·灵玉+60）", UiBtnStyle.Crimson, 30, () =>
+                    {
+                        RewardGate.RequestReward("encounter_frenzy_90s", () =>
+                        {
+                            if (_session.TryActivateLootFrenzy(true, out _))
+                            {
+                                ProceduralSfx.I?.Play("levelup", 0.92f);
+                                ProceduralSfx.I?.PlayVoice("vo_skill_burst", 0.90f, 4.0f);
+                                _onChanged?.Invoke();
+                                OpenInkEncounterModal();
+                            }
+                        });
+                    });
+            }
+            else
+            {
+                UiTokens.MakeComicButton(body, "CloseFrenzyBtn", new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(460f, 88f),
+                    "投 身 狂 潮 · 返 回", UiBtnStyle.Gold, 32, () =>
+                    {
+                        _session.DismissActiveEncounter();
+                        HideSubModal();
+                        _onChanged?.Invoke();
+                    });
+            }
+        }
+
         // ==================== 2. 14 日循环 IAA 侠客战令（墨韵令） ====================
 
         void BuildShopBattlePassDeck(RectTransform deck)
@@ -507,29 +699,31 @@ namespace ShadowForge.UI
                     });
             }
 
-            // 周末镇魔杯状态与领奖横幅
+            // 周末镇魔杯状态与 20 人分组阶梯领奖横幅
             bool wkActive = _session.IsWeekendDemonCupActive;
             bool wkCan = _session.CanClaimWeekendCupReward;
             bool wkClaimed = _session.IsWeekendCupRewardClaimed;
             var entries = _session.GetLeaderboardEntries(_leaderboardSubTab, out int myRank, out int realCnt);
+            _session.GetLeaderboardEntries(2, out int cupRank, out _);
+            GameSession.GetWeekendCupTierInfo(cupRank, out string cupTier, out int cupShards, out int cupTk, out int cupJade, out _, out _);
 
-            var cupBar = UiTokens.MakeRect("CupBanner", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -290f), new Vector2(986f, 88f));
+            var cupBar = UiTokens.MakeRect("CupBanner", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -290f), new Vector2(986f, 92f));
             UiTokens.AddImage(cupBar, UiTokens.UiSprite("ui_res_ribbon"),
                 wkActive ? new Color(0.32f, 0.14f, 0.08f, 0.96f) : new Color(0.14f, 0.09f, 0.06f, 0.92f));
 
             string cupInfo = !string.IsNullOrEmpty(_arenaNotice)
                 ? $"★ {_arenaNotice}"
                 : (wkActive
-                    ? $"★ 周末镇魔杯开启！我方第 {myRank} 名 · 云端真人 {realCnt} 位"
-                    : $"全服天榜 Top-30 · 我方第 {myRank} 名 · 每周六/日开启镇魔杯豪礼");
-            var cupTxtRt = UiTokens.MakeRect("CupT", cupBar, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(18f, 0f), new Vector2(wkActive ? -258f : -36f, 70f));
+                    ? $"★ 20人周末杯·第{cupRank}名【{cupTier}】\n可领 羽魂×{cupShards} · 唤灵符×{cupTk} · 灵玉×{cupJade}"
+                    : $"20人分组赛 · 我方#{myRank}（真人{realCnt}位）\n周六/日按段位名次发羽魂×{cupShards}+唤灵符×{cupTk}");
+            var cupTxtRt = UiTokens.MakeRect("CupT", cupBar, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(18f, 0f), new Vector2(wkActive ? -258f : -36f, 76f));
             cupTxtRt.pivot = new Vector2(0f, 0.5f);
-            UiTokens.AddText(cupTxtRt, cupInfo, 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleLeft, true, true);
+            UiTokens.AddText(cupTxtRt, cupInfo, 26, ArtLib.Hex("FFE99A"), TextAnchor.MiddleLeft, true, true).lineSpacing = 1.06f;
 
             if (wkActive)
             {
                 UiTokens.MakeComicButton(cupBar, "ClaimCupBtn", new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(228f, 68f),
-                    wkClaimed ? "本周已领" : (wkCan ? "领镇魔杯礼" : "去打镇魔"),
+                    wkClaimed ? "本周已领" : (wkCan ? "领阶梯奖" : "去打镇魔"),
                     wkCan ? UiBtnStyle.Gold : (wkClaimed ? UiBtnStyle.Stone : UiBtnStyle.Crimson), 26, () =>
                     {
                         if (wkClaimed)
@@ -549,6 +743,7 @@ namespace ShadowForge.UI
                         {
                             _arenaNotice = msg;
                             ProceduralSfx.I?.Play("levelup", 0.90f);
+                            ProceduralSfx.I?.PlayVoice("vo_victory", 0.88f, 4.0f);
                             ShadowForge.Platform.Haptics.Medium();
                             _onChanged?.Invoke();
                             RebuildContent(DrawerKind.Arena);
@@ -556,8 +751,51 @@ namespace ShadowForge.UI
                     }, true);
             }
 
-            // 可滚动 Top-30 排行榜单
-            var content = MakeVerticalScrollContent(_fullBody, "LbScroll", 388f, 12f, 16f + entries.Count * 102f);
+            // 江湖互助 · 借榜上豪侠剑灵助战条（异步轻社交，20 分钟全局攻血+12% · 王伤+15%）
+            bool assistActive = _session.HasFriendAssistBuff;
+            int assistLeft = _session.DailyFriendAssistLeft;
+            long assistSec = _session.FriendAssistLeftSec;
+            string topHelper = "太虚剑圣";
+            for (int hi = 0; hi < entries.Count; hi++)
+            {
+                if (!entries[hi].IsSelf && !string.IsNullOrEmpty(entries[hi].Name))
+                {
+                    topHelper = entries[hi].Name;
+                    break;
+                }
+            }
+            var assistBar = UiTokens.MakeRect("FriendAssistBar", _fullBody, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -392f), new Vector2(986f, 102f));
+            UiTokens.AddImage(assistBar, UiTokens.UiSprite("ui_parchment_card"), assistActive ? ArtLib.Hex("E8F7E8") : ArtLib.Hex("FAF1DD"));
+            var assistTxtRt = UiTokens.MakeRect("AssistT", assistBar, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(22f, 0f), new Vector2(-276f, 68f));
+            assistTxtRt.pivot = new Vector2(0f, 0.5f);
+            string assistText = assistActive
+                ? $"<color=#146B2E>★ 借【{_session.FriendAssistHelperName}】助战（余{assistSec / 60:00}:{assistSec % 60:00}）</color>\n攻血+12%·王伤+15% · 余 {assistLeft}/3 次"
+                : $"借【{topHelper}】剑灵助战 · 余{assistLeft}/3次\n20分攻血+12%·王伤+15% + 魂晶×20";
+            UiTokens.AddText(assistTxtRt, assistText, 26, UiTokens.TextDark, TextAnchor.MiddleLeft, false, true).lineSpacing = 1.05f;
+
+            UiTokens.MakeComicButton(assistBar, "FriendAssistBtn", new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(232f, 66f),
+                assistLeft <= 0 ? "今日已满" : (assistActive ? $"续借({assistLeft}/3)" : "借灵助战"),
+                assistLeft > 0 ? (assistActive ? UiBtnStyle.Jade : UiBtnStyle.Gold) : UiBtnStyle.Stone, 26, () =>
+                {
+                    if (_session.TryActivateFriendSpiritAssist(topHelper, false, out string msg))
+                    {
+                        _arenaNotice = msg;
+                        ProceduralSfx.I?.Play("levelup", 0.88f);
+                        ProceduralSfx.I?.PlayVoice("vo_skill_burst", 0.86f, 4.0f);
+                        ShadowForge.Platform.Haptics.Medium();
+                        _onChanged?.Invoke();
+                        RebuildContent(DrawerKind.Arena);
+                    }
+                    else
+                    {
+                        _arenaNotice = msg;
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        RebuildContent(DrawerKind.Arena);
+                    }
+                }, true);
+
+            // 可滚动 20人分组 / Top-30 排行榜单
+            var content = MakeVerticalScrollContent(_fullBody, "LbScroll", 502f, 12f, 16f + entries.Count * 102f);
             for (int i = 0; i < entries.Count; i++)
             {
                 var e = entries[i];

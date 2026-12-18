@@ -80,9 +80,18 @@ namespace ShadowForge
             var silSize = isWeapon ? new Vector2(size.x * 0.60f, size.y * 0.62f) : new Vector2(size.x * 0.58f, size.y * 0.56f);
             _slotSils[idx] = UiTokens.AddIcon(rt, "Silhouette", UiTokens.UiSprite($"ui_sil_{idx}"), new Vector2(0.5f, 0.50f), Vector2.zero, silSize, new Color(1f, 1f, 1f, 0.92f));
 
-            // 层 2：已穿戴时的水彩晕光品阶底 + 粗焦墨高光外框
-            _slotEquipBgs[idx] = UiTokens.AddImage(UiTokens.MakeStretch("EquipBg", rt), UiTokens.UiSprite("ui_slot_equipped"), Color.white);
+            // 层 2：7 阶暗金雕刻凹槽品阶底框（含内圈放射灵晕 + 金属倒角 + 角钉雕花，彻底告别平涂糖果块！）
+            _slotEquipBgs[idx] = UiTokens.AddImage(UiTokens.MakeStretch("EquipBg", rt), UiTokens.UiSprite("ui_slot_tier_0", UiTokens.UiSprite("ui_slot_equipped")), Color.white, true, Image.Type.Sliced);
             _slotEquipBgs[idx].enabled = false;
+
+            // 层 2.5：史诗/传说/神话/太古周期斜向高光扫光层（RectMask2D 零溢出裁切，赋予 12 槽动态贵气生命力）
+            var sheenClip = UiTokens.MakeStretch("SheenClip", rt, 6f, 6f, 6f, 6f);
+            sheenClip.gameObject.AddComponent<RectMask2D>();
+            var sheenRt = UiTokens.MakeRect("Sheen", sheenClip, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-220f, 0f), new Vector2(size.x * 1.15f, size.y * 1.15f));
+            var sheenImg = UiTokens.AddImage(sheenRt, UiTokens.UiSprite("ui_slot_sheen", ArtLib.WhiteRect), new Color(1f, 0.96f, 0.82f, 0f), false, Image.Type.Simple);
+            sheenImg.enabled = false;
+            _slotSheenRts[idx] = sheenRt;
+            _slotSheenImgs[idx] = sheenImg;
 
             // 层 3：装备高清美术图标（严格避让顶部 +N 强化带 36px 与底部 N级 带 36px，零字图碰撞！）
             var iconRt = isWeapon
@@ -799,12 +808,41 @@ namespace ShadowForge
                     });
                 });
 
-            UiTokens.MakeComicButton(_bossRescueBody, "LaterBtn", new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(360f, 78f),
-                "稍 后 再 战", UiBtnStyle.Stone, 32, () =>
-                {
-                    ProceduralSfx.I?.Play("click", 0.45f);
-                    _bossRescueModal.SetActive(false);
-                });
+            // 检测当前首领克制流派：若玩家尚未切换至克制流派，提供 1 键切克制流派即刻再战（放大 BD 博弈爽感！）
+            BattleSim.GetBossArchetypeInfo(_sim.StageIndex, out _, out _, out string bossMechTag, out _, out int counterSpec);
+            bool needCounterSwitch = _session.IsFeatureUnlocked(FeatureId.MartialHall) && _session.Profile.ActiveSpecIndex != counterSpec;
+            float btnRowY = 14f;
+            if (needCounterSwitch)
+            {
+                string cName = SkillAndTalentConfig.SpecNames[Mathf.Clamp(counterSpec, 0, 2)];
+                UiTokens.MakeComicButton(_bossRescueBody, "SwitchCounterBtn", new Vector2(0.5f, 0f), new Vector2(-224f, btnRowY), new Vector2(416f, 80f),
+                    $"切【{cName}】克制再战", UiBtnStyle.Jade, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("levelup", 0.78f);
+                        ShadowForge.Platform.Haptics.Medium();
+                        _session.SwitchBuildPreset(counterSpec);
+                        _bossRescueModal.SetActive(false);
+                        TriggerForgeFeed($"★ 已切至【{cName}流派】克制【{bossMechTag}】，立即再战！");
+                        if (_session.CanChallengeCurrentStageBoss(out _))
+                            _sim.TriggerBossFight();
+                        RefreshAll(true);
+                    });
+                UiTokens.MakeComicButton(_bossRescueBody, "LaterBtn", new Vector2(0.5f, 0f), new Vector2(224f, btnRowY), new Vector2(390f, 80f),
+                    "稍 后 再 战", UiBtnStyle.Stone, 30, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        _bossRescueModal.SetActive(false);
+                    });
+            }
+            else
+            {
+                UiTokens.MakeComicButton(_bossRescueBody, "LaterBtn", new Vector2(0.5f, 0f), new Vector2(0f, btnRowY), new Vector2(360f, 78f),
+                    "稍 后 再 战", UiBtnStyle.Stone, 32, () =>
+                    {
+                        ProceduralSfx.I?.Play("click", 0.45f);
+                        _bossRescueModal.SetActive(false);
+                    });
+            }
 
             _bossRescueModal.transform.SetAsLastSibling();
             _bossRescueModal.SetActive(true);
@@ -1049,6 +1087,8 @@ namespace ShadowForge
                     });
             }
 
+            if (snap.Victory)
+                ProceduralSfx.I?.PlayVoice("vo_victory", 0.90f, 5.0f);
             _dungeonResultDim.transform.SetAsLastSibling();
             _dungeonResultDim.SetActive(true);
         }

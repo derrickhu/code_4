@@ -692,19 +692,20 @@ namespace ShadowForge.UI
                 bool lit = tier > 0 && pwr > 0;
 
                 var node = UiTokens.MakeRect($"Altar_{a}", stage, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), altarPos[a], new Vector2(262f, 208f));
-                UiTokens.AddImage(node, UiTokens.UiSprite("ui_parchment_card"), lit ? ArtLib.Hex("FFF2CC") : new Color(0.84f, 0.85f, 0.86f, 0.94f));
+                int nodeTier = lit ? Mathf.Clamp(tier + 1, 2, 6) : 0;
+                UiTokens.AddImage(node, UiTokens.UiSprite($"ui_slot_tier_{nodeTier}", UiTokens.UiSprite("ui_parchment_card")), Color.white, false, Image.Type.Sliced);
                 if (lit)
                 {
-                    UiTokens.AddIcon(node, "Cr", UiTokens.UiSprite($"ic_crystal_{Mathf.Clamp(tier, 1, 5)}"), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(88f, 88f));
+                    UiTokens.AddIcon(node, "Cr", UiTokens.UiSprite($"ic_crystal_{Mathf.Clamp(tier, 1, 5)}"), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(88f, 88f));
                 }
                 else
                 {
                     UiTokens.AddIcon(node, "Empty", UiTokens.UiSprite("ui_skill_socket"), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(78f, 78f));
                 }
-                UiTokens.AddText(UiTokens.MakeRect("Nm", node, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 48f), new Vector2(246f, 40f)),
-                    GameSession.CavernAltarNames[a], 28, ArtLib.Hex("231B14"), TextAnchor.MiddleCenter, false, true);
-                UiTokens.AddText(UiTokens.MakeRect("Val", node, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(246f, 36f)),
-                    lit ? $"灵力 {pwr}" : "待共鸣", 26, lit ? ArtLib.Hex("145E2A") : ArtLib.Hex("38312A"), TextAnchor.MiddleCenter, false, true);
+                UiTokens.AddText(UiTokens.MakeRect("Nm", node, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 50f), new Vector2(242f, 40f)),
+                    GameSession.CavernAltarNames[a], 28, lit ? ArtLib.Hex("FFF4D2") : ArtLib.Hex("E5DEC8"), TextAnchor.MiddleCenter, true, true);
+                UiTokens.AddText(UiTokens.MakeRect("Val", node, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(242f, 36f)),
+                    lit ? $"灵力 {pwr}" : "待共鸣", 26, lit ? ArtLib.Hex("98FFB2") : ArtLib.Hex("C8C0B2"), TextAnchor.MiddleCenter, true, true);
             }
 
             // 底部总属性汇总羊皮纸卡

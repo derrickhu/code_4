@@ -17,6 +17,7 @@ namespace ShadowForge.UI
         EquipSlot _wardrobeSlot = EquipSlot.Weapon;
         string _wardrobeNotice = "";
         string _shopNotice = "";
+        string _dailyAssistNotice = "";
 
         public void OpenTransmogWardrobe(EquipSlot slot)
         {
@@ -269,8 +270,33 @@ namespace ShadowForge.UI
                     {
                         var chestBar = UiTokens.MakeRect("ChestBar", body, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(880f, 152f));
                         UiTokens.AddImage(chestBar, UiTokens.UiSprite("ui_parchment_card"), ArtLib.Hex("FAF0D7"));
-                        UiTokens.AddText(UiTokens.MakeRect("CHdr", chestBar, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(836f, 40f)),
-                            $"今日活跃度：{actPts}/100 · 每日零点重置", 26, UiTokens.TextDark, TextAnchor.MiddleCenter, false, true);
+                        var cHdrRt = UiTokens.MakeRect("CHdr", chestBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -8f), new Vector2(460f, 44f));
+                        cHdrRt.pivot = new Vector2(0f, 1f);
+                        UiTokens.AddText(cHdrRt,
+                            !string.IsNullOrEmpty(_dailyAssistNotice) ? _dailyAssistNotice : $"今日活跃：{actPts}/100 · 每日零点重置",
+                            26, !string.IsNullOrEmpty(_dailyAssistNotice) ? ArtLib.Hex("145E2A") : UiTokens.TextDark, TextAnchor.MiddleLeft, false, true);
+
+                        int pendingAssist = _session.CountPendingOneKeyDailyActions();
+                        UiTokens.MakeComicButton(chestBar, "OneKeyDailyBtn", new Vector2(1f, 1f), new Vector2(-14f, -6f), new Vector2(364f, 56f),
+                            pendingAssist > 0 ? $"江湖助手一键清({pendingAssist})" : "今日常规日常已清",
+                            pendingAssist > 0 ? UiBtnStyle.Crimson : UiBtnStyle.Stone, 26, () =>
+                            {
+                                if (_session.TryOneKeyClearDailyRoutine(out _, out string assistMsg))
+                                {
+                                    ProceduralSfx.I?.Play("levelup", 0.90f);
+                                    ShadowForge.Platform.Haptics.Medium();
+                                    _dailyAssistNotice = assistMsg;
+                                    _onChanged?.Invoke();
+                                    RebuildContent(DrawerKind.Sect);
+                                    OpenSectLandmarkModal(2);
+                                }
+                                else
+                                {
+                                    _dailyAssistNotice = assistMsg;
+                                    ProceduralSfx.I?.Play("click", 0.45f);
+                                    OpenSectLandmarkModal(2);
+                                }
+                            }, true);
 
                         for (int c = 0; c < GameSession.DailyActivityChests.Length; c++)
                         {

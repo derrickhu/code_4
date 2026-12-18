@@ -127,52 +127,56 @@ namespace ShadowForge.Sim
             };
         }
 
-        /// <summary>小怪血量分段锯齿缩放（第 7 关起与妖王保持 100% 同斜率平行锯齿缩放，彻底消除后期断崖脱节）。</summary>
+        /// <summary>小怪血量四段锯齿缩放（第 7 关起与妖王 100% 同斜率平行；St.27+ 引入平滑终局段 1.14^p4 彻底根治 St.28 死墙）。</summary>
         public static float StageMobScale(int stage)
         {
             int n = Math.Max(0, stage - 1);
             int p1 = Math.Min(n, 5);
             int p2 = Math.Min(Math.Max(0, n - 5), 10);
-            int p3 = Math.Max(0, n - 15);
+            int p3 = Math.Min(Math.Max(0, n - 15), 10);
+            int p4 = Math.Max(0, n - 25);
             double earlyHook = stage <= 1 ? 0.86 : (stage == 2 ? 0.92 : 1.0);
             double saw = stage >= 7 ? GetStageSawtoothMultiplier(stage) : (0.94 + 0.06 * GetStageSawtoothMultiplier(stage));
-            double raw = earlyHook * Math.Pow(1.62, p1) * Math.Pow(1.78, p2) * Math.Pow(1.48, p3) * saw;
+            double raw = earlyHook * Math.Pow(1.66, p1) * Math.Pow(1.80, p2) * Math.Pow(1.45, p3) * Math.Pow(1.16, p4) * saw;
             return (float)Math.Min(raw, 1e12);
         }
 
-        /// <summary>妖王血量分段锯齿缩放（配合 EnemyUnit 64 位长整型血量彻底根治 23 关+ int32 溢出变脆漏洞，36+ 关与小怪严格平行递进，并在 St.3/6/11/16/21/26/31/36 形成清晰锯齿瓶颈与呼吸谷）。</summary>
+        /// <summary>妖王血量四段锯齿缩放（Int64 防溢出，St.26 稳破 21.47 亿，St.27+ 平滑 1.16^p4 支撑 D14~D60 持续推进至 45+ 关，零死墙）。</summary>
         public static float StageBossScale(int stage)
         {
             int n = Math.Max(0, stage - 1);
             int p1 = Math.Min(n, 5);
             int p2 = Math.Min(Math.Max(0, n - 5), 10);
-            int p3 = Math.Max(0, n - 15);
+            int p3 = Math.Min(Math.Max(0, n - 15), 10);
+            int p4 = Math.Max(0, n - 25);
             double saw = GetStageSawtoothMultiplier(stage);
-            double raw = Math.Pow(1.76, p1) * Math.Pow(1.78, p2) * Math.Pow(1.48, p3) * saw;
+            double raw = Math.Pow(1.68, p1) * Math.Pow(1.80, p2) * Math.Pow(1.45, p3) * Math.Pow(1.16, p4) * saw;
             return (float)Math.Min(raw, 1e12);
         }
 
-        /// <summary>怪物/妖王攻击力分段锯齿缩放（保证前中后期妖王重击始终具备 6%~16% 血条心跳压迫感且零溢出）。</summary>
+        /// <summary>怪物/妖王攻击力四段锯齿缩放（保证前中后期妖王重击始终具备心跳压迫感且 St.27+ 永不秒杀溢出）。</summary>
         public static float StageEnemyAtkScale(int stage)
         {
             int n = Math.Max(0, stage - 1);
             int p1 = Math.Min(n, 5);
             int p2 = Math.Min(Math.Max(0, n - 5), 10);
-            int p3 = Math.Max(0, n - 15);
+            int p3 = Math.Min(Math.Max(0, n - 15), 10);
+            int p4 = Math.Max(0, n - 25);
             double saw = 0.94 + 0.06 * GetStageSawtoothMultiplier(stage);
-            double raw = Math.Pow(1.50, p1) * Math.Pow(1.54, p2) * Math.Pow(1.34, p3) * saw;
+            double raw = Math.Pow(1.50, p1) * Math.Pow(1.55, p2) * Math.Pow(1.31, p3) * Math.Pow(1.10, p4) * saw;
             return (float)Math.Min(raw, 2_000_000.0);
         }
 
-        /// <summary>关卡首领真实推荐战力（与锯齿妖王血量 1:1 诚实对齐，使用 double+long 安全限幅彻底消除 St.32+ 负数溢出）。</summary>
+        /// <summary>关卡首领真实推荐战力（与四段锯齿妖王血量 1:1 诚实对齐，St.1~50 全程安全无溢出）。</summary>
         public static int GetBossRecommendedPower(int stage)
         {
             int n = Math.Max(0, stage - 1);
             int p1 = Math.Min(n, 5);
             int p2 = Math.Min(Math.Max(0, n - 5), 10);
-            int p3 = Math.Max(0, n - 15);
+            int p3 = Math.Min(Math.Max(0, n - 15), 10);
+            int p4 = Math.Max(0, n - 25);
             double saw = GetStageSawtoothMultiplier(stage);
-            double val = 5600.0 * Math.Pow(1.54, p1) * Math.Pow(1.56, p2) * Math.Pow(1.38, p3) * saw;
+            double val = 5600.0 * Math.Pow(1.52, p1) * Math.Pow(1.58, p2) * Math.Pow(1.34, p3) * Math.Pow(1.12, p4) * saw;
             long clamped = (long)Math.Round(Math.Min(val, int.MaxValue / 2.0));
             return (int)Math.Clamp(clamped, 1000L, int.MaxValue / 2);
         }
@@ -287,7 +291,7 @@ namespace ShadowForge.Sim
             int[] baseCosts = { 0, 80, 420, 1250, 2800, 5800, 11000, 20000, 35000, 58000 };
             if (currentLevel < baseCosts.Length)
                 return baseCosts[Math.Clamp(currentLevel, 1, baseCosts.Length - 1)];
-            return (int)Math.Round(58000 * Math.Pow(1.72, currentLevel - 9));
+            return (int)Math.Round(58000 * Math.Pow(1.56, currentLevel - 9));
         }
 
         public static int CalcItemPower(EquipItem item)

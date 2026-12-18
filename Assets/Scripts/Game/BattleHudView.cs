@@ -143,6 +143,8 @@ namespace ShadowForge
         Image[] _slotSils = new Image[12];
         Image[] _slotEquipBgs = new Image[12];
         Image[] _slotFrames = new Image[12];
+        RectTransform[] _slotSheenRts = new RectTransform[12];
+        Image[] _slotSheenImgs = new Image[12];
         Image[] _slotIcons = new Image[12];
         Text[] _slotLvs = new Text[12];
         Text[] _slotEnhs = new Text[12];

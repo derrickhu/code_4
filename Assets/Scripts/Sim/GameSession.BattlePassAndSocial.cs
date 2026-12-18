@@ -210,18 +210,63 @@ namespace ShadowForge.Sim
         public bool CanClaimWeekendCupReward =>
             IsWeekendDemonCupActive && !IsWeekendCupRewardClaimed && Profile.GuildBossBestDamage > 0;
 
+        /// <summary>20人同段位【周末镇魔杯】四档名次阶梯奖励（羽魂 + 唤灵符 + 灵玉 + 魂晶 + 战令经验）。</summary>
+        public static void GetWeekendCupTierInfo(int rank, out string tierName, out int wingShards, out int summonTickets, out int jade, out int soulStone, out int bpXp)
+        {
+            soulStone = 40;
+            if (rank <= 1)
+            {
+                tierName = "魁首";
+                wingShards = 15;
+                summonTickets = 3;
+                jade = 300;
+                bpXp = 80;
+            }
+            else if (rank <= 3)
+            {
+                tierName = "三甲";
+                wingShards = 10;
+                summonTickets = 2;
+                jade = 220;
+                bpXp = 60;
+            }
+            else if (rank <= 10)
+            {
+                tierName = "十强";
+                wingShards = 6;
+                summonTickets = 1;
+                jade = 160;
+                bpXp = 50;
+            }
+            else
+            {
+                tierName = "入围";
+                wingShards = 3;
+                summonTickets = 1;
+                jade = 120;
+                bpXp = 40;
+            }
+        }
+
         public bool TryClaimWeekendCupReward(out string summary)
         {
             summary = "";
             if (!IsWeekendDemonCupActive) { summary = "每周六、周日开启【周末镇魔杯】领奖"; return false; }
             if (IsWeekendCupRewardClaimed) { summary = "本周末镇魔杯豪礼已领取"; return false; }
             if (Profile.GuildBossBestDamage <= 0) { summary = "请先前往【妖窟秘境 · 镇魔试炼】打出 1 次伤害记录"; return false; }
+
+            GetLeaderboardEntries(2, out int myRank, out _);
+            GetWeekendCupTierInfo(myRank, out string tierName, out int wingShards, out int tickets, out int jade, out int soul, out int bpXp);
+
             Profile.SetExtInt("weekend_cup_claimed_week", CurrentIsoWeekKeyUtc8, monotonicMax: false);
-            AddCurrency(CurrencyType.SoulStone, 40);
-            AddCurrency(CurrencyType.Jade, 120);
-            AddCurrency(CurrencyType.SummonTicket, 1);
-            AddBattlePassXp(40);
-            summary = "周末镇魔杯豪礼到账！魂晶+40 · 灵玉+120 · 唤灵符+1";
+            AddCurrency(CurrencyType.SoulStone, soul);
+            AddCurrency(CurrencyType.Jade, jade);
+            AddCurrency(CurrencyType.SummonTicket, tickets);
+            AddBattlePassXp(bpXp);
+            int targetWingId = GetActiveWingId() >= 0 ? GetActiveWingId() : 0;
+            GrantWingOrShards(targetWingId, wingShards, emitLog: false);
+
+            summary = $"周末镇魔杯【#{myRank}·{tierName}】到账！羽魂+{wingShards} · 唤灵符+{tickets} · 灵玉+{jade} · 魂晶+{soul}";
             PushLog($"★ {summary}");
             CommitMutation(MutationFlags.Save | MutationFlags.RedDots);
             return true;
@@ -259,7 +304,8 @@ namespace ShadowForge.Sim
             for (int i = 0; i < _cloudLeaderboards[idx].Count; i++)
                 result.Add(_cloudLeaderboards[idx][i]);
 
-            // 若云端暂未拉回或冷启动人数不足 10 人，透明以【宗师幻影】补足 10 席基准榜，绝不冒充真人！
+            // 战力/推关榜至少 10 席基准榜；镇魔杯榜自动组建【20 人同段位分组赛】，绝不冒充真人！
+            int targetSize = idx == 2 ? 20 : 10;
             int myPwr = Math.Max(Battle.Stats.TotalPower, Profile.HighestPower);
             int myStage = Math.Max(1, Math.Max(Battle.StageIndex, Profile.HighestStageCleared));
             int myDmg = Math.Max(0, Profile.GuildBossBestDamage);
@@ -283,19 +329,32 @@ namespace ShadowForge.Sim
             string[] phantomNames =
             {
                 "太虚剑圣", "九幽刀魔", "青莲剑仙", "玄冰宗师", "沧澜散人",
-                "赤焰枪王", "孤月侠客", "白眉道长", "墨雪剑客", "破军统领"
+                "赤焰枪王", "孤月侠客", "白眉道长", "墨雪剑客", "破军统领",
+                "流云剑主", "紫霄真人", "天枢阁主", "赤霞仙子", "寒潭剑影",
+                "焚天戟神", "幽篁隐士", "霜华游侠", "丹青墨客", "惊鸿刀客"
             };
-            float[] pwrRatios = { 2.60f, 2.15f, 1.80f, 1.50f, 1.28f, 1.12f, 0.94f, 0.80f, 0.68f, 0.56f };
-            for (int k = 0; result.Count < 10 && k < phantomNames.Length; k++)
+            float[] pwrRatios =
             {
-                int rPwr = Math.Max(1500, (int)Math.Round(Math.Max(3000, myPwr) * pwrRatios[k]));
+                1.62f, 1.48f, 1.36f, 1.26f, 1.18f,
+                1.11f, 1.05f, 0.99f, 0.94f, 0.89f,
+                0.84f, 0.79f, 0.75f, 0.70f, 0.66f,
+                0.62f, 0.58f, 0.54f, 0.50f, 0.46f
+            };
+            int dmgAnchor = myDmg > 0 ? myDmg : Math.Max(25000, myPwr * 4);
+            for (int k = 0; result.Count < targetSize && k < phantomNames.Length; k++)
+            {
+                float ratio = idx == 2 ? pwrRatios[k] : (2.60f - k * 0.22f);
+                ratio = Math.Max(0.45f, ratio);
+                int rPwr = Math.Max(1500, (int)Math.Round(Math.Max(3000, myPwr) * ratio));
                 int rStage = Math.Max(1, myStage + (5 - k));
-                int rDmg = Math.Max(8000, (int)Math.Round(Math.Max(25000, myDmg) * pwrRatios[k]));
+                int rDmg = Math.Max(8000, (int)Math.Round(dmgAnchor * ratio));
                 result.Add(new LeaderboardEntry
                 {
                     Rank = k + 1,
                     Name = phantomNames[k],
-                    Title = $"宗师幻影 · {SkillAndTalentConfig.SpecNames[k % 3]}",
+                    Title = idx == 2
+                        ? $"同段位小组 · {SkillAndTalentConfig.SpecNames[k % 3]}"
+                        : $"宗师幻影 · {SkillAndTalentConfig.SpecNames[k % 3]}",
                     Power = rPwr,
                     Stage = rStage,
                     DemonDamage = rDmg,
@@ -319,6 +378,52 @@ namespace ShadowForge.Sim
             }
             if (myDisplayRank <= 0) myDisplayRank = result.Count + 1;
             return result;
+        }
+
+        // ==================== 2.5 江湖互助 · 好友借剑灵助战（异步轻社交） ====================
+
+        public const int DailyFriendAssistMax = 3;
+        public const int FriendAssistDurationSec = 1200; // 20 分钟全局攻血 +12% · 首领伤 +15%
+
+        public int DailyFriendAssistUsed => Profile.GetExtInt("daily_friend_assist_used", 0);
+        public int DailyFriendAssistLeft => Math.Max(0, DailyFriendAssistMax - DailyFriendAssistUsed);
+        public string FriendAssistHelperName { get; private set; } = "";
+
+        public long FriendAssistLeftSec
+        {
+            get
+            {
+                int until = Profile.GetExtInt("friend_assist_until", 0);
+                if (until <= 0) return 0;
+                return Math.Max(0, until - Clock.UtcNowSeconds);
+            }
+        }
+
+        public bool HasFriendAssistBuff => FriendAssistLeftSec > 0;
+
+        public bool TryActivateFriendSpiritAssist(string helperName, bool fromShareBonus, out string summary)
+        {
+            summary = "";
+            if (DailyFriendAssistLeft <= 0)
+            {
+                summary = "今日借剑灵助战次数已满（3/3），明日零点重置！";
+                return false;
+            }
+
+            string cleanHelper = string.IsNullOrWhiteSpace(helperName) ? "江湖豪侠" : helperName.Trim();
+            FriendAssistHelperName = cleanHelper;
+            Profile.AddExtInt("daily_friend_assist_used", 1, monotonicMax: false);
+            Profile.SetExtInt("friend_assist_until", (int)(Clock.UtcNowSeconds + FriendAssistDurationSec), monotonicMax: false);
+
+            int soulGain = fromShareBonus ? 30 : 20;
+            AddCurrency(CurrencyType.SoulStone, soulGain);
+            AddBattlePassXp(20);
+            SyncEncounterBuffState();
+
+            summary = $"借得【{cleanHelper}】剑灵助战 20 分钟！攻血+12% · 王伤+15% · 互赠魂晶+{soulGain}";
+            PushLog($"★ 【江湖互助】{summary}");
+            CommitMutation(MutationPresets.CombatGrowth);
+            return true;
         }
 
         // ==================== 3. 微信「我的小程序」回访礼 & 神装炫耀分享礼 ====================

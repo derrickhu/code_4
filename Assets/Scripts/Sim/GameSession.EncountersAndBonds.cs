@@ -31,7 +31,10 @@ namespace ShadowForge.Sim
     {
         GoldenLootPig = 0,   // 招财金猪突袭（连点5下爆金爆红晶 + 观影双倍全收）
         SwordImmortal = 1,   // 剑仙传功（3选1即时强化/厚礼 + 观影三项全收）
-        AncientSwordTomb = 2 // 古剑冢拔剑（3连拔剑：首抽免费 + 红晶抽 + 观影圣剑必出高品）
+        AncientSwordTomb = 2,// 古剑冢拔剑（3连拔剑：首抽免费 + 红晶抽 + 观影圣剑必出高品）
+        DemonWager = 3,      // 剑魔赌约（策略博弈：稳收灵礼 vs 挑战剑魔赢3倍大奖）
+        MasterBlacksmith = 4,// 天工游侠（免费槽位锻造+1 vs 观影大师连铸+3）
+        LootFrenzyPortal = 5 // 墨火狂潮（开启30s/90s攻速+25%狂暴波峰与魂晶爆发）
     }
 
     public sealed class InkEncounterState
@@ -46,6 +49,7 @@ namespace ShadowForge.Sim
         public int PigDustEarned;
         public bool ImmortalResolved;
         public int TombPullsUsed;     // 0..3
+        public bool TacticalResolved; // 供 3..5 策略奇遇复用
         public string LastResultMsg = "";
     }
 
@@ -145,18 +149,22 @@ namespace ShadowForge.Sim
             ctx.Stats.BossDamageBonus += bond.BossDamageBonus;
         }
 
-        // ==================== 微创新 #1：墨火奇遇（3 大随机江湖事件 · 100% 纯 IAA） ====================
+        // ==================== 微创新 #1：墨火奇遇（6 大策略江湖奇遇 · 抗疲劳 135s 黄金间隔） ====================
 
-        public const int DailyEncounterCap = 12;
-        public const float EncounterFirstSpawnSec = 24f;
-        public const float EncounterRespawnIntervalSec = 52f;
-        public const float EncounterLifetimeSec = 40f;
+        public const int DailyEncounterCap = 8;
+        public const float EncounterFirstSpawnSec = 36f;
+        public const float EncounterRespawnIntervalSec = 135f; // 2分15秒高含金量节奏，根治 52 秒频繁弹扰！
+        public const float EncounterLifetimeSec = 45f;
         public const int EncounterAtkBuffDurationSec = 600; // 剑仙传功：10 分钟攻击 +20%
+        public const int EncounterFrenzyDurationFreeSec = 30;
+        public const int EncounterFrenzyDurationAdSec = 90;
 
         public readonly InkEncounterState ActiveEncounter = new InkEncounterState();
         float _encounterSpawnClock = 0f;
         int _encounterCycleCursor = 0;
         bool _hadEncounterAtkBuffLastTick;
+        bool _hadEncounterFrenzyLastTick;
+        bool _hadFriendAssistBuffLastTick;
 
         public int DailyEncountersClaimed => Profile.GetExtInt("daily_encounters_claimed", 0);
         public int DailyEncountersRemaining => Math.Max(0, DailyEncounterCap - DailyEncountersClaimed);
@@ -173,20 +181,54 @@ namespace ShadowForge.Sim
 
         public bool HasEncounterAtkBuff => EncounterAtkBuffLeftSec > 0;
 
+        public long LootFrenzyLeftSec
+        {
+            get
+            {
+                int until = Profile.GetExtInt("encounter_frenzy_until", 0);
+                if (until <= 0) return 0;
+                return Math.Max(0, until - Clock.UtcNowSeconds);
+            }
+        }
+
+        public bool HasLootFrenzyBuff => LootFrenzyLeftSec > 0;
+
         internal void ApplyEncounterBuffStats(HeroStats stats)
         {
             if (HasEncounterAtkBuff)
                 stats.Attack = (int)Math.Round(stats.Attack * 1.20f);
+            if (HasLootFrenzyBuff)
+                stats.AttackSpeed = Math.Min(SimBalance.MaxAttackSpeed, stats.AttackSpeed + 0.25f);
+            if (HasFriendAssistBuff)
+            {
+                stats.Attack = (int)Math.Round(stats.Attack * 1.12f);
+                stats.MaxHp = (int)Math.Round(stats.MaxHp * 1.12f);
+                stats.BossDamageBonus += 0.15f;
+            }
         }
 
         void SyncEncounterBuffState()
         {
             bool nowActive = HasEncounterAtkBuff;
-            int flag = nowActive ? 1 : 0;
-            if (Profile.GetExtInt("encounter_atk_buff_active", 0) != flag || nowActive != _hadEncounterAtkBuffLastTick)
+            bool nowFrenzy = HasLootFrenzyBuff;
+            bool nowAssist = HasFriendAssistBuff;
+            int atkFlag = nowActive ? 1 : 0;
+            int frenzyFlag = nowFrenzy ? 1 : 0;
+            int assistFlag = nowAssist ? 1 : 0;
+            bool changed = Profile.GetExtInt("encounter_atk_buff_active", 0) != atkFlag
+                || Profile.GetExtInt("encounter_frenzy_active", 0) != frenzyFlag
+                || Profile.GetExtInt("friend_assist_active", 0) != assistFlag
+                || nowActive != _hadEncounterAtkBuffLastTick
+                || nowFrenzy != _hadEncounterFrenzyLastTick
+                || nowAssist != _hadFriendAssistBuffLastTick;
+            if (changed)
             {
-                Profile.SetExtInt("encounter_atk_buff_active", flag, monotonicMax: false);
+                Profile.SetExtInt("encounter_atk_buff_active", atkFlag, monotonicMax: false);
+                Profile.SetExtInt("encounter_frenzy_active", frenzyFlag, monotonicMax: false);
+                Profile.SetExtInt("friend_assist_active", assistFlag, monotonicMax: false);
                 _hadEncounterAtkBuffLastTick = nowActive;
+                _hadEncounterFrenzyLastTick = nowFrenzy;
+                _hadFriendAssistBuffLastTick = nowAssist;
                 Battle.RecalcStats(false);
             }
         }
@@ -215,7 +257,7 @@ namespace ShadowForge.Sim
             if (_encounterSpawnClock >= threshold)
             {
                 _encounterSpawnClock = 0f;
-                var kind = (InkEncounterKind)(_encounterCycleCursor % 3);
+                var kind = (InkEncounterKind)(_encounterCycleCursor % 6);
                 _encounterCycleCursor++;
                 SpawnEncounter(kind);
             }
@@ -233,6 +275,7 @@ namespace ShadowForge.Sim
             ActiveEncounter.PigDustEarned = 0;
             ActiveEncounter.ImmortalResolved = false;
             ActiveEncounter.TombPullsUsed = 0;
+            ActiveEncounter.TacticalResolved = false;
             ActiveEncounter.LastResultMsg = "";
         }
 
@@ -251,14 +294,20 @@ namespace ShadowForge.Sim
         {
             InkEncounterKind.GoldenLootPig => "招财金猪突袭",
             InkEncounterKind.SwordImmortal => "剑仙云游传功",
-            _ => "上古剑冢现世"
+            InkEncounterKind.AncientSwordTomb => "上古剑冢现世",
+            InkEncounterKind.DemonWager => "剑魔残影赌约",
+            InkEncounterKind.MasterBlacksmith => "天工神匠游历",
+            _ => "墨火狂潮降临"
         };
 
         public static string GetEncounterShortBadge(InkEncounterKind kind) => kind switch
         {
             InkEncounterKind.GoldenLootPig => "金猪奇遇",
             InkEncounterKind.SwordImmortal => "剑仙传功",
-            _ => "古剑冢"
+            InkEncounterKind.AncientSwordTomb => "古剑冢",
+            InkEncounterKind.DemonWager => "剑魔赌约",
+            InkEncounterKind.MasterBlacksmith => "天工锻造",
+            _ => "墨火狂潮"
         };
 
         void MarkEncounterCompleted()
@@ -450,6 +499,148 @@ namespace ShadowForge.Sim
                 MarkEncounterCompleted();
             else
                 CommitMutation(MutationFlags.Stats | MutationFlags.Save | MutationFlags.RedDots);
+            return true;
+        }
+
+        // --- 奇遇④：剑魔残影赌约（0=稳收灵礼 / 1=策略博弈3倍大奖 / 2=观影必胜全收） ---
+
+        public bool TryResolveDemonWager(int choice, out string summary)
+        {
+            summary = "";
+            if (!ActiveEncounter.Active || ActiveEncounter.Kind != InkEncounterKind.DemonWager || ActiveEncounter.TacticalResolved)
+                return false;
+
+            float scale = MetaConfig.GetStageEconomyScale(Math.Max(Battle.StageIndex, Profile.HighestStageCleared + 1));
+            int baseDust = Math.Max(220, (int)Math.Round(280 * scale));
+
+            if (choice == 0)
+            {
+                AddCurrency(CurrencyType.Jade, 65);
+                AddCurrency(CurrencyType.ArcaneDust, baseDust);
+                AddCurrency(CurrencyType.SoulStone, 22);
+                summary = $"稳收剑魔贡礼：灵玉+65 · 红晶+{baseDust:N0} · 魂晶+22";
+            }
+            else if (choice == 2)
+            {
+                RecordAdWatched("encounter_wager_win");
+                AddCurrency(CurrencyType.DungeonTicket, 2);
+                AddCurrency(CurrencyType.EnhanceStone, 15);
+                AddCurrency(CurrencyType.TalentScroll, 30);
+                AddCurrency(CurrencyType.SoulStone, 50);
+                AddCurrency(CurrencyType.SummonTicket, 1);
+                summary = "★ 剑魔折服全收！秘境令+2 · 精铁+15 · 残卷+30 · 魂晶+50 · 唤灵符+1";
+            }
+            else
+            {
+                // 暴击与战力越高胜率越高（基础 68% + 暴击加成最高 92%），失利亦享丰厚慰问
+                double winChance = Math.Clamp(0.68 + Battle.Stats.CritRate * 0.45, 0.68, 0.94);
+                bool won = _metaRng.NextDouble() < winChance;
+                if (won)
+                {
+                    AddCurrency(CurrencyType.DungeonTicket, 2);
+                    AddCurrency(CurrencyType.EnhanceStone, 14);
+                    AddCurrency(CurrencyType.TalentScroll, 28);
+                    AddCurrency(CurrencyType.SoulStone, 42);
+                    summary = "★ 赌约大捷！斩灭剑魔残影，赢 3× 大奖：秘境令+2 · 精铁+14 · 残卷+28 · 魂晶+42";
+                }
+                else
+                {
+                    int consolationDust = Math.Max(140, (int)Math.Round(160 * scale));
+                    AddCurrency(CurrencyType.SoulStone, 18);
+                    AddCurrency(CurrencyType.ArcaneDust, consolationDust);
+                    summary = $"惜败一招！领悟剑意获慰问礼：魂晶+18 · 红晶+{consolationDust:N0}";
+                }
+            }
+
+            ActiveEncounter.TacticalResolved = true;
+            ActiveEncounter.LastResultMsg = summary;
+            PushLog($"【剑魔赌约】{summary}");
+            MarkEncounterCompleted();
+            return true;
+        }
+
+        // --- 奇遇⑤：天工神匠游历（0=免费最低槽位锻造+1 / 1=观影大师连铸+3并赠红晶灵玉） ---
+
+        public bool TryResolveMasterBlacksmith(bool useAd, out int levelsAdded, out string summary)
+        {
+            levelsAdded = 0;
+            summary = "";
+            if (!ActiveEncounter.Active || ActiveEncounter.Kind != InkEncounterKind.MasterBlacksmith || ActiveEncounter.TacticalResolved)
+                return false;
+
+            int steps = useAd ? 3 : 1;
+            if (useAd) RecordAdWatched("encounter_blacksmith_3x");
+
+            int lastSlot = 0;
+            for (int k = 0; k < steps; k++)
+            {
+                int minSlot = 0;
+                int minLv = Profile.SlotEnhanceLevels[0];
+                for (int sl = 1; sl < 12; sl++)
+                {
+                    if (Profile.SlotEnhanceLevels[sl] < minLv)
+                    {
+                        minLv = Profile.SlotEnhanceLevels[sl];
+                        minSlot = sl;
+                    }
+                }
+                Profile.SlotEnhanceLevels[minSlot]++;
+                Profile.TotalEnhances++;
+                RecordDailyActivityAction("daily_act_enhances", 1);
+                lastSlot = minSlot;
+                levelsAdded++;
+            }
+
+            if (useAd)
+            {
+                float scale = MetaConfig.GetStageEconomyScale(Math.Max(Battle.StageIndex, Profile.HighestStageCleared + 1));
+                int dust = Math.Max(260, (int)Math.Round(340 * scale));
+                AddCurrency(CurrencyType.ArcaneDust, dust);
+                AddCurrency(CurrencyType.Jade, 80);
+                summary = $"★ 天工连铸 +{levelsAdded} 级（免费免铜钱）· 红晶+{dust:N0} · 灵玉+80";
+            }
+            else
+            {
+                AddCurrency(CurrencyType.EnhanceStone, 8);
+                summary = $"天工淬炼【{SimBalance.SlotNames[lastSlot]}】免费 +1 级 · 精铁+8";
+            }
+
+            ActiveEncounter.TacticalResolved = true;
+            ActiveEncounter.LastResultMsg = summary;
+            PushLog($"【天工神匠】{summary}");
+            MarkEncounterCompleted();
+            return true;
+        }
+
+        // --- 奇遇⑥：墨火狂潮降临（0=免费 30s 攻速+25%狂潮 / 1=观影 90s 极速狂潮 + 60 魂晶） ---
+
+        public bool TryActivateLootFrenzy(bool useAd, out string summary)
+        {
+            summary = "";
+            if (!ActiveEncounter.Active || ActiveEncounter.Kind != InkEncounterKind.LootFrenzyPortal || ActiveEncounter.TacticalResolved)
+                return false;
+
+            int dur = useAd ? EncounterFrenzyDurationAdSec : EncounterFrenzyDurationFreeSec;
+            if (useAd) RecordAdWatched("encounter_frenzy_90s");
+
+            long baseUntil = Math.Max(Clock.UtcNowSeconds, Profile.GetExtInt("encounter_frenzy_until", 0));
+            Profile.SetExtInt("encounter_frenzy_until", (int)(baseUntil + dur), monotonicMax: false);
+            Profile.SetExtInt("encounter_frenzy_active", 1, monotonicMax: false);
+            _hadEncounterFrenzyLastTick = true;
+            Battle.AddSwordIntent(50f);
+            Battle.RecalcStats(false);
+
+            int soul = useAd ? 60 : 30;
+            AddCurrency(CurrencyType.SoulStone, soul);
+            if (useAd) AddCurrency(CurrencyType.Jade, 60);
+
+            summary = useAd
+                ? $"★ 墨火极速狂潮 90 秒开启！攻速+25% · 剑意+50% · 魂晶+{soul} · 灵玉+60"
+                : $"墨火狂潮 30 秒开启！攻速+25% · 剑意+50% · 魂晶+{soul}";
+            ActiveEncounter.TacticalResolved = true;
+            ActiveEncounter.LastResultMsg = summary;
+            PushLog($"【墨火狂潮】{summary}");
+            MarkEncounterCompleted();
             return true;
         }
     }

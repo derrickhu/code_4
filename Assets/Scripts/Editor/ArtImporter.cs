@@ -11,7 +11,7 @@ namespace ShadowForge.EditorTools
     /// </summary>
     public sealed class ArtImporter : AssetPostprocessor
     {
-        public override uint GetVersion() => 18;
+        public override uint GetVersion() => 19;
 
         void OnPreprocessAudio()
         {
@@ -19,6 +19,7 @@ namespace ShadowForge.EditorTools
             var ai = (AudioImporter)assetImporter;
             string f = System.IO.Path.GetFileNameWithoutExtension(assetPath).ToLowerInvariant();
             bool isBgm = f.StartsWith("bgm_");
+            bool isVoice = f.StartsWith("vo_");
             bool isCrispUi = f == "click" || f.StartsWith("loot") || f == "soul_summon" || f == "unlock";
 
             ai.forceToMono = !isBgm;
@@ -26,9 +27,9 @@ namespace ShadowForge.EditorTools
             var s = ai.defaultSampleSettings;
             s.loadType = isBgm ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
             s.compressionFormat = AudioCompressionFormat.Vorbis;
-            s.quality = isBgm ? 0.38f : 0.72f;
+            s.quality = isBgm ? 0.38f : (isVoice ? 0.62f : 0.72f);
             s.sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate;
-            s.sampleRateOverride = isBgm ? 32000u : (isCrispUi ? 44100u : 22050u);
+            s.sampleRateOverride = isBgm ? 32000u : (isVoice ? 24000u : (isCrispUi ? 44100u : 22050u));
             ai.defaultSampleSettings = s;
         }
 
@@ -113,6 +114,7 @@ namespace ShadowForge.EditorTools
             if (f == "ui_parchment_card") return new Vector4(30f, 30f, 30f, 30f);
             if (f == "ui_wood_header") return new Vector4(28f, 20f, 28f, 20f);
             if (f.StartsWith("ui_btn_")) return new Vector4(54f, 28f, 54f, 28f);
+            if (f.StartsWith("ui_slot_tier_")) return new Vector4(36f, 36f, 36f, 36f);
             if (f == "ui_slot_empty" || f == "ui_slot_equipped" || f == "ui_slot_frame") return new Vector4(22f, 22f, 22f, 22f);
             if (f == "ui_bar_frame") return new Vector4(18f, 12f, 18f, 12f);
             if (f == "ui_bar_fill") return new Vector4(12f, 8f, 12f, 8f);

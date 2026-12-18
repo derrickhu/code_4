@@ -76,10 +76,22 @@ namespace ShadowForge
             ApplyAudioBusStates();
         }
 
+        public enum BgmScene
+        {
+            Battle = 0,
+            Boss = 1,
+            Dungeon = 2,
+            Sect = 3
+        }
+
         AudioSource _src;
+        AudioSource _voiceSrc;
         AudioSource _bgmSrc;
         AudioClip _bgmNormal;
         AudioClip _bgmBoss;
+        AudioClip _bgmDungeon;
+        AudioClip _bgmSect;
+        BgmScene _bgmScene = BgmScene.Battle;
         bool _inBoss;
         bool _interrupted;
         bool _bootHold = true;
@@ -88,8 +100,10 @@ namespace ShadowForge
         AudioClip _pendingBgmClip;
         float _duckTimer;
         float _duckFactor = 1f;
+        float _lastVoiceTime = -99f;
 
-        readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>(24);
+        readonly Dictionary<string, AudioClip> _clips = new Dictionary<string, AudioClip>(32);
+        readonly Dictionary<string, AudioClip> _voiceClips = new Dictionary<string, AudioClip>(12);
         readonly Dictionary<string, float> _lastPlay = new Dictionary<string, float>(24);
         readonly Dictionary<string, int> _comboSteps = new Dictionary<string, int>(8);
         readonly Dictionary<string, float> _comboLastTime = new Dictionary<string, float>(8);
@@ -108,10 +122,18 @@ namespace ShadowForge
             _src = gameObject.AddComponent<AudioSource>();
             _src.playOnAwake = false;
             _src.spatialBlend = 0f;
+
+            _voiceSrc = gameObject.AddComponent<AudioSource>();
+            _voiceSrc.playOnAwake = false;
+            _voiceSrc.spatialBlend = 0f;
+
             BuildAllClips();
+            LoadVoiceClips();
 
             _bgmNormal = Resources.Load<AudioClip>("Sfx/bgm_battle");
             _bgmBoss = Resources.Load<AudioClip>("Sfx/bgm_boss");
+            _bgmDungeon = Resources.Load<AudioClip>("Sfx/bgm_dungeon");
+            _bgmSect = Resources.Load<AudioClip>("Sfx/bgm_sect");
             if (_bgmNormal != null)
             {
                 _bgmSrc = gameObject.AddComponent<AudioSource>();
@@ -235,6 +257,7 @@ namespace ShadowForge
         void ApplyAudioBusStates()
         {
             if (_src != null) _src.mute = SfxMuted || _bootHold;
+            if (_voiceSrc != null) _voiceSrc.mute = SfxMuted || _bootHold;
             if (_bgmSrc != null)
             {
                 _bgmSrc.mute = BgmMuted || _bootHold;
@@ -278,13 +301,54 @@ namespace ShadowForge
 
         public void SetBossIntensity(bool inBoss)
         {
-            if (_inBoss == inBoss) return;
-            _inBoss = inBoss;
+            SetBgmScene(inBoss ? BgmScene.Boss : (_bgmScene == BgmScene.Boss ? BgmScene.Battle : _bgmScene));
+        }
+
+        /// <summary>4 场景平滑交叉淡入淡出 BGM 切换（竹林主战 / 妖王激战 / 秘境试炼 / 宗门雅室），根治单曲 32 秒循环听觉疲劳！</summary>
+        public void SetBgmScene(BgmScene scene)
+        {
+            if (_bgmScene == scene && _inBoss == (scene == BgmScene.Boss)) return;
+            _bgmScene = scene;
+            _inBoss = scene == BgmScene.Boss;
             if (_bgmSrc == null) return;
-            var targetClip = (inBoss && _bgmBoss != null) ? _bgmBoss : _bgmNormal;
-            if (targetClip != null && _bgmSrc.clip != targetClip)
+            AudioClip targetClip = scene switch
             {
+                BgmScene.Boss => _bgmBoss ?? _bgmNormal,
+                BgmScene.Dungeon => _bgmDungeon ?? _bgmBoss ?? _bgmNormal,
+                BgmScene.Sect => _bgmSect ?? _bgmNormal,
+                _ => _bgmNormal
+            };
+            if (targetClip != null && _bgmSrc.clip != targetClip)
                 _pendingBgmClip = targetClip;
+        }
+
+        /// <summary>播放武侠招牌 CV 配音（全局互斥节流永不叠音 + 自动闪避 BGM，让高光瞬间更具大片质感）。</summary>
+        public void PlayVoice(string key, float volume = 0.90f, float minGlobalGap = 4.2f)
+        {
+            if (SfxMuted || _bootHold || _interrupted || RewardGate.IsAdShowing || _voiceSrc == null) return;
+            float now = Time.unscaledTime;
+            if (now - _lastVoiceTime < minGlobalGap) return;
+            if (_voiceSrc.isPlaying) return;
+            if (!_voiceClips.TryGetValue(key, out var clip) || clip == null) return;
+            _lastVoiceTime = now;
+            _voiceSrc.pitch = 1f;
+            _voiceSrc.clip = clip;
+            _voiceSrc.volume = Mathf.Clamp01(volume);
+            _voiceSrc.Play();
+            DuckBgm(Mathf.Max(1.4f, clip.length + 0.15f), 0.34f);
+        }
+
+        void LoadVoiceClips()
+        {
+            string[] voiceKeys =
+            {
+                "vo_sword_intent", "vo_skill_burst", "vo_boss_enter", "vo_boss_break",
+                "vo_ancient_drop", "vo_realm_up", "vo_victory", "vo_wing_unlock"
+            };
+            for (int i = 0; i < voiceKeys.Length; i++)
+            {
+                var c = Resources.Load<AudioClip>("Sfx/" + voiceKeys[i]);
+                if (c != null) _voiceClips[voiceKeys[i]] = c;
             }
         }
 

@@ -7,7 +7,9 @@ const tcb = require('@cloudbase/node-sdk');
 
 const GAME_KEY = (process.env.GAME_KEY || 'mohuo').trim();
 const COLLECTION_NAME = `${GAME_KEY}_playerData`;
+const HISTORY_COLLECTION = `${GAME_KEY}_playerData_history`;
 const LIVEOPS_COLLECTION = `${GAME_KEY}_liveopsConfig`;
+const SNAPSHOT_MIN_INTERVAL_MS = 10 * 60 * 1000;
 const DEFAULT_LIVEOPS = (() => {
   try {
     return JSON.parse(fs.readFileSync(path.join(__dirname, 'liveops_default.json'), 'utf8'));
@@ -199,7 +201,7 @@ function extractArenaProfile(payload, userId, fallbackTs) {
     if (!s || typeof s !== 'object') return null;
     const power = Math.max(0, Math.floor(Number(s.HighestPower || 0)));
     if (power <= 0) return null;
-    const realmLevel = Math.max(0, Math.min(23, Math.floor(Number(s.RealmLevel || 0))));
+    const realmLevel = Math.max(0, Math.min(35, Math.floor(Number(s.RealmLevel || 0))));
     const stage = Math.max(1, Math.floor(Number(s.HighestStageCleared || s.StageIndex || 1)));
     const specIndex = Math.max(0, Math.min(2, Math.floor(Number(s.ActiveSpecIndex || 0))));
     const score = Math.max(1000, Math.floor(Number(s.ArenaScore || 1000)));
@@ -376,6 +378,68 @@ async function handleLeaderboard(req) {
   };
 }
 
+function extractProgressMetrics(payload) {
+  try {
+    if (!payload || typeof payload.save !== 'string' || !payload.save) return null;
+    const s = JSON.parse(payload.save);
+    if (!s || typeof s !== 'object') return null;
+    return {
+      stage: Math.max(0, Math.floor(Number(s.HighestStageCleared || 0))),
+      realm: Math.max(0, Math.floor(Number(s.RealmLevel || 0))),
+      quest: Math.max(0, Math.floor(Number(s.CurrentQuestIndex || 0))),
+      forge: Math.max(1, Math.floor(Number(s.ForgeLevel || 1))),
+      kills: Math.max(0, Math.floor(Number(s.TotalKills || 0))),
+      power: Math.max(0, Math.floor(Number(s.HighestPower || 0))),
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+function detectProgressRegression(existingPayload, incomingPayload) {
+  const prev = extractProgressMetrics(existingPayload);
+  const next = extractProgressMetrics(incomingPayload);
+  if (!prev || !next) return null;
+  if (prev.stage >= 2 && next.stage + 1 < prev.stage) {
+    return `HighestStageCleared 倒退 (${prev.stage} -> ${next.stage})`;
+  }
+  if (prev.realm >= 2 && next.realm + 1 < prev.realm) {
+    return `RealmLevel 倒退 (${prev.realm} -> ${next.realm})`;
+  }
+  if (prev.quest >= 5 && next.quest + 3 < prev.quest) {
+    return `CurrentQuestIndex 倒退 (${prev.quest} -> ${next.quest})`;
+  }
+  if (prev.forge >= 3 && next.forge + 1 < prev.forge) {
+    return `ForgeLevel 倒退 (${prev.forge} -> ${next.forge})`;
+  }
+  if (prev.kills >= 30 && next.kills < Math.floor(prev.kills * 0.5)) {
+    return `TotalKills 异常骤降 (${prev.kills} -> ${next.kills})`;
+  }
+  return null;
+}
+
+async function maybeWriteSnapshot(existing, reason, now) {
+  if (!existing || !existing.userId || existing.wiped) return false;
+  const lastSnap = Number(existing.lastSnapshotAt || 0);
+  const forceSnap = reason === 'wipe' || reason === 'force_overwrite';
+  if (!forceSnap && now - lastSnap < SNAPSHOT_MIN_INTERVAL_MS) return false;
+  try {
+    await getDb().collection(HISTORY_COLLECTION).add({
+      userId: existing.userId,
+      reason,
+      capturedAt: now,
+      wipeEpoch: Number(existing.wipeEpoch || 0),
+      updatedAt: Number(existing.updatedAt || 0),
+      schemaVersion: Number(existing.schemaVersion || 0),
+      payload: existing.payload || {},
+    });
+    return true;
+  } catch (_) {
+    // 历史快照集合首次未建或配额受限时静默降级，不阻断主存档写入
+    return false;
+  }
+}
+
 async function handlePull(req) {
   const { userId, platform } = await requireUser(req);
   const col = getCollection();
@@ -475,6 +539,27 @@ async function handlePush(req) {
         },
       );
     }
+    // 服务端单调进度防回退熔断：严禁清缓存后的新号/低进度空档凭较新时间戳覆写老玩家云档！
+    const regression = !existing.wiped ? detectProgressRegression(existing.payload, payload) : null;
+    if (regression) {
+      throw httpError(
+        409,
+        'STALE_UPDATE',
+        `PROGRESS_REGRESSION: ${regression}`,
+        {
+          reason: 'PROGRESS_REGRESSION',
+          wipeEpoch: serverWipeEpoch,
+          remote: {
+            schemaVersion: existing.schemaVersion || 0,
+            updatedAt: prevUpdatedAt,
+            wipeEpoch: serverWipeEpoch,
+            wiped: false,
+            payload: existing.payload || {},
+            payloadKeys: Array.isArray(existing.payloadKeys) ? existing.payloadKeys : Object.keys(existing.payload || {}),
+          },
+        },
+      );
+    }
   }
 
   const nextWipeEpoch = forceOverwrite
@@ -488,6 +573,7 @@ async function handlePush(req) {
   if (mergedSize > MAX_BYTES) throw httpError(413, 'PAYLOAD_TOO_LARGE', `payload 超限: ${mergedSize}B > ${MAX_BYTES}B`);
 
   const now = Date.now();
+  const wroteSnap = existing ? await maybeWriteSnapshot(existing, forceOverwrite ? 'force_overwrite' : 'periodic', now) : false;
   const arenaProfile = extractArenaProfile(mergedPayload, userId, now);
   const docData = {
     userId,
@@ -503,6 +589,7 @@ async function handlePush(req) {
     arenaPower: arenaProfile ? arenaProfile.power : 0,
     arenaProfile: arenaProfile || null,
     lastWriteAt: now,
+    lastSnapshotAt: wroteSnap ? now : Number((existing && existing.lastSnapshotAt) || 0),
   };
 
   if (existing && existing._id) {
@@ -533,6 +620,7 @@ async function handleWipe(req) {
   }
   const nextEpoch = maxEpoch + 1;
   const now = Date.now();
+  if (docs[0]) await maybeWriteSnapshot(docs[0], 'wipe', now);
   const hasFresh = Boolean(freshSave);
   const freshPayload = hasFresh ? { save: freshSave } : {};
 

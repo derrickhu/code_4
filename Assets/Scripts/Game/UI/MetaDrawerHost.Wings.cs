@@ -332,6 +332,7 @@ namespace ShadowForge.UI
                             {
                                 _wingHallNotice = msg;
                                 ProceduralSfx.I?.Play("levelup", 0.85f);
+                                ProceduralSfx.I?.PlayVoice("vo_wing_unlock", 0.90f, 3.5f);
                                 _onChanged?.Invoke();
                                 RebuildContent(DrawerKind.Wings);
                             }

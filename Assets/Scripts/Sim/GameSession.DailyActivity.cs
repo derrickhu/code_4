@@ -158,6 +158,116 @@ namespace ShadowForge.Sim
             return false;
         }
 
+        // ==================== 【江湖助手 · 一键清日常】轻量化减负聚合闭环 ====================
+
+        bool HasEmptyCavernQueueSlot()
+        {
+            if (Profile.CrystalQueueRarity == null) return false;
+            for (int s = 0; s < Profile.CrystalQueueRarity.Length; s++)
+                if (Profile.CrystalQueueRarity[s] <= 0) return true;
+            return false;
+        }
+
+        /// <summary>统计当前可由江湖助手免决策一键代办的免费日常项数（签到/坊市免费礼/已首通秘境免费扫荡/灵脉探矿/活跃任务与宝箱/战令可领）。</summary>
+        public int CountPendingOneKeyDailyActions()
+        {
+            const int cavernCost = 5;
+            int count = 0;
+            if (IsFeatureUnlocked(FeatureId.SectHall) && !Profile.SignedInToday) count++;
+            if (IsFeatureUnlocked(FeatureId.Shop) && !IsDailyFreeGiftClaimed(0)) count++;
+            if (IsFeatureUnlocked(FeatureId.Dungeon))
+            {
+                for (int d = 0; d < 2; d++)
+                    if (Profile.DailyDungeonLeft[d] > 0 && CanSweepDungeon(d, out _, out _))
+                        count += Profile.DailyDungeonLeft[d];
+                if (Profile.CavernStamina >= cavernCost && HasEmptyCavernQueueSlot()) count++;
+            }
+            for (int i = 0; i < DailyActivityTasks.Length; i++)
+                if (CanClaimDailyActivityTask(i)) count++;
+            for (int c = 0; c < DailyActivityChests.Length; c++)
+                if (CanClaimDailyActivityChest(c)) count++;
+            if (HasAnyBattlePassReward()) count++;
+            return count;
+        }
+
+        /// <summary>
+        /// 【江湖助手 · 一键清日常】彻底消灭 D7+ 每天在 18 个子页签逐一戳红点的机械疲劳：
+        /// 仅执行 100% 免费、零决策、零观影消耗的常规收菜项，保留推关/打王/演武/抽卡/配装核心乐趣！
+        /// </summary>
+        public bool TryOneKeyClearDailyRoutine(out int actionsDone, out string summary)
+        {
+            const int cavernCost = 5;
+            actionsDone = 0;
+            var parts = new List<string>(8);
+
+            if (IsFeatureUnlocked(FeatureId.SectHall) && !Profile.SignedInToday && TryClaimDailySignIn())
+            {
+                actionsDone++;
+                parts.Add("宗门签到");
+            }
+            if (IsFeatureUnlocked(FeatureId.Shop) && !IsDailyFreeGiftClaimed(0) && TryClaimDailyFreeGift(0))
+            {
+                actionsDone++;
+                parts.Add("坊市免费礼");
+            }
+            if (IsFeatureUnlocked(FeatureId.Dungeon))
+            {
+                int sweeps = 0;
+                for (int d = 0; d < 2; d++)
+                {
+                    while (Profile.DailyDungeonLeft[d] > 0 && CanSweepDungeon(d, out _, out _))
+                    {
+                        if (!TrySweepDungeon(d)) break;
+                        sweeps++;
+                    }
+                }
+                if (sweeps > 0)
+                {
+                    actionsDone += sweeps;
+                    parts.Add($"秘境扫荡×{sweeps}");
+                }
+                if (Profile.CavernStamina >= cavernCost && HasEmptyCavernQueueSlot() && TryExploreCavern(true, out _, out _))
+                {
+                    actionsDone++;
+                    parts.Add("灵脉探矿");
+                }
+            }
+
+            // 最多两轮链式收取活跃任务、宝箱与战令，确保前面行动新解锁的进度条也在同一次点击中收完
+            int actClaimed = 0;
+            int bpClaimedTotal = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < DailyActivityTasks.Length; i++)
+                    if (TryClaimDailyActivityTask(i)) actClaimed++;
+                for (int c = 0; c < DailyActivityChests.Length; c++)
+                    if (TryClaimDailyActivityChest(c)) actClaimed++;
+                if (TryClaimAllBattlePassRewards(out int bpPass) && bpPass > 0)
+                    bpClaimedTotal += bpPass;
+            }
+            if (actClaimed > 0)
+            {
+                actionsDone += actClaimed;
+                parts.Add($"活跃领奖×{actClaimed}");
+            }
+            if (bpClaimedTotal > 0)
+            {
+                actionsDone += bpClaimedTotal;
+                parts.Add($"战令×{bpClaimedTotal}");
+            }
+
+            if (actionsDone <= 0)
+            {
+                summary = "今日免费常规日常已全部清完！可专心推关、打演武或爬剑塔";
+                return false;
+            }
+
+            summary = $"★ 江湖助手一键完成 {actionsDone} 项：{string.Join(" · ", parts)}";
+            PushLog(summary);
+            CommitMutation(MutationFlags.Save | MutationFlags.RedDots | MutationFlags.Quests);
+            return true;
+        }
+
         // ==================== 今日观影阶梯宝箱（纯 IAA 破零核心引擎） ====================
 
         public int TodayAdWatches => Math.Max(0, Profile.GetExtInt("daily_ad_watches", 0));
